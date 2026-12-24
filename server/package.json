@@ -1,0 +1,29 @@
+{
+  "name": "survival-armada-server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "loadtest": "tsx scripts/loadtest.ts",
+    "build": "esbuild src/index.ts --bundle --platform=node --format=esm --target=node22 --packages=external --outfile=dist/index.js",
+    "start": "node dist/index.js"
+  },
+  "dependencies": {
+    "@colyseus/core": "^0.18.30",
+    "@colyseus/schema": "^5.0.53",
+    "@colyseus/ws-transport": "^0.18.5",
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@colyseus/sdk": "^0.18.10",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.23.16",
+    "vitest": "^4.1.12"
+  }
+}

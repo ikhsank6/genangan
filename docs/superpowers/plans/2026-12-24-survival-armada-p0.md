@@ -1,0 +1,67 @@
+# Survival Armada P0: Rencana Implementasi
+
+> **Untuk pelaksana:** dikerjakan langsung di sesi ini (superpowers:executing-plans). Langkah memakai kotak centang.
+
+**Tujuan:** game co-op 2–4 pemain yang bisa dimainkan dari lobi sampai layar hasil, mencakup seluruh fitur P0 di PRD bagian 12.
+
+**Arsitektur:** server Colyseus menjalankan `Simulation` murni (tanpa Colyseus) pada 30 Hz lalu menyalinnya ke state skema pada 20 Hz. Aturan air, mesin, tenaga, jalan kaki, dan kemudi adalah fungsi murni di `shared/`, dipakai server sebagai hasil resmi dan klien untuk prediksi.
+
+**Teknologi:** Three.js 0.174, Vite 6, TypeScript 5.8 (sama dengan portal), Colyseus 0.18, Rapier 0.21, Zod 4, `node:sqlite`, Vitest.
+
+**Spec:** [docs/PRD.md](../../PRD.md)
+
+## Batasan global
+
+- Root repo ini setara dengan `games/survival-armada-jakarta/` di PRD 7.3: `index.html`, `client/`, `shared/`, `server/`.
+- `shared/` tidak boleh punya dependensi npm. `server/` punya `package.json` sendiri. Node ≥ 22.13.
+- Semua angka gameplay ada di `shared/config.ts` dan bentuk rute di `shared/map.ts`.
+- Seed dan posisi lubang tidak pernah dikirim ke klien sebelum terungkap atau dekat.
+- Teks antarmuka berbahasa Indonesia. Tidak ada merek, instansi, atau tokoh nyata.
+- Fitur P1 dan P2 tidak dikerjakan di sini.
+
+## Keputusan yang tidak ditentukan PRD
+
+| Hal | Keputusan | Alasan |
+|---|---|---|
+| Fisika kendaraan | Rapier dikunci di bidang XZ, tinggi dihitung dari peta | Cukup untuk dorong, tabrak, dan massa. Jauh lebih ringan untuk STB |
+| Tepi jalan | Dijepit fungsi rute yang sama di klien dan server | Prediksi klien tidak perlu WASM |
+| Skema Colyseus | Kelas skema di `server/src/state.ts`, antarmukanya di `shared/state.ts` | Mencegah dua salinan `@colyseus/schema` |
+| Jalur realtime | Awalan `/rt` untuk matchmaking dan WebSocket | Satu aturan di reverse proxy |
+| Database | `node:sqlite` | Tidak ada kompilasi native di STB |
+| Tempat hanyut | Saluran sedalam 1,5 m di sisi Jalan Protokol | Kedalaman di PRD 5.6 tidak pernah mencapai batas berenang 1,20 m |
+| Dorong atau keringkan | Ditentukan posisi: depan/belakang mendorong, samping mengeringkan | Keduanya memakai tahan `E` |
+| Jumlah pemain minimum | 2, bisa diubah lewat `ARMADA_MIN_PLAYERS` | Latihan solo adalah P1, tetapi pengembangan butuh 1 |
+
+## Fokus tinjauan
+
+1. Tab ditutup saat menyetir: kendaraan mengerem, kursi kosong, pemain kembali dalam 60 detik dengan alat yang sama.
+2. Tuan rumah keluar di lobi atau saat bermain: peran pindah, permainan lanjut.
+3. Pesan rusak atau membanjir dari klien: diabaikan atau diputus, ruang lain tidak terganggu.
+4. Dua pemain menekan kursi pengemudi bersamaan: satu yang dapat, satu jadi penumpang.
+5. Kendaraan yang ditarik, dimuat, atau terperosok saat pemiliknya keluar: tidak ada rujukan menggantung.
+
+## Tugas
+
+- [ ] **1. Aturan bersama** `shared/{config,map,engine,effort,walker,drive,interact,score,state}.ts`, tes `server/test/rules.test.ts`: tabel basah 5.2, batas kedalaman 5.1, dorong 5.1, tenaga 5.3, jalan 5.5, kedalaman peta 5.6 (menit ke-10 dan ke-8,7), skor bagian 4.
+- [ ] **2. Simulasi** `server/src/sim/{holes,Simulation}.ts`, tes `holes.test.ts` (1.000 seed) dan `simulation.test.ts`: dorong bersama, terperosok, tarik, muat, hanyut, menang, kalah.
+- [ ] **3. Server** `server/src/{state,ArmadaRoom,api,db,text,index}.ts`, tes `room.test.ts` dengan klien asli: MP-1, MP-2, MP-4, MP-5, MP-6, MP-7, tuan rumah pindah, lubang tidak bocor, galat API.
+- [ ] **4. Klien** `client/`: dunia, air, hujan, kendaraan, karakter, prediksi, interpolasi, HUD, lobi, hasil, sentuh, audio, suara.
+- [ ] **5. Verifikasi di browser** dengan dua pemain, desktop dan ponsel, ditambah `server/scripts/loadtest.ts`.
+- [ ] **6. Operasional** skrip deploy, contoh systemd dan nginx, `README.md`, `ASSETS.md`.
+
+
+---
+
+## Tambahan 24 Desember 2026 (permintaan pemilik proyek)
+
+Mengubah PRD v0.3: tujuan bukan lagi sekadar sampai di flyover. `docs/PRD.md` tidak diubah.
+
+- **Titipan:** kucing oren, 3 paket, dispenser, dan 2 warga tersebar di rute. Digendong atau dinaikkan ke kendaraan, dihitung saat berada di zona Posko SAR (s >= FINISH_S). Syarat menang PRD tetap berlaku. Uang masuk ke kas armada walau misi gagal, sebesar yang sudah sampai.
+- **Bengkel:** kas dan peningkatan disimpan di ruang, bukan di database. Dibeli di Pos Siaga.
+- **Keseimbangan:** perahu dan gerobak miring menurut letak penumpang, arah badan (A/D), arus, dan belokan. Pada kemiringan 1 kendaraan terbalik, semua penumpang dan titipan jatuh, lalu harus dibalikkan bersama.
+- **Tergelincir:** motor yang berbelok terlalu kencang di air tergelincir sekitar 1,2 detik.
+- **Suara menurut jarak:** teredam oleh jarak, bergema di underpass, tertutup air saat berenang. Tetap hanya di armada privat (PRD 7.4).
+- **Peta Jakarta:** skema kota di lobi dan di dalam permainan. Lokasi rute tetap fiktif.
+- **Gaya motor:** 4 pilihan rupa, kemampuan sama.
+
+Batas berkas saat dikerjakan paralel: tipe di `client/contracts.ts`, `shared/state.ts`, dan `shared/config.ts`.

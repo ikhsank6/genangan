@@ -1,0 +1,96 @@
+import { Client } from "@colyseus/sdk";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { Database } from "../src/db.ts";
+import { checkName, cleanChat, hasProfanity } from "../src/text.ts";
+import { Harness, ORIGIN } from "./helpers/net.ts";
+
+let h: Harness;
+beforeAll(async () => { h = await Harness.start({ maxRooms: 3, roomsPerIp: 2 }); });
+afterAll(async () => { await h.server.stop(); });
+
+describe("REST API (PRD 8)", () => {
+  it("memvalidasi nama dan warna", async () => {
+    const bad = async (body: unknown) => (await h.api("POST", "/sessions", { body })).body.error?.code;
+    expect(await bad({ name: "A", color: "merah" })).toBe("INVALID_INPUT");
+    expect(await bad({ name: "Sari", color: "hitam" })).toBe("INVALID_INPUT");
+    expect(await bad({ name: "bangsat", color: "merah" })).toBe("INVALID_INPUT");
+    expect(await bad({})).toBe("INVALID_INPUT");
+  });
+  it("menolak token salah dan versi lama", async () => {
+    expect((await h.api("GET", "/me")).status).toBe(401);
+    expect((await h.api("GET", "/me", { token: "x".repeat(43) })).body.error.code).toBe("UNAUTHORIZED");
+    const old = await h.api("POST", "/sessions", { body: { name: "Sari", color: "merah" }, version: "0" });
+    expect([old.status, old.body.error.code]).toEqual([409, "VERSION_MISMATCH"]);
+  });
+  it("mengubah profil", async () => {
+    const g = await h.guest("Sari");
+    const r = await h.api("PATCH", "/me", { token: g.token, body: { name: "Sari Dua", color: "biru" } });
+    expect(r.body).toEqual({ id: g.id, name: "Sari Dua", color: "biru", played: 0, stars: 0 });
+  });
+  it("kode salah, batas ruang per jaringan, dan server penuh", async () => {
+    const g = await h.guest("Budi");
+    expect((await h.api("POST", "/rooms/ZZZZZZ/join", { token: g.token })).body.error.code).toBe("ROOM_NOT_FOUND");
+    expect((await h.api("POST", "/rooms/a'--/join", { token: g.token })).status).toBe(404);
+    const make = (ip: string) => h.api("POST", "/rooms", { token: g.token, body: {}, ip });
+    const first = await make("10.9.9.9");
+    expect(first.status).toBe(201);
+    expect(first.body.inviteUrl).toBe(`${ORIGIN}/?armada=${first.body.code}`);
+    expect(first.body.code).toMatch(/^[A-HJ-NP-Z2-9]{6}$/);
+    expect((await make("10.9.9.9")).status).toBe(201);
+    expect((await make("10.9.9.9")).body.error.code).toBe("RATE_LIMITED");
+    expect((await make("10.9.9.8")).status).toBe(201);
+    const full = await make("10.9.9.7");
+    expect([full.status, full.body.error.code]).toEqual([503, "SERVER_FULL"]);
+  });
+  it("membatasi laju per alamat", async () => {
+    const codes: number[] = [];
+    for (let i = 0; i < 22; i++) codes.push((await h.api("POST", "/sessions", { body: { name: "Bot", color: "merah" }, ip: "10.8.8.8" })).status);
+    expect(codes.filter((c) => c === 429).length).toBe(2);
+  });
+  it("menolak isi yang terlalu besar", async () => {
+    const r = await h.api("POST", "/sessions", { body: { name: "x".repeat(6000), color: "merah" } });
+    expect(r.status).toBe(413);
+  });
+  it("jalur matchmaking langsung tertutup dan origin asing ditolak", async () => {
+    for (const m of ["create", "joinOrCreate", "join"]) {
+      await expect((new Client(h.url) as any)[m]("armada", {})).rejects.toThrow();
+    }
+    const g = await h.guest("Origin");
+    h.server.registry.rooms.clear();
+    const r = await h.api("POST", "/rooms", { token: g.token, body: {} });
+    await expect(h.enter(r.body.reservation, h.client("https://jahat.example"))).rejects.toBeDefined();
+  });
+  it("status proses tidak memuat data pribadi", async () => {
+    const r = await h.api("GET", "/healthz");
+    expect(Object.keys(r.body).sort()).toEqual(["drops", "players", "rooms", "status", "tickP95Ms"]);
+  });
+});
+
+describe("teks", () => {
+  it("menyamarkan kata kasar tanpa mengganggu kata biasa", () => {
+    expect(cleanChat("dasar g0bl0k banget")).toBe("dasar ****** banget");
+    expect(cleanChat("kasur basah, asuransi, babinsa")).toBe("kasur basah, asuransi, babinsa");
+    expect(hasProfanity("b a n g s a t")).toBe(true);
+  });
+  it("membuang karakter tak terlihat dari nama", () => {
+    expect(checkName("  Sa\u202Eri \u0000 ")).toEqual({ ok: true, name: "Sa ri" });
+    expect(checkName("\u200B\u200B\u200B").ok).toBe(false);
+    expect(checkName("x".repeat(17)).ok).toBe(false);
+  });
+});
+
+describe("database", () => {
+  it("menghapus tamu lama tetapi menyimpan riwayat permainannya", () => {
+    const db = new Database(":memory:");
+    const { player } = db.createPlayer("Sari", "merah");
+    db.saveRun({
+      runId: "r1", outcome: "menang", stars: 3, score: 1500, durationMs: 1, sector: 3, stalls: 0, vehiclesArrived: 1,
+      players: [{ id: "s1", name: "Sari", color: "merah", stallsHelped: 1, pushesM: 20, holesFound: 2, timesSwept: 0 }]
+    }, 1, new Map([["s1", player.id]]));
+    expect(db.profile(player)).toMatchObject({ played: 1, stars: 3 });
+    expect(db.purgeInactive(Date.now() + 179 * 86_400_000)).toBe(0);
+    expect(db.purgeInactive(Date.now() + 181 * 86_400_000)).toBe(1);
+    expect(db.run("r1")).toMatchObject({ players: [{ name: "Sari", stallsHelped: 1 }] });
+    db.close();
+  });
+});
