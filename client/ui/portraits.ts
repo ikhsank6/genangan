@@ -104,12 +104,25 @@ export function setFace(img: HTMLImageElement, color: string, mood: Expression):
   for (const m of MOODS) want(`wajah:${color}:${m}`, () => bust(color, m), (url) => { if (m === mood && img.dataset.wajah === id) img.src = url; });
 }
 
+/** Ujung kepala dalam meter. Bagian yang sedang disembunyikan tidak ikut dihitung. */
+function heightOf(root: THREE.Object3D): number {
+  const box = new THREE.Box3();
+  root.updateWorldMatrix(true, true);
+  root.traverseVisible((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const { geometry } = o as THREE.Mesh;
+    geometry.computeBoundingBox();
+    if (geometry.boundingBox) box.union(geometry.boundingBox.clone().applyMatrix4(o.matrixWorld));
+  });
+  return box.max.y;
+}
+
 /** Kepala sampai dada. Tinggi tiap tokoh berbeda, jadi kameranya diukur dari ujung kepalanya. */
 function bust(color: string, expression: Expression): Set3 {
   const a = makeAvatar(color);
   a.update({ ...POSE, expression }, 0, 0);
-  const top = new THREE.Box3().setFromObject(a.root).max.y;
-  const span = top * 0.45;
+  const top = heightOf(a.root);
+  const span = top * 0.4;
   const mid = LIFT + top - span * 0.49;
   a.root.position.y = LIFT;
   const camera = new THREE.PerspectiveCamera(16, 1, 0.1, 40);

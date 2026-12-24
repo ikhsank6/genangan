@@ -191,7 +191,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--biru-t
 .peta-pos { display: flex; flex-wrap: wrap; gap: 2px 22px; margin-top: 4px; padding-left: 20px; list-style: decimal; font-size: 14px; }
 
 @media (max-height: 500px) {
-  .pakai-sentuh .obrolan:not(.terbuka) { left: 200px; bottom: var(--tepi-bawah); width: 250px; }
+  .pakai-sentuh .obrolan:not(.terbuka) { left: 304px; bottom: var(--tepi-bawah); width: 220px; }
 }
 
 @media (max-width: 700px) {

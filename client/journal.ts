@@ -3,7 +3,7 @@ import type { Moment, MomentKind } from "./contracts.ts";
 
 const LIMIT = 5;
 /** Seberapa layak diceritakan. Kejadian sejenis yang berulang makin kecil nilainya, supaya ceritanya tidak lima kali mogok. */
-const WEIGHT: Record<MomentKind, number> = { sampai: 9, gubrak: 6, selamat: 6, hanyut: 5, antar: 4, mogok: 4, bruk: 3 };
+const WEIGHT: Record<MomentKind, number> = { sampai: 9, kucing: 7, bantu: 6, mogok: 4, lubang: 3 };
 const HALTE_RANGE = 45;
 
 /** Nama tempat untuk satu kalimat cerita, lengkap dengan kata depannya. */

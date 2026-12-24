@@ -81,7 +81,7 @@
 .sentuh-kiri { display: grid; gap: 12px; padding-left: 8px; }
 .sentuh-baris, .sentuh-belok { display: flex; gap: 10px; }
 .sentuh-kanan { display: grid; grid-template: 58px 88px / 80px 88px; gap: 10px; padding-right: 8px; }
-.sentuh-tombol { position: relative; isolation: isolate; pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 60px; min-height: 48px; padding: 4px 8px; border: 0; background: none; font-size: 14px; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; touch-action: none; }
+.sentuh-tombol { position: relative; isolation: isolate; pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 60px; min-height: 48px; padding: 4px 8px; border: 0; background: none; font-size: 14px; font-weight: 800; line-height: 1.2; touch-action: none; }
 .sentuh-tombol::before { content: ""; position: absolute; inset: 0; z-index: -1; border: 2px solid var(--biru-pucat); background: var(--biru); transform: var(--miring); }
 .sentuh-tombol.ditekan { color: var(--biru-tua); }
 .sentuh-tombol.ditekan::before { background: var(--kain); }
@@ -92,6 +92,8 @@
 .belok .ikon { width: 36px; height: 36px; }
 .belok.balik .ikon { transform: scaleX(-1); }
 .gas { font-size: 21px; }
+.bantu { flex-direction: column; gap: 0; }
+.bantu span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Dua ibu jari memakai seluruh bagian bawah, jadi angka air pindah ke bawah nama jalan. Tombol E-nya ada di antara tombol sentuh. */
 .pakai-sentuh :is(.ajakan, .petunjuk, .tombol-peta) { display: none; }
@@ -112,8 +114,12 @@
   .kanan { gap: 8px; }
   .regu li { gap: 7px; }
   .regu b { max-width: 104px; font-size: 14px; }
-  .regu span { font-size: 13px; }
+  .regu span:not(.wajah-petak) { max-width: 118px; font-size: 13px; text-align: right; }
   .regu .wajah-petak { width: 36px; height: 36px; }
+  .pakai-sentuh .dalam { display: grid; justify-items: start; gap: 5px; }
+  .pakai-sentuh .basah .ruas { width: 116px; }
+  .sentuh-kanan { grid-template-columns: 68px 82px; }
+  .belok { width: 72px; }
   .potongan .wajah-petak { width: 72px; height: 72px; }
   .potongan p > span { font-size: 15px; }
   .babak { top: 34%; }
@@ -121,6 +127,8 @@
   .label { font-size: 14px; }
 }
 @media (max-height: 500px) {
+  .sentuh-kiri { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 16px; }
+  .sentuh-baris { flex-direction: column; }
   .regu { gap: 4px; }
   .regu .wajah-petak { width: 34px; height: 34px; }
   .regu b { font-size: 14px; }

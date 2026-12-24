@@ -25,12 +25,13 @@
   .hasil-regu tbody :is(th, td) { font-size: 16px; }
 }
 @media (max-height: 500px) and (min-aspect-ratio: 10/11) {
+  .hasil { --tinggi-nama: 46px; }
   .hasil-strip b { height: 20px; font-size: 16px; }
   .hasil-strip .ikon { width: 20px; height: 20px; }
   .hasil-strip li, .hasil-regu thead th { font-size: 13px; line-height: 1.2; }
   .hasil-regu :is(th, td) { padding: 0 9px 2px 0; }
-  .hasil-regu .wajah-petak { width: 32px; height: 32px; }
-  .hasil-regu td:first-child { width: 44px; }
+  .hasil-regu .wajah-petak { width: 30px; height: 28px; }
+  .hasil-regu td:first-child { width: 42px; }
   .hasil-regu tbody :is(th, td) { font-size: 14px; }
   .hasil-regu tbody th > * { display: inline-block; max-width: 100%; vertical-align: middle; }
   .hasil-regu tbody th b { margin-left: 8px; font-size: 13px; }

@@ -2,279 +2,242 @@
 
 | | |
 |---|---|
-| Versi | 0.5 (rute memakai jalan asli, cerita dari kejadian nyata, dan tata letak baru) |
+| Versi | 0.6 (cara main dirombak: terobos santai, simpel, dan enam tokoh) |
 | Tanggal | 24 Desember 2026 |
 | Platform | Web (browser desktop dan ponsel), tanpa instalasi |
-| Genre | Survival berbasis fisika. Dimainkan sendiri, dan orang lain bisa bergabung untuk saling bantu (maksimal 4 orang) |
+| Genre | Arcade santai. Dimainkan sendiri, dan orang lain bisa bergabung untuk saling bantu (maksimal 4 orang) |
 | Teknologi | Three.js (klien), Node.js + Colyseus (server realtime dan API), TypeScript |
 
-**Cara membaca dokumen ini.** Konsep, suasana, jenis kendaraan, dan mekanik kerja sama berasal dari brief. Angka, aturan rinci, arsitektur, dan prioritas adalah usulan. Semua angka gameplay adalah nilai awal untuk diuji main, disimpan di satu berkas konfigurasi, dan bukan janji final. Keputusan yang sudah diambil dan yang masih terbuka ada di [bagian 14](#14-keputusan).
+**Cara membaca dokumen ini.** Arah permainan dan jawaban atas pilihan cara main berasal dari pemilik proyek. Angka dan aturan rinci adalah usulan yang masih bisa diubah setelah diuji main. Semua angka gameplay ada di satu berkas, `shared/config.ts`. Kalau angka di sini dan di berkas itu berbeda, berkas itu yang berlaku. Keputusan ada di [bagian 14](#14-keputusan).
 
 ---
 
 ## 1. Ringkasan
 
-Air naik di Jalan Pondok Karya, Mampang, tetapi shift malam di Kuningan tetap masuk. Rombongan berangkat dengan kendaraan seadanya, melewati Underpass Mampang dan Jalan H.R. Rasuna Said, sampai ke Flyover Kuningan yang kering. Setiap kendaraan punya batas air sendiri. Motor matic cepat tapi mogok kalau knalpotnya kemasukan air. SUV kuat tapi berat kalau harus didorong. Gerobak dan perahu karet tidak punya mesin, tapi bisa membawa motor yang tidak sanggup lewat.
+Air naik di Jalan Pondok Karya, Mampang, tetapi shift malam di Kuningan tetap masuk. Pilih satu warga, pilih satu kendaraan, lalu terobos: lewat Underpass Mampang, menyelip di antara mobil macet di Jalan H.R. Rasuna Said, sampai ke Flyover Kuningan yang kering.
 
-Rute ini bisa ditempuh sendirian, dan jadi lebih ringan setiap kali ada yang datang membantu. Satu orang menyetir, satu orang berjalan di depan mencari lubang gorong-gorong dengan tongkat, yang lain mendorong. Air terus naik, jadi rombongan tidak bisa menunggu.
+Yang perlu dipikirkan hanya satu: **jangan terlalu lama di air dalam**. Kalau bar Basah penuh, motormu mogok. Tekan `E` berulang sampai hidup lagi. Teman yang mendekat bisa ikut menekan, dan mesinnya hidup lebih cepat.
 
-**Momen yang harus terasa di setiap permainan:** motor batuk-batuk di tengah genangan, satu teman berteriak "gas terus!", yang lain lari mendorong, lalu pemandu mengangkat tangan karena menemukan lubang dua meter di depan.
+**Momen yang harus terasa di setiap permainan:** antrean mobil menutup jalan, ada papan kayu di belakangnya, kamu tancap gas, melompat ke atap mobil, menyambar kucing oren, lalu mendarat di air dan mesin langsung batuk.
 
 ## 2. Tujuan dan batasan
 
 ### Tujuan
 
-1. Pemain langsung bermain tanpa menunggu siapa pun. Orang lain bisa **bergabung kapan saja**, terlihat sebagai karakter 3D dengan **nama di atas kepala**, dan bisa saling bantu.
-2. Kerja sama muncul dari fisika dan situasi, bukan dari kelas karakter yang dikunci.
-3. Pilihan kendaraan mengubah cara menyelesaikan rute, bukan hanya mengubah kecepatan.
-4. Satu permainan selesai dalam 12–16 menit.
+1. Langsung bisa dimainkan tanpa penjelasan: gas, belok, lompat, tolong teman.
+2. Bisa diselesaikan sendirian, dan lebih ramai serta lebih ringan kalau ada teman.
+3. Lucu dan dekat dengan keseharian: macet, tukang parkir, warung yang tetap buka.
+4. Satu permainan selesai dalam 3 sampai 6 menit, jadi enak diulang.
 5. Berjalan lancar di laptop biasa dan ponsel kelas menengah.
 
 ### Bukan tujuan versi pertama
 
 - PvP, dunia terbuka, atau lebih dari 4 pemain per ruang.
+- Berjalan kaki bebas, alat, toko, uang, peningkatan kendaraan, dan kerusakan permanen.
 - Simulasi fluida sungguhan. Air adalah permukaan dengan ketinggian dan arus yang dihitung.
-- Akun email/Google, toko, atau pembelian.
+- Akun email/Google atau pembelian.
 - Obrolan suara di armada publik, dan obrolan lintas armada.
 - Aplikasi native.
 
 ### Yang membuat game ini gagal walau secara teknis jalan
 
-- Satu pemain jago bisa menyelesaikan semuanya sementara yang lain menonton.
-- Kendaraan teman terlihat melompat-lompat atau dorongan terasa tidak berpengaruh.
-- Pemain merasa mati karena lubang yang mustahil diketahui.
+- Pemain harus membaca petunjuk dulu sebelum bisa jalan.
+- Kendaraan terasa licin, berat, atau tersangkut di benda yang tidak jelas.
+- Pemain buntu dan harus mengulang dari awal.
 - Korban banjir jadi bahan ejekan.
 
 ## 3. Pemain dan pengalaman
 
-**Sasaran:** orang usia 15–35 yang akrab dengan suasana Jakarta, bermain sendirian atau bersama sampai 3 teman sambil mengobrol lewat suara, dari laptop atau ponsel.
+**Sasaran:** orang usia 15–35 yang akrab dengan suasana Jakarta, bermain sendirian atau bersama sampai 3 teman, dari laptop atau ponsel.
 
-**Nada:** tegang tapi hangat. Humornya datang dari situasi yang dikenal, seperti kursi plastik jadi penanda lubang atau warga yang memberi aba-aba "terus, terus, op!". Tidak ada adegan kematian: pemain yang hanyut ditolong dan kembali ke pos terdekat. Tidak memakai merek kendaraan, logo instansi, atau tokoh nyata.
+**Nada:** santai, ramai, dan hangat. Humornya datang dari situasi yang dikenal, seperti sopir yang menunggu di atap mobilnya atau warga yang tetap main gaple. Tidak ada adegan kematian dan tidak ada darah. Tidak memakai merek kendaraan, logo instansi, atau tokoh nyata.
 
-**Nama tempat.** Nama jalan, underpass, halte, dan flyover memakai nama asli dari jalur yang pernah banjir. Nama usaha, nama warga, dan nomor RT karangan. Jarak dan bentuk jalannya dipadatkan untuk permainan. Beranda dan layar muat menyebut bahwa ini hanya permainan, bukan info banjir, dan bahwa menerobos banjir di dunia nyata berbahaya.
+**Nama tempat.** Nama jalan, underpass, halte, dan flyover memakai nama asli dari jalur yang pernah banjir. Nama usaha, nama warga, dan nomor RT karangan. Jarak dan bentuk jalannya dipadatkan untuk permainan. Beranda menyebut bahwa ini hanya permainan, bukan info banjir, dan bahwa menerobos banjir di dunia nyata berbahaya.
 
-### 3.1 Cerita
+### 3.1 Tokoh
 
-Menjelang magrib di Jalan Pondok Karya, Mampang. Air sudah masuk ke jalan, tetapi kantor di Kuningan bilang shift malam tetap masuk. Rombongan berangkat dengan yang ada: motor, mobil, gerobak, atau perahu karet. Di jalan, tetangga menitipkan obat, seserahan pengantin, nasi bungkus, dan seekor kucing untuk diantar ke posko. Tujuannya Flyover Kuningan, karena di sana jalannya kering.
+Enam warga, satu warna satu orang. Kemampuannya sama, jadi pilihannya murni selera.
+
+| Warna | Nama | Siapa |
+|---|---|---|
+| Merah | Sari | Kurir malam. Belum pernah telat. |
+| Kuning | Jaja | Tukang parkir. Hafal semua lubang. |
+| Biru | Rojak | Ojek pangkalan. Tahu jalan tikus. |
+| Hijau | Bu Tini | Tukang sayur. Banjir tetap jualan. |
+| Ungu | Dewa | Anak band. Gitarnya sudah diungsikan. |
+| Oranye | Pak Gino | Relawan RT. Pensiun cuma di kertas. |
+
+Badannya dilebih-lebihkan: kepala, tangan, dan sepatu besar, rambut tebal, wajah ekspresif. Rinciannya di [DESIGN.md](../DESIGN.md).
+
+### 3.2 Cerita
+
+Menjelang magrib di Jalan Pondok Karya. Air sudah masuk ke jalan, tetapi kantor di Kuningan bilang shift malam tetap masuk. Di sepanjang jalan ada titipan untuk posko: nasi bungkus, obat, dan seekor kucing oren yang terjebak di atap mobil.
 
 Ceritanya disusun dari kejadian yang benar-benar diberitakan. Sumber dan tanggalnya ada di [riset-cerita.md](riset-cerita.md).
 
 | Kejadian nyata | Yang ditemui pemain | Prioritas |
 |---|---|---|
-| Pekerja di Pondok Karya naik perahu karet ke kantor karena tidak diberi libur (2026) | Alasan rombongan berangkat | P0 |
-| Hanya satu lajur Rasuna Said yang bisa dilewati, pengendara bergantian (2025) | Jalur dangkal di babak ketiga | P0 |
-| Ojek gerobak menyeberangkan motor seharga Rp20 ribu (2026) | Kendaraan gerobak dan papan tarifnya | P0 |
-| Pengantin digendong melewati genangan ke pelaminan (2026) | Titipan "Seserahan pengantin" | P0 |
+| Pekerja di Pondok Karya naik perahu karet ke kantor karena tidak diberi libur (2026) | Alasan berangkat, dan perahu karet sebagai kendaraan | P0 |
+| Rasuna Said macet dan hanya satu lajurnya yang bisa dilewati (2025) | Jalur dangkal dan antrean mobil di babak ketiga | P0 |
+| Ojek gerobak menyeberangkan motor (2026) | Kendaraan gerobak dan papan tarifnya di pinggir jalan | P0 |
 | Mie ayam tetap buka, pembelinya naik ke kursi (2020) | Warung yang tetap buka di babak pertama | P0 |
 | Warga memancing di depan sekolah yang terendam dan dapat lele (2025) | Pemancing di teras | P0 |
-| Kucing terjebak empat hari dan dijemput perahu (2013) | Titipan "Kucing oren" | P0 |
-| Montir dadakan di pinggir jalan | "Bengkel dadakan" di lobi | P0 |
+| Kucing terjebak empat hari dan dijemput perahu (2013) | Kucing oren di atap mobil | P0 |
 | Warga mengetuk tiang listrik sebagai peringatan banjir | Bunyi "teng, teng, teng" saat masuk babak baru | P0 |
 | Air dari hulu tiba berjam-jam kemudian walau Jakarta tidak hujan | Banjir kiriman: hujan reda, air tetap naik | P1 |
 
-**Batas humor.** Yang lucu adalah kantor yang tidak libur dan ongkos gerobak, bukan orang yang kehilangan barang. Orang yang terjatuh, terluka, atau tewas tidak dijadikan bahan cerita. Anak yang bermain di air banjir juga tidak ditampilkan, karena berbahaya kalau ditiru.
+**Batas humor.** Yang lucu adalah kantor yang tidak libur dan macet yang tidak bergerak, bukan orang yang kehilangan barang. Orang yang terjatuh, terluka, atau tewas tidak dijadikan bahan cerita. Anak yang bermain di air banjir juga tidak ditampilkan, karena berbahaya kalau ditiru.
 
 ## 4. Alur permainan
 
 ```text
-Buka web ─> isi nama + warna jas hujan ─> Beranda
-                                           ├─ Main ─────────> Pos Siaga (lobi 3D)
-                                           │                       │ pilih kendaraan, berangkat
-                                           │                       v
-                                           └─ Ikut Teman ──> langsung ke tempat rombongan berada
-                                                                   │
-                                                                   v
-   Hasil <── Flyover Kuningan <── Rasuna Said <── Underpass Mampang <── Pondok Karya
-     └─> Main lagi (ruang yang sama)
+Buka web ─> pilih warga, isi nama ─> Main ─────> pilih kendaraan ─> Berangkat ─> jalan ─> Flyover Kuningan
+                                  └─ Ikut teman ─> langsung ke tempat rombongan berada           │
+                                                                                                  v
+                                                       Main lagi (ruang yang sama) <─────────── Hasil
 ```
 
-**Putaran inti (berulang tiap 30–60 detik):**
-pandu dan cek jalan → pilih jalur → kendaraan lewat dengan gas terjaga → ada masalah (mogok, terperosok, hanyut) → tim menolong → keringkan mesin di tempat dangkal → lanjut.
+**Putaran inti (berulang tiap 10–20 detik):** lihat ke depan → pilih jalur dangkal, celah, atau papan → ambil titipan → keluar dari air dalam sebelum Basah penuh.
 
-### Menang dan kalah
+### Selesai
 
 | Kondisi | Aturan |
 |---|---|
-| **Menang** | Semua pemain yang ikut sejak berangkat dan masih tersambung berada di zona kering, dan minimal 1 kendaraan bermesin yang tidak mati total ikut sampai. Pemain yang menyusul tidak menahan kemenangan |
-| **Kalah: evakuasi** | Menit ke-20 tercapai. Tim SAR menjemput, hasil dihitung sampai sektor terakhir |
-| **Kalah: armada habis** | Semua kendaraan bermesin mati total |
+| **Menang** | Minimal satu orang sampai di Flyover Kuningan. Setelah orang pertama sampai, yang lain punya 60 detik untuk menyusul. Kalau semua yang ikut sejak awal sudah sampai, permainan langsung selesai |
+| **Dijemput tim penolong** | Menit ke-12 dan belum ada yang sampai |
 
-**Bintang:** ★ sampai tujuan. ★★ sampai dengan semua kendaraan bermesin menyala. ★★★ seperti dua bintang, ditambah paling banyak 2 kali mogok selama permainan.
+Tidak ada kalah di tengah jalan. Mogok, masuk lubang, dan menabrak hanya membuang waktu.
 
-**Skor papan peringkat** (dipisah per jumlah pemain): 1.000 saat menang, +500 per kendaraan bermesin yang tiba menyala, +1 per detik tersisa sebelum menit ke-20, −100 per mogok, −50 per pemain hanyut.
+**Bintang:** satu karena sampai, satu lagi kalau 40% titipan terkumpul, dan satu lagi di 70%.
+
+**Nilai:** titipan × 10, tiap teman yang dibantu +50, dan +2 per detik yang tersisa sebelum menit ke-8.
+
+**Julukan di layar hasil**, satu untuk tiap orang: Montir (paling banyak membantu), Kurir (paling banyak titipan), Paling kering (tidak pernah mogok), Paling cepat.
 
 ## 5. Detail gameplay
 
 ### 5.1 Kendaraan
 
-Jumlah kendaraan maksimal sama dengan jumlah pemain. Minimal satu harus bermesin.
+Setiap pemain selalu naik kendaraannya sendiri.
 
-| | Motor matic | SUV | Gerobak | Perahu karet |
+| | Motor | Mobil | Gerobak | Perahu karet |
 |---|---|---|---|---|
-| Tinggi knalpot | 0,30 m | 0,45 m | – | – |
-| Tinggi filter udara | 0,45 m | 0,75 m | – | – |
-| Kapasitas | 2 orang | 4 orang | 1 motor **atau** 3 orang | 4 orang **atau** 1 motor + 2 orang |
-| Kecepatan kering / di air | 40 / 15 km/jam | 60 / 20 km/jam | jalan kaki | dayung, 5 km/jam |
-| Kedalaman kerja | sampai 0,45 m | sampai 0,75 m | sampai 0,90 m | mulai 0,25 m |
-| Didorong 1 / 2 / 3 orang | 1,0 / 1,6 / 1,6 m/s | 0,25 / 0,6 / 1,0 m/s | 1,0 / 1,4 / 1,4 m/s | digotong 2 orang di darat |
-| Kelebihan | Lincah, muat di jalur sempit, mudah didorong | Tahan dalam, bisa menarik kendaraan lain | Menyelamatkan motor di air dalam | Satu-satunya yang aman di air sangat dalam |
-| Kelemahan | Paling cepat mogok | Berat, ombaknya mengganggu motor | Lambat, butuh orang | Terbawa arus, bocor kena benda tajam |
+| Sifat | Lincah, tapi gampang mogok | Tahan air, susah menyelip | Pelan, tidak pernah mogok | Ngebut di air dalam, seret di air dangkal |
+| Laju di air dangkal | 23 km/jam | 21 km/jam | 18 km/jam | 14 km/jam |
+| Laju di air dalam | 14 km/jam | 16 km/jam | 14 km/jam | 24 km/jam |
+| Batas air | 30 cm | 48 cm | tidak ada | tidak ada |
+| Lebar | 0,76 m | 1,9 m | 1,4 m | 1,7 m |
+| Lompat | tinggi | rendah | sedang | rendah |
 
-Contoh dampak pilihan: tim dengan motor saja harus mendorong motor dalam keadaan mati melewati underpass. Tim dengan motor dan gerobak bisa menaikkannya dan tetap kering. Tim dengan SUV bisa lewat langsung, asal tiba sebelum air mencapai filter udara.
+Motor punya 4 rupa dan mobil 5 rupa. Kemampuannya sama.
 
-### 5.2 Mesin dan air (mekanik utama)
+### 5.2 Basah dan mogok
 
-Setiap kendaraan bermesin punya **meter basah** 0–100.
+Satu bar, 0 sampai 100, hanya untuk motor dan mobil.
 
-```mermaid
-stateDiagram-v2
-    [*] --> Hidup
-    Hidup --> Batuk: basah >= 60
-    Batuk --> Hidup: basah < 60
-    Batuk --> Mogok: basah = 100
-    Hidup --> Mogok: filter udara terendam > 1 detik
-    Batuk --> Mogok: filter udara terendam > 1 detik
-    Mogok --> Hidup: starter, knalpot di atas air dan basah < 40
-    Mogok --> MatiTotal: kerusakan >= 100
-    MatiTotal --> [*]
-```
-
-| Situasi | Perubahan meter basah |
+| Situasi | Perubahan |
 |---|---|
-| Knalpot terendam, gas ditahan ≥ 35% | +1,5 × *r* per detik |
-| Knalpot terendam, gas dilepas | +12 × *r* per detik |
-| Knalpot di atas air, mesin menyala | −5 per detik |
-| Knalpot di atas air, mesin mati | −1 per detik |
-| Dikeringkan pemain (tahan `E`) | tambahan −4 per detik untuk tiap orang |
+| Air di roda lebih tinggi dari batas | naik 7 per detik, sampai 20 per detik kalau 20 cm di atas batas |
+| Air di bawah batas | turun 15 per detik |
+| Sedang melompat, di papan, atau di atap mobil | dihitung dari tinggi rodanya, jadi melompat membantu |
+| Masuk lubang | +12 |
 
-*r* = seberapa dalam knalpot terendam, dari 0 sampai 1, dan penuh pada 15 cm di atas lubang knalpot. Dengan knalpot terendam penuh, mesin bertahan sekitar 67 detik kalau gas ditahan dan 8 detik kalau gas dilepas. Inilah alasan teman berteriak "gas terus!".
+- **Penuh berarti mogok.** Tokohnya turun dan mendorong. Gas tetap bekerja, tetapi pelan.
+- **Menghidupkan mesin:** tekan `E` berulang (atau tahan). Tiap tekanan mengurangi Basah 4. Di bawah 40 mesinnya hidup dan kebal air 3 detik.
+- **Teman dalam jarak 7 m** bisa ikut menekan `E`, jadi berdua dua kali lebih cepat.
+- Yang tidak menekan apa pun tetap mengering sendiri pelan-pelan, jadi tidak pernah buntu.
 
-- **Batuk:** tenaga turun 40%, suara tersendat, asap putih terlihat oleh semua pemain.
-- **Ngebut dihukum.** Di atas 8 km/jam, muka air di depan kendaraan naik 1,5 cm per km/jam. Motor pada 15 km/jam menghadapi air 10,5 cm lebih tinggi.
-- **Ombak ke teman.** SUV di atas 10 km/jam menaikkan air 10 cm bagi kendaraan lain dalam radius 6 m.
-- **Starter dipaksa.** Menyalakan mesin saat belum memenuhi syarat menambah kerusakan 34. Tiga kali memaksa berarti mati total.
-- **Mendorong motor mati melewati air dalam aman.** Meter basah akan penuh, tetapi tidak ada kerusakan. Setelah tiba di tempat dangkal, satu orang butuh 12 detik untuk mengeringkannya dari 100 ke 40.
+### 5.3 Rintangan
 
-### 5.3 Kerja sama
-
-Semua pemain bisa melakukan semua tugas dan berganti kapan saja.
-
-| Tugas | Yang dilakukan | Kenapa dibutuhkan |
-|---|---|---|
-| **Pengemudi** | Menjaga gas, memilih kecepatan, mengikuti aba-aba | Dari kursi pengemudi, tanda lubang tidak terlihat |
-| **Pemandu** | Jalan di depan, menusuk air dengan tongkat, memasang penanda, memberi aba-aba | Satu-satunya cara andal menemukan lubang |
-| **Pendorong** | Mendorong, mengangkat roda, menarik tali, mengeringkan mesin | Kendaraan mogok tidak bisa bergerak sendiri |
-
-**Aturan tenaga untuk membebaskan kendaraan yang terperosok:** butuh 2 poin. Tiap orang yang mendorong memberi 1 poin, pengemudi dengan mesin menyala memberi 1 poin, dan tarikan tali dari kendaraan bermesin lain memberi 2 poin. Dengan aturan ini tim 2 orang tidak pernah buntu.
-
-**Alat** (tiap pemain membawa 2, dipilih di Pos Siaga):
-
-| Alat | Fungsi |
-|---|---|
-| Tongkat duga | Mengungkap lubang dalam jarak 2,5 m dan menunjukkan kedalaman air |
-| Penanda (3 buah) | Ranting berkain merah yang terlihat semua pemain, seperti kebiasaan warga menandai lubang |
-| Tali tambang | Menghubungkan dua kendaraan, atau menarik pemain hanyut dalam jarak 8 m |
-| Senter | Penerangan di underpass dan aba-aba cahaya dari jauh |
-
-**Komunikasi.** Ada tiga cara, dan permainan harus tetap bisa diselesaikan dengan cara pertama saja.
-
-| Cara | Cocok untuk | Tersedia di |
-|---|---|---|
-| Roda perintah | Aba-aba cepat saat tangan sibuk menyetir atau mendorong | Semua armada |
-| Obrolan teks | Lobi, mengatur strategi, pemain tanpa mikrofon | Semua armada |
-| Obrolan suara | Koordinasi saat bermain | Armada privat |
-
-*Roda perintah* berisi 8 frasa: *Awas lubang!*, *Gas terus!*, *Pelan!*, *Berhenti!*, *Kiri*, *Kanan*, *Dorong!*, *Tolong!*. Frasa muncul di atas kepala pengirim, di layar teman, dan sebagai gerakan tangan karakter. "Awas lubang!" juga menaruh ping di titik yang ditunjuk selama 8 detik.
-
-*Obrolan teks*
-- Maksimal 120 karakter dan 5 pesan per 10 detik. Pesan tampil sebagai teks biasa, kata kasar disamarkan.
-- Pesan hanya untuk armada yang sama dan tidak disimpan ke database.
-- Saat pengemudi membuka kolom teks, gas ditahan di nilai terakhir. Mengetik tidak boleh membuat mesin mogok.
-
-*Obrolan suara*
-- Mati saat pertama masuk. Izin mikrofon baru diminta ketika pemain menekan tombol suara.
-- Bawaan: tekan untuk bicara. Bisa diubah ke mikrofon selalu aktif di Pengaturan.
-- Nama pemain yang berbicara menyala di daftar tim dan di atas kepalanya. Volume hujan dan mesin turun sedikit selama ada yang bicara.
-- Suara tidak direkam.
-- Tiap pemain bisa membisukan pemain lain, untuk suara dan teks sekaligus.
-
-### 5.4 Bahaya
-
-| Bahaya | Tanda yang bisa dibaca | Akibat | Penyelesaian |
+| Rintangan | Tanda | Akibat | Cara melewati |
 |---|---|---|---|
-| **Lubang gorong-gorong** | Pusaran kecil, gelembung, sampah berputar. Hanya terlihat saat berjalan kaki dalam 8 m | Kendaraan: satu roda terperosok. Pejalan kaki: tersangkut | 2 poin tenaga, atau ditarik teman dalam 15 detik |
-| **Arus** (Jalan H.R. Rasuna Said) | Arah sampah hanyut dan garis air | Mendorong ke samping 0,5–1,5 m/s | Berpegangan ke kendaraan, tali, atau jalan di sisi terlindung |
-| **Ombak truk lewat** | Klakson dan sorot lampu 4 detik sebelumnya | Air naik 15 cm selama 3 detik | Naik ke tempat tinggi atau tahan gas |
-| **Sampah dan benda hanyut** | Terlihat di permukaan | Menahan laju, membocorkan perahu | Singkirkan atau hindari |
-| **Polisi tidur dan pembatas jalan** | Permukaan air beriak di atasnya | Sentakan, kecepatan hilang | Lewati pelan |
+| **Air dalam** | Warnanya lebih gelap. Yang dangkal lebih terang | Basah naik, laju turun | Ikuti jalur dangkal, atau lompat |
+| **Mobil macet dan mobil mogok** | Lampu rem, klakson, sopir di atap | Tertahan | Menyelip, memutar, atau naik papan ke atapnya |
+| **Lubang gorong-gorong** | Pusaran air, terlihat mulai 34 m | Tersangkut 1,4 detik, lalu terpental keluar | Hindari atau lompati |
+| **Polisi tidur** | Riak di permukaan | Terlontar sedikit | Boleh dimanfaatkan untuk melompat |
+| **Arus** di Rasuna Said | Arah sampah hanyut | Terseret ke samping, paling terasa di perahu | Lawan dengan setir |
+| **Sampah hanyut** | Terlihat di permukaan | Laju turun sebentar | Hindari |
 
-Posisi lubang diacak setiap permainan. Server menjamin selalu ada minimal satu jalur yang bisa dilewati, dan tidak ada lubang dalam 10 m dari titik mulai atau titik kembali.
+Letak lubang diacak setiap permainan. Server menjamin selalu ada satu jalur selebar mobil, dan tidak ada lubang di dekat tempat mulai, papan, dan tempat mendaratnya.
 
-### 5.5 Pemain di air
+**Papan kayu** ada di empat tempat. Dua di antaranya mengarah ke atap antrean mobil macet.
 
-| Kedalaman | Efek |
-|---|---|
-| < 0,30 m | Bisa lari, 4 m/s |
-| 0,30–0,70 m | Jalan 2 m/s, bisa mendorong |
-| 0,70–0,90 m | Jalan 1 m/s, masih bisa mendorong |
-| 0,90–1,20 m | Jalan 1 m/s, tidak bisa mendorong |
-| > 1,20 m | Berenang dan terbawa arus |
+### 5.4 Yang diambil
 
-Pemain yang tidak tertolong akan **hanyut**, lalu muncul kembali 10 detik kemudian di pos aman terakhir. Alat tidak hilang.
+Diambil dengan melewatinya. Titipan masuk hitungan bersama.
 
-### 5.6 Peta: tiga sektor
+| Benda | Nilai | Letak |
+|---|---|---|
+| Nasi bungkus | 1 | Berderet di jalur dangkal, sekaligus menunjukkan jalan. Beberapa melengkung di udara sesudah papan |
+| Obat posko | 5 | Di pinggir yang lebih dalam |
+| Kucing oren | 10 | Satu ekor, di atap mobil macet |
+| Kresek knalpot | – | Bukan titipan. Kebal air dan lubang 9 detik, muncul lagi setelah diambil |
 
-Panjang rute sekitar 1.030 m, dipadatkan dari jalur asli Mampang ke Kuningan. Urutannya sama dengan aslinya, dari selatan ke utara, jadi Monas dan gedung pusat kota terlihat di depan. Pada kecepatan aman 8 km/jam butuh kurang lebih 8 menit tanpa masalah. Sisanya dipakai untuk memandu, mendorong, dan mengeringkan.
+### 5.5 Peta: tiga babak
+
+Panjang rute sekitar 1.030 m, dipadatkan dari jalur asli Mampang ke Kuningan. Urutannya sama dengan aslinya, dari selatan ke utara, jadi Monas dan gedung pusat kota terlihat di depan.
 
 | | 1. Jalan Pondok Karya | 2. Underpass Mampang | 3. Jalan H.R. Rasuna Said |
 |---|---|---|---|
 | Panjang | 350 m | 180 m | 500 m |
-| Kedalaman awal | 0,15–0,35 m | sampai 0,55 m | jalur dangkal 0,18–0,32 m, jalur utama 0,45–0,65 m |
+| Kedalaman awal | 15–27 cm | 24–58 cm | jalur dangkal di bawah 27 cm, jalur utama sampai 65 cm |
 | Laju naik air | 1 cm/menit | 2 cm/menit | 1,5 cm/menit |
 | Catatan nyata | 90 cm pada 13 Desember 2026 | Ditutup pada 8 Maret 2026, 40–50 cm | 40 cm pada 7 Juli 2025, hanya satu lajur yang bisa dilewati |
-| Suasana | Pagar rumah, pos ronda, warung mie ayam, warga memancing di teras | Gelap, lampu berkedip, gema, dinding basah | Gedung tinggi, halte, lampu kota memantul di air |
-| Yang dipelajari | Menahan gas, mencari lubang, mendorong | Mengangkut motor, bekerja dalam gelap | Membaca arus, memilih jalur, menjaga jarak rombongan |
-| Tekanan utama | Lubang di dekat selokan | Motor tidak bisa lewat dengan mesin menyala. Filter udara SUV terendam mulai menit ke-10 | Jalur dangkal hanya selebar 2,5 m. Titik terdalamnya merendam filter udara motor setelah menit ke-8,7 |
-| Tempat aman | Teras pos ronda | Bahu Jalan Mampang Prapatan, lalu bahu Jalan Rasuna Said | Halte Patra Kuningan, Halte Karet Kuningan, lalu Flyover Kuningan |
+| Suasana | Pagar rumah, pos ronda, warung mie ayam, warga memancing di teras | Gelap, lampu berkedip, gema, dinding basah | Gedung tinggi, halte, antrean mobil, lampu kota memantul di air |
+| Yang dipelajari | Belok, lompat, lubang, papan pertama | Batas air dan Basah | Menyelip di antara macet, naik ke atap, membaca arus |
 
-Waktu di dalam game bergerak dari sore ke malam. Hujan menguat bertahap, sehingga jarak pandang ikut menurun.
+Pada menit ke-0, motor bisa melewati seluruh rute tanpa mogok kalau tepat di jalur dangkal. Semakin lama, semakin sempit sisanya.
 
-### 5.7 Kontrol
+Waktu di dalam game bergerak dari sore ke malam. Hujan menguat bertahap.
+
+**Orang dan macet.** Trotoar berisi warga yang lewat berpayung, nongkrong, main gaple, dan memancing. Sopir yang mobilnya terjebak duduk menunggu. Antrean mobil adalah rintangan sungguhan dan selalu menyisakan celah selebar mobil.
+
+### 5.6 Kontrol
 
 | Aksi | Desktop | Ponsel |
 |---|---|---|
-| Jalan / setir | `WASD` | Joystick kiri |
-| Gas | `W`, naik penuh dalam 1,2 detik. Tahan `Shift` untuk gas halus 45% | Tuas geser kanan |
-| Lihat | Mouse | Geser layar |
-| Naik, turun, ambil | `E` | Tombol konteks |
-| Dorong, angkat, keringkan | Tahan `E` | Tahan tombol konteks |
-| Pakai alat / ganti alat | Klik kiri / `1` `2` | Tombol alat |
-| Starter mesin | `R` | Tombol starter |
-| Roda perintah / klakson | Tahan `Q` / `H` | Tombol perintah / klakson |
-| Obrolan teks / bicara | `Enter` / tahan `V` | Tombol obrolan / tahan tombol mikrofon |
-| Menu | `Esc` | Ikon menu |
+| Gas, rem | `W`, `S` | Tombol kanan |
+| Belok | `A`, `D` | Tombol kiri |
+| Lompat | `Spasi` | Tombol Lompat |
+| Hidupkan mesin, bantu teman | `E`, berulang atau ditahan. Kalau tidak ada yang mogok: klakson | Tombol yang sama |
+| Roda perintah | Tahan `Q` | Tombol perintah |
+| Obrolan teks, bicara | `Enter`, tahan `V` | Tombol obrolan, tahan tombol mikrofon |
+| Peta, menu | `M`, `Esc` | Ikon di kanan atas |
 
-Kamera orang ketiga, supaya pemain melihat karakter sendiri, teman, dan permukaan air di sekitar kendaraan.
+Panah di papan ketik sama dengan `WASD`. Kalau setirnya dilepas, kendaraan meluruskan diri mengikuti jalan. Kamera mengikuti dari belakang dan tidak perlu diatur.
 
-### 5.8 HUD
+### 5.7 HUD
 
 ```text
-┌──────────────────────────────────────────────────────────────┐
-│ 2 Underpass Mampang     o──o──●──o──o──◎       07:42    Menu  │
-│ Titipan 2/7, Rp210.000  Halte Patra Kuningan 85 m lagi        │
-│                                                              │
-│              [Budi]                                   │60│   │
-│                🖐 "Awas lubang!"                       │50│   │
-│                                          (motor dari  │40│   │
-│ (wajah) Sari  menyetir motor              samping)    │30│<  │
-│ (wajah) Budi  mendorong        E  Keringkan mesin ~~~~│20│~~ │
-│ (wajah) Tono  menyambung 48 dtk  1 Tongkat  2 Penanda │10│   │
-└──────────────────────────────────────────────────────────────┘
+Underpass Mampang                                              Sari   di depan 40 m
+Halte Patra Kuningan 120 m                                     Budi   mogok
+Titipan 23/157   02:14
+
+                                  (jalan)
+
+30 cm                          E  Bantu Budi
+Basah ▰▰▰▰▱▱▱▱▱▱ kemasukan air
 ```
 
-- **Papan duga air** di kanan bawah: kendaraan atau tubuh pemain terlihat dari samping, berdiri di depan papan bersenti. Garis airnya setinggi kedalaman sebenarnya, dan batas mogok ditandai di papan yang sama.
-- **Peta jalur** di atas: tempat kering berikutnya ditulis namanya beserta jaraknya, seperti peta halte di atas pintu bus.
-- Teman di luar layar ditunjukkan dengan panah tepi layar, nama, dan jarak. Kendaraan yang mogok atau pemain yang butuh tolong mendapat ikon berbeda, bukan hanya warna berbeda.
+- Yang selalu tampil hanya tempat, waktu, titipan, regu, kedalaman air, dan bar Basah.
+- Tengah layar kosong. Tulisan tombol hanya muncul saat ada yang bisa dilakukan.
+- Bahaya selalu disertai kata, bukan hanya warna.
+- Teman di luar layar ditunjukkan dengan panah tepi layar, nama, dan jarak.
+
+### 5.8 Bicara dengan teman
+
+Ada tiga cara, dan permainan harus tetap bisa diselesaikan tanpa ketiganya.
+
+| Cara | Tersedia di |
+|---|---|
+| Roda perintah, 8 frasa: *Awas lubang!*, *Gas terus!*, *Pelan!*, *Berhenti!*, *Kiri*, *Kanan*, *Dorong!*, *Tolong!* | Semua armada |
+| Obrolan teks | Semua armada |
+| Obrolan suara | Armada privat |
+
+- Frasa muncul di atas kepala pengirim dan sebagai gerakan tangan.
+- Teks maksimal 120 karakter dan 5 pesan per 10 detik. Pesan tampil sebagai teks biasa, kata kasar disamarkan, dan tidak disimpan ke database.
+- Suara mati saat pertama masuk. Izin mikrofon baru diminta ketika pemain menekan tombolnya. Bawaannya tekan untuk bicara. Suara mengecil menurut jarak, bergema di underpass, dan tidak direkam.
+- Tiap pemain bisa membisukan pemain lain, untuk suara dan teks sekaligus.
 
 ## 6. Orang lain bergabung dan saling bantu
 
@@ -282,48 +245,42 @@ Tidak ada mode multiplayer yang terpisah. Setiap permainan bisa dimulai sendiria
 
 ### 6.1 Masuk ke armada
 
-- **Main:** langsung membuka armada sendiri. Armada itu punya kode 6 karakter tanpa huruf/angka yang mirip (0/O, 1/I), dan tautan `…/?armada=K7RM2X` dengan tombol Salin dan Bagikan. Keduanya tersedia di lobi dan di menu selama perjalanan.
-- **Ikut Teman:** lewat tautan atau kode. Pemain baru hanya mengisi nama, lalu langsung masuk, juga saat rombongan sudah di jalan.
-- **Cari Armada:** daftar ruang publik yang masih punya tempat, berisi nama armada, jumlah pemain, status, dan sektor. Pembuat ruang bisa memilih privat.
+- **Main:** langsung membuka armada sendiri. Armada itu punya kode 6 karakter tanpa huruf/angka yang mirip (0/O, 1/I), dan tautan `…/?armada=K7RM2X`. Keduanya tersedia di lobi dan di menu selama perjalanan.
+- **Ikut teman:** lewat tautan atau kode. Pemain baru hanya memilih warga dan mengisi nama, lalu langsung masuk, juga saat rombongan sudah di jalan.
+- **Cari Armada** (P1): daftar ruang publik yang masih punya tempat.
 
-### 6.2 Pos Siaga (lobi 3D)
-
-Lobi adalah pos ronda yang bisa dijelajahi, bukan daftar teks. Pemain baru muncul sebagai karakter dengan jas hujan berwarna, nama di atas kepala, dan animasi datang. Pemain bisa berjalan, melambai, mencoba klakson, dan memilih kendaraan sambil menunggu.
-
-### 6.3 Status pemain
+### 6.2 Status pemain
 
 | Status | Terlihat sebagai |
 |---|---|
 | Memuat | Siluet dan persentase muat |
-| Belum siap / Siap | Nama tanpa tanda / tanda centang. Hanya keterangan, tidak menahan keberangkatan |
-| Di dalam game | Karakter penuh, aktivitas ditulis di daftar tim |
+| Di dalam game | Karakter penuh, keadaannya ditulis di daftar regu |
 | Menyambung ulang | Karakter diam setengah transparan dan hitung mundur 60 detik |
 | Keluar | Karakter hilang, pemberitahuan "Tono keluar" |
 
-### 6.4 Aturan
+### 6.3 Aturan
 
-- **Nama di atas kepala** selalu tampil untuk semua pemain lain: berjalan, naik kendaraan, berenang, atau sedang menyambung ulang.
-- **Berangkat** cukup satu orang, asal ada minimal satu motor atau mobil. Teman yang belum siap menyusul di jalan.
-- **Masuk di tengah permainan** boleh kapan saja selama ada tempat kosong. Pemain muncul beberapa meter di belakang rombongan, di air yang masih bisa diinjak dan jauh dari lubang. Kalau tidak ada tempat seperti itu, di pos aman terdekat.
-- **Saling bantu:** yang baru masuk bisa langsung mendorong, mengeringkan mesin, menarik dengan tali, mencari lubang, membawa titipan, dan menyetir kendaraan yang kosong.
-- **Putus koneksi:** kursi ditahan 60 detik. Kendaraan yang ditinggalkan mengerem halus dan bisa diambil alih teman.
-- **Tuan rumah keluar:** peran pindah otomatis ke pemain yang paling lama bergabung. Permainan tidak berhenti karena simulasi ada di server.
-- **Sendirian:** tenaga dorongnya digandakan supaya permainan bisa diselesaikan. Kembali normal begitu ada orang lain yang selesai memuat.
+- **Nama di atas kepala** selalu tampil untuk semua pemain lain.
+- **Berangkat dan Main lagi** boleh ditekan siapa saja, juga sendirian. Yang masih memuat menyusul di jalan.
+- **Masuk di tengah permainan** boleh kapan saja selama ada tempat kosong. Pemain muncul 5 m di belakang pemain paling belakang, jauh dari lubang dan mobil. Yang menyusul tidak menahan akhir permainan.
+- **Saling bantu:** siapa pun yang dekat bisa ikut menghidupkan mesin.
+- **Putus koneksi:** kursi ditahan 60 detik. Kendaraannya mengerem sendiri dan tidak ditunggu di garis akhir.
+- **Tuan rumah keluar:** peran pindah otomatis ke pemain yang paling lama bergabung. Permainan tidak berhenti.
 - **Pemain mengganggu:** tiap pemain bisa membisukan orang lain untuk dirinya sendiri. Tuan rumah bisa mengeluarkan pemain kapan saja, dan yang dikeluarkan tidak bisa masuk lagi ke armada itu.
 
-### 6.5 Kriteria penerimaan
+### 6.4 Kriteria penerimaan
 
 | ID | Kriteria |
 |---|---|
 | MP-1 | Saat pemain B masuk, karakter dan namanya terlihat di layar pemain A dalam ≤ 1 detik setelah B selesai memuat |
-| MP-2 | Pemain yang masuk belakangan melihat semua pemain, kendaraan, penanda, tinggi air, dan status mesin yang sama dengan pemain lain |
+| MP-2 | Pemain yang masuk belakangan melihat pemain, kendaraan, titipan yang tersisa, dan tinggi air yang sama dengan pemain lain |
 | MP-3 | Pada latensi 100 ms, gerakan pemain lain terlihat mulus tanpa lompatan > 0,5 m dalam kondisi normal |
-| MP-4 | Dua orang mendorong motor yang sama: ketiga layar menunjukkan motor bergerak ke arah yang sama, selisih posisi ≤ 0,5 m |
-| MP-5 | Browser ditutup lalu dibuka lagi dalam 60 detik: pemain kembali ke karakter dan alat yang sama |
+| MP-4 | Posisi satu kendaraan yang sedang melaju di dua layar selisih ≤ 0,5 m |
+| MP-5 | Browser ditutup lalu dibuka lagi dalam 60 detik: pemain kembali ke kendaraan, tempat, dan titipan yang sama |
 | MP-6 | Pemain kelima ditolak dengan pesan "Armada sudah penuh" dan tawaran membuat armada baru |
 | MP-7 | Pesan teks terlihat oleh semua anggota armada dalam ≤ 500 ms, dan tidak terlihat oleh pemain yang membisukan pengirimnya |
 | MP-8 | Empat pemain di jaringan berbeda bisa saling mendengar. Jika sambungan suara gagal, muncul pemberitahuan dan permainan, teks, serta roda perintah tetap berjalan |
-| MP-9 | Pemain A berangkat sendirian. Pemain B masuk di tengah jalan: ia muncul di dekat A dalam ≤ 1 detik setelah selesai memuat, namanya terlihat di atas kepala, dan keduanya bisa mendorong kendaraan yang sama |
+| MP-9 | Pemain A berangkat sendirian. Pemain B masuk di tengah jalan: ia muncul di dekat A dalam ≤ 1 detik setelah selesai memuat, namanya terlihat di atas kepala, dan ia bisa ikut menghidupkan mesin A yang mogok |
 
 ## 7. Arsitektur
 
@@ -331,11 +288,11 @@ Lobi adalah pos ronda yang bisa dijelajahi, bukan daftar teks. Pemain baru muncu
 
 | Pendekatan | Kelebihan | Kekurangan |
 |---|---|---|
-| **A. Server menghitung semuanya** (dipilih) | Satu kebenaran untuk dorongan bersama. Tuan rumah boleh keluar. Sulit dicurangi | Perlu server dengan CPU yang cukup |
+| **A. Server menghitung semuanya** (dipilih) | Satu kebenaran untuk titipan, tabrakan, dan bantuan. Tuan rumah boleh keluar. Sulit dicurangi | Perlu server dengan CPU yang cukup |
 | B. Satu pemain jadi host | Server ringan | Host keluar berarti permainan bubar. Host selalu diuntungkan |
-| C. Tiap klien menghitung kendaraannya | Paling mudah dibuat | Mendorong bersama saling bertentangan, padahal itu inti game |
+| C. Tiap klien menghitung kendaraannya | Paling mudah dibuat | Mudah dicurangi, dan dua orang bisa mengambil titipan yang sama |
 
-Pendekatan A dipilih karena mekanik utamanya adalah beberapa orang memberi gaya ke benda yang sama.
+Pendekatan A dipilih supaya orang bisa datang dan pergi kapan saja tanpa permainannya berubah.
 
 ### 7.2 Susunan sistem
 
@@ -351,7 +308,7 @@ flowchart LR
     subgraph Server["Proses Node.js"]
         API[REST API]
         MM[Matchmaker Colyseus]
-        Room[ArmadaRoom<br/>simulasi 30 Hz + Rapier]
+        Room[ArmadaRoom<br/>simulasi 30 Hz]
     end
     DB[(SQLite)]
     Teman[Browser pemain lain]
@@ -367,7 +324,7 @@ flowchart LR
 |---|---|---|
 | Render | Three.js + Vite + TypeScript | Sama dengan portal dan game yang sudah ada, termasuk versi Three.js-nya |
 | Realtime | Colyseus 0.18, klien `@colyseus/sdk` | Ruang, sinkronisasi state, reservasi kursi, dan sambung ulang sudah tersedia |
-| Fisika | Rapier 3D (WASM) | Jalan di browser dan Node dengan kode yang sama |
+| Fisika | Buatan sendiri di `shared/ride.ts` | Hanya perlu lingkaran melawan kotak, papan, dan lompatan. Kode yang sama dipakai server dan prediksi klien, tanpa WASM |
 | Suara | WebRTC antarpemain, sinyal lewat ruang Colyseus | Suara tidak melewati server game, jadi tidak membebani STB. Cukup untuk 4 orang |
 | API | Router HTTP bawaan Colyseus, validasi Zod | Satu proses, satu port |
 | Data | SQLite | Satu server, data kecil, tanpa layanan tambahan |
@@ -375,34 +332,28 @@ flowchart LR
 
 ### 7.3 Struktur folder
 
-Klien mengikuti aturan portal Dolanan: satu build Vite dari root repo, satu rute per game. Server punya `package.json` sendiri supaya dependensinya tidak ikut ke portal.
-
 ```text
-dolanan/
-├─ vite.config.ts                       # tambah entry game ini di rollupOptions.input
-├─ tsconfig.json                        # tambah folder client/ dan shared/ ke "include"
-├─ src/portal/games.ts                  # daftarkan game saat siap dimainkan
-├─ public/games/survival-armada-jakarta/  # model, audio, tekstur
-├─ public/thumbs/survival-armada-jakarta.jpg
-└─ games/survival-armada-jakarta/
-   ├─ PRD.md
-   ├─ index.html                        # halaman game
-   ├─ client/                           # Three.js, HUD, audio, input
-   ├─ shared/                           # skema state, tipe pesan, konfigurasi angka, rumus air dan mesin
-   └─ server/                           # ArmadaRoom, REST API, SQLite, package.json sendiri
+shared/   Angka, peta, aturan kendaraan, dan nilai. Fungsi murni tanpa dependensi npm
+server/   Ruang Colyseus, simulasi, REST API, SQLite
+client/   Three.js, HUD, audio, input
+art/      Bentuk dasar model dan skrip Blender. Hasilnya di client/models/
+deploy/   Contoh konfigurasi dan skrip pengiriman
+dev/      Halaman uji, tidak ikut dibangun
 ```
 
-Aturan air, meter basah, dan tenaga dorong ditulis sekali di `shared/` sebagai fungsi murni. Server memakainya sebagai hasil resmi, klien memakainya untuk prediksi, dan tes otomatis memeriksanya tanpa membuka browser.
+Root dan `server/` memakai satu `node_modules` (npm workspaces). Klien dipasang di portal Dolanan sebagai berkas statis, server dipasang terpisah.
+
+Aturan kendaraan, air, dan Basah ditulis sekali di `shared/`. Server memakainya sebagai hasil resmi, klien memakainya untuk prediksi, dan tes otomatis memeriksanya tanpa membuka browser.
 
 ### 7.4 Sinkronisasi
 
 - Simulasi server 30 Hz dengan `setFixedTimestep`. State dikirim 20 Hz (nilai bawaan Colyseus, 50 ms).
-- Klien mengirim **input**, bukan posisi: nomor urut, arah, gas, dan tombol.
-- Karakter dan kendaraan yang dikendalikan sendiri diprediksi di klien, lalu dikoreksi halus dari server. Pemain lain ditampilkan dengan jeda interpolasi 100 ms.
-- Saat didorong atau ditarik beberapa orang, posisi kendaraan mengikuti server sepenuhnya.
+- Klien mengirim **input**, bukan posisi: nomor urut, gas, setir, dan lompat.
+- Kendaraan sendiri diprediksi di klien, lalu dikoreksi halus dari server. Pemain lain ditampilkan dengan jeda interpolasi 100 ms.
+- Titipan yang tersentuh langsung hilang di layar sendiri, lalu server memastikan siapa yang mendapatkannya.
 - Tinggi air dan arus dihitung dari waktu server dan data peta, jadi tidak perlu dikirim terus-menerus.
-- **Posisi lubang tidak pernah dikirim ke klien sebelum terungkap.** Tandanya dikirim hanya ke pemain yang cukup dekat lewat `StateView`. Ini mencegah kecurangan lewat devtools.
-- Perkiraan trafik: 28 objek × 20 byte × 20 Hz ≈ 11 KB/detik per pemain.
+- **Posisi lubang hanya dikirim ke pemain yang sudah dekat** (34 m) lewat `StateView`. Seed tidak pernah dikirim. Ini mencegah kecurangan lewat devtools.
+- Trafik terukur 24 Desember 2026: sekitar 3 KB/detik per pemain dalam ruang berisi empat bot.
 - **Suara:** tiap pemain mengirim ke 3 teman, sekitar 3 × 32 kbps ≈ 96 kbps unggah. Pemain yang jaringannya menolak sambungan langsung memakai relay TURN di STB.
 - Sambungan WebRTC langsung memperlihatkan alamat IP antarpemain. Karena itu suara hanya aktif di armada privat, yang isinya orang yang saling mengundang.
 
@@ -411,30 +362,29 @@ Aturan air, meter basah, dan tenaga dorong ditulis sekali di `shared/` sebagai f
 ```ts
 ArmadaState {
   phase: "lobby" | "countdown" | "playing" | "results"
-  hostId, mapId, elapsedMs, sector
-  players:  Map<sessionId, { name, color, status, x, y, z, yaw, anim, vehicleId, seat, tools[2], ping }>
-  vehicles: Map<id, { type, x, y, z, quat, engine, wet, damage, throttle, stuck, driverId, towedBy, cargoId }>
-  markers:  Map<id, { x, z, ownerId }>
-  debris:   Map<id, { type, x, y, z, yaw }>
-  hazards:  Map<id, { type, x, z, revealed }>   // disaring per pemain
+  code, name, hostId, elapsedMs, countdownMs, lastCallMs, score, total
+  players: Map<sessionId, { name, color, status, pick, style, x, z, yaw, speed, steer, y, vy, mode, wet, hold, shield, items, arrivedMs, seq, ping }>
+  items:   Map<id, { kind, x, z, y, taken }>
+  debris:  Map<id, { x, z, yaw }>
+  hazards: Map<id, { x, z }>   // disaring per pemain
 }
 ```
 
 | Klien → server | Isi |
 |---|---|
-| `input` | `seq, moveX, moveY, yaw, throttle, buttons` |
-| `ready`, `selectVehicle`, `selectTools`, `start` | Aksi lobi |
-| `interact` | `targetId, action, active` |
-| `useTool`, `phrase`, `startEngine`, `horn`, `voteKick` | Aksi di dalam game |
-| `chat` | `text` |
-| `rtcSignal` | `targetSessionId, data`. Diteruskan hanya ke anggota armada yang sama |
+| `input` | `seq, throttle, steer, jump` |
+| `loaded`, `pick`, `start`, `again`, `kick` | Aksi lobi |
+| `bantu` | Satu ketukan tombol `E`. Server yang menentukan mesin siapa |
+| `phrase`, `chat`, `mute` | Komunikasi |
+| `rtcSignal` | `to, data`. Diteruskan hanya ke anggota armada yang sama |
 
 | Server → klien | Kapan |
 |---|---|
 | `playerJoined`, `playerLeft`, `playerReconnected` | Perubahan anggota |
-| `engineStalled`, `vehicleStuck`, `vehicleFreed`, `playerSwept` | Kejadian yang butuh suara dan efek |
-| `phrase`, `chat`, `rtcSignal` | Komunikasi |
-| `truckWarning`, `sectorReached`, `matchEnded` | Peringatan dan kemajuan |
+| `ride` | Lompat, mendarat, mogok, lubang, tabrakan, polisi tidur, sampah |
+| `cranked`, `started`, `taken`, `arrived`, `lastCall` | Bantuan, titipan, dan garis akhir |
+| `phrase`, `chat`, `horn`, `rtcSignal` | Komunikasi |
+| `matchEnded` | Hasil |
 
 ## 8. REST API
 
@@ -447,7 +397,7 @@ Dasar: `/api/v1`, JSON, `Authorization: Bearer <token>` kecuali yang ditandai pu
 | `GET /rooms` | Daftar armada publik yang bisa dimasuki |
 | `POST /rooms` | Buat armada, kembalikan kode dan reservasi kursi |
 | `POST /rooms/{code}/join` | Masuk dengan kode, kembalikan reservasi kursi |
-| `GET /config` (publik) | Data kendaraan, alat, peta, dan versi protokol |
+| `GET /config` (publik) | Data kendaraan, peta, dan versi protokol |
 | `GET /leaderboard?teamSize=&period=` (publik) | 50 skor teratas, `period` = `week` atau `all` |
 | `GET /runs/{id}` (publik) | Rincian satu permainan untuk halaman hasil |
 | `GET /healthz` (publik) | Status proses dan jumlah ruang |
@@ -488,37 +438,29 @@ Format galat: `{ "error": { "code": "ROOM_FULL", "message": "Armada sudah penuh"
 |---|---|
 | `players` | `id, name, color, token_hash, created_at, last_seen_at` |
 | `runs` | `id, map_id, seed, team_size, outcome, stars, score, duration_ms, sector, created_at` |
-| `run_players` | `run_id, player_id, name, stalls_helped, pushes_m, holes_found, times_swept` |
+| `run_riders` | `run_id, player_id, name, vehicle, arrived_ms, items, helped, stalls` |
 
 Tidak ada email, nomor telepon, atau lokasi. Pemain tamu yang tidak aktif 180 hari dihapus. Riwayat permainannya tetap ada tanpa kaitan ke pemain.
 
 ## 9. Frontend
 
-**Layar:** Beranda, Buat/Masuk/Cari Armada, Pos Siaga, Permainan, Jeda (permainan tetap berjalan), Hasil, Papan Peringkat, Pengaturan, dan layar galat (WebGL tidak didukung, server tidak terjangkau, versi lama).
+**Layar:** Beranda, Lobi, Permainan, Menu (permainan tetap berjalan), Hasil, Pengaturan, dan layar galat (WebGL tidak didukung, server tidak terjangkau, versi lama). Cari Armada dan Papan Peringkat menyusul di P1.
 
-**Tata letak.** Layar ikut kebanjiran: beranda, lobi, dan hasil punya garis air yang tingginya berarti angka. Tiga benda nyata dipakai karena fungsinya: papan duga air untuk kedalaman, peta jalur halte untuk kemajuan, dan jadwal ronda untuk regu. Hasil disusun sebagai halaman komik dari kejadian yang benar-benar dialami regu. Rinciannya ada di [DESIGN.md](../DESIGN.md).
+**Tata letak.** Semua layar memakai satu susunan: adegan 3D memenuhi layar, tokoh besar di kanan, satu nama raksasa miring dan satu tombol kuning di kiri. Satu layar menjawab satu pertanyaan. Rinciannya ada di [DESIGN.md](../DESIGN.md).
 
 **Air dan cuaca**
 - Permukaan air berupa mesh dengan shader: gelombang, pantulan sederhana, warna keruh cokelat, dan riak hujan.
-- Jejak gelombang mengikuti kendaraan dan kaki pemain. Garis basah terlihat di dinding dan bodi kendaraan.
+- Air dangkal lebih terang daripada air dalam, supaya jalur aman bisa dibaca dari kejauhan.
+- Jejak gelombang mengikuti kendaraan. Garis basah terlihat di dinding dan bodi kendaraan.
 - Hujan memakai partikel instanced di sekitar kamera.
 - Efek visual tidak memengaruhi fisika, jadi kualitas rendah tetap adil.
 
 **Audio**
-- Hujan, mesin normal/batuk/mogok, starter gagal, kecipak langkah, klakson, dan gema underpass.
-- Suara mesin teman dan pusaran lubang diposisikan 3D, sehingga pemandu bisa mendengar arah lubang.
+- Hujan, mesin normal/batuk/mogok, starter, lompatan, ambilan, klakson macet, dan gema underpass.
+- Suara mesin teman dan pusaran lubang diposisikan 3D.
 - Setiap isyarat suara penting punya padanan visual.
 
-**Aset:** gaya low-poly dengan tekstur detail. Model memakai lisensi yang mengizinkan distribusi (CC0 atau buatan sendiri) dan dicatat di `ASSETS.md`.
-
-**Yang bisa diambil dari game "Pulang Sebelum Subuh"** (disalin dan disesuaikan, tidak diimpor lintas proyek):
-
-| Berkas | Dipakai untuk |
-|---|---|
-| `src/engine/audio.ts` | Buka kunci audio, panner HRTF, pemuatan klip dari manifest, generator derau |
-| `src/engine/textures.ts` | Pola pembuatan tekstur PBR prosedural |
-| `src/game/gameLoop.ts` | Joystick sentuh, pointer lock, dan tiga tingkat kualitas |
-| `src/ui/styles.css` | Token warna dan font yang kontrasnya sudah diperiksa |
+**Aset:** cel-shading dengan bentuk yang dihaluskan di Blender. Semua model dibuat sendiri dan dicatat di `ASSETS.md`. Klien tidak mengunduh apa pun dari pihak ketiga.
 
 ## 10. Persyaratan non-fungsional
 
@@ -532,7 +474,7 @@ Tidak ada email, nomor telepon, atau lokasi. Pemain tamu yang tidak aktif 180 ha
 | Jaringan | Masih nyaman dimainkan pada latensi 150 ms dengan packet loss 2% |
 | Keamanan | Validasi semua input, batas 60 pesan/detik per klien, token acak disimpan sebagai hash, pemeriksaan origin WebSocket, kredensial TURN berlaku singkat |
 | Nama pemain | 2–16 karakter, filter kata kasar Indonesia dan Inggris, selalu ditampilkan sebagai teks biasa |
-| Aksesibilitas | Teks untuk isyarat suara, ikon selain warna, opsi tekan sekali pengganti tahan, opsi kurangi guncangan kamera |
+| Aksesibilitas | Teks untuk isyarat suara, kata selain warna, `E` bisa ditahan sebagai pengganti menekan berulang, opsi kurangi guncangan kamera |
 | Pemantauan | Jumlah ruang dan pemain, durasi tick, putus koneksi, dan galat klien tanpa data pribadi |
 
 ## 11. Deployment
@@ -543,7 +485,7 @@ Portal Dolanan sekarang hanya berkas statis di STB. Klien game ini ikut di-build
 2. **Reverse proxy** harus meneruskan `/api`, jalur matchmaking, dan koneksi WebSocket ke Node melalui HTTPS/WSS.
 3. **Pengelola proses** dengan restart otomatis. Saat deploy, server berhenti menerima ruang baru dan menunggu permainan aktif selesai, paling lama 20 menit.
 
-**Kapasitas.** Server berjalan di STB. Kemampuannya menjalankan fisika 10 ruang belum diketahui dan diukur di M0. Jika hasilnya di bawah sasaran, urutannya: turunkan simulasi ke 20 Hz, kurangi benda hanyut, lalu batasi jumlah ruang. Pemain yang datang saat penuh menerima `SERVER_FULL`, bukan permainan yang tersendat.
+**Kapasitas.** Server berjalan di STB. Kemampuannya menjalankan 10 ruang belum diukur di mesinnya. Di laptop pengembangan, 10 ruang penuh selesai dihitung dalam sekitar 5 ms per langkah. Jika hasilnya di bawah sasaran, urutannya: turunkan simulasi ke 20 Hz, kurangi benda hanyut, lalu batasi jumlah ruang. Pemain yang datang saat penuh menerima `SERVER_FULL`, bukan permainan yang tersendat.
 
 **Alamat game** mengikuti portal: `https://dolanan.kholilaziz.id/games/survival-armada-jakarta/`. Tautan undangan dibentuk dari pengaturan `PUBLIC_BASE_URL`, jadi alamat bisa diganti tanpa mengubah kode. M0 dan M1 cukup diuji di jaringan lokal. Obrolan suara (M2) harus diuji lewat alamat HTTPS atau localhost, karena browser hanya memberi izin mikrofon di sana.
 
@@ -553,23 +495,21 @@ Portal Dolanan sekarang hanya berkas statis di STB. Klien game ini ikut di-build
 
 | Prioritas | Fitur |
 |---|---|
-| **P0** (rilis pertama) | Tamu, main sendirian, ikut teman lewat tautan kapan saja, nama di atas kepala, lobi 3D, sinkronisasi pemain, sambung ulang, 4 kendaraan, meter basah, dorong/tarik/angkat, lubang, tongkat dan penanda, roda perintah, obrolan teks, obrolan suara di armada privat, bisukan pemain, 3 sektor, hasil, kontrol ponsel |
-| **P1** | Cari Armada publik, papan peringkat, ombak truk, latihan di Pondok Karya, banjir kiriman (hujan reda, air tetap naik) |
-| **P2** | Misi warga (mengantar nenek, menyelamatkan kulkas atau kucing), kabel listrik jatuh, peta baru, suara di armada publik (lewat relay), kosmetik |
+| **P0** (rilis pertama) | Tamu, 6 tokoh, main sendirian, ikut teman lewat tautan kapan saja, nama di atas kepala, sambung ulang, 4 kendaraan, Basah dan mogok, bantu teman, lompat, papan dan atap, lubang, macet, titipan, roda perintah, obrolan teks, obrolan suara di armada privat, bisukan pemain, 3 babak, hasil, kontrol ponsel |
+| **P1** | Cari Armada publik, papan peringkat, ombak truk, banjir kiriman (hujan reda, air tetap naik) |
+| **P2** | Peta baru, tokoh baru, suara di armada publik (lewat relay), kosmetik |
 
 | Tahap | Hasil | Selesai jika |
 |---|---|---|
-| **M0. Uji risiko** | Dua browser saling melihat, satu motor kotak, air naik, dorong bersama | MP-1 dan MP-4 lulus. Uji beban di STB selesai dan batas jumlah ruang ditetapkan |
-| **M1. Pondok Karya bisa dimainkan** | Lobi, motor + SUV, meter basah, lubang, tongkat, roda perintah, obrolan teks, dan sambung ulang | Tim yang belum pernah main bisa menyelesaikan Pondok Karya tanpa dijelaskan |
-| **M2. Rute penuh** | Underpass Mampang, Rasuna Said, gerobak, perahu, arus, obrolan suara, dan layar hasil | MP-8 lulus. Sendirian maupun 2, 3, dan 4 orang sama-sama bisa menang. Rata-rata durasi 12–16 menit |
+| **M0. Uji risiko** | Beban server di STB | Uji beban di STB selesai dan batas jumlah ruang ditetapkan |
+| **M1. Enak dikendarai** | Pondok Karya dengan motor: gas, belok, lompat, lubang, titipan | Orang yang belum pernah main sampai ke underpass tanpa dijelaskan |
+| **M2. Rute penuh** | Tiga babak, empat kendaraan, macet, bantu teman, suara, hasil | MP-8 lulus. Rata-rata durasi 3–6 menit |
 | **M3. Siap rilis** | Seni final, audio, ponsel, pengaturan, dan pemantauan | Semua target bagian 10 lulus |
 | **M4. Setelah rilis** | Fitur P1 | Diprioritaskan dari hasil uji main |
 
-M0 menentukan segalanya. Kalau mendorong bersama belum terasa enak dengan kotak polos, seni tidak akan menolongnya.
-
 ## 13. Pengujian dan ukuran keberhasilan
 
-**Tes otomatis:** rumus meter basah, batas kedalaman tiap kendaraan, aturan tenaga, jaminan jalur aman untuk 1.000 seed, dan alur masuk/putus/sambung ulang dengan klien bot.
+**Tes otomatis:** Basah dan batas air tiap kendaraan, lompatan, papan, lubang, jaminan jalur aman untuk 1.000 seed, bot yang menyelesaikan rute dengan keempat kendaraan, dan alur masuk/putus/sambung ulang dengan klien asli.
 
 **Tes manual tiap tahap:** 2 desktop + 2 ponsel, serta jaringan yang diperlambat (150 ms, loss 2%).
 
@@ -577,21 +517,22 @@ M0 menentukan segalanya. Kalau mendorong bersama belum terasa enak dengan kotak 
 |---|---|
 | Pemain dari tautan undangan yang berhasil masuk lobi | ≥ 90% |
 | Permainan yang dimulai lalu dimainkan sampai layar hasil | ≥ 70% |
-| Tingkat kemenangan percobaan pertama | 30–50% |
-| Tim yang memilih "Main lagi" | ≥ 40% |
-| Pemain yang melakukan minimal 2 tugas berbeda dalam satu permainan | ≥ 80% |
+| Sampai di flyover pada percobaan pertama | ≥ 80% |
+| Tiga bintang pada percobaan pertama | ≤ 15% |
+| Yang memilih "Main lagi" | ≥ 50% |
+| Pemain yang pernah membantu teman, dalam permainan berisi 2 orang atau lebih | ≥ 60% |
 
-Ukuran terakhir paling penting, karena menunjukkan apakah kerja samanya benar-benar terjadi.
+"Main lagi" paling penting, karena permainannya memang pendek dan dibuat untuk diulang.
 
 ### Risiko
 
 | Risiko | Penanganan |
 |---|---|
-| Dorong bersama terasa lengket atau meleset karena latensi | Diuji pertama di M0. Cadangan: gerak dorong disederhanakan mengikuti jalur |
+| Kendaraan terasa tersendat karena koreksi server | Klien dan server memakai fungsi yang sama. Diuji pada latensi 100 dan 150 ms |
 | STB tidak kuat | Uji beban di M0, lalu langkah kapasitas di bagian 11 |
 | Suara gagal tersambung di sebagian jaringan seluler | Relay TURN, dan permainan selalu bisa diselesaikan dengan roda perintah |
 | Obrolan dipakai untuk mengganggu | Bisukan per pemain, filter kata, batas pesan, dan suara hanya di armada privat |
-| Pemandu terasa membosankan | Beri tanda suara, pusaran, dan poin "lubang ditemukan". Amati di uji main M1 |
+| Terlalu mudah setelah beberapa kali main | Bintang ketiga butuh 70% titipan. Letak lubang dan titipan berubah tiap permainan |
 | Air terlalu berat di ponsel | Shader sederhana pada kualitas rendah, tanpa pantulan |
 | Nama jalan asli dikira info banjir sungguhan | Beranda dan layar muat menyebut ini hanya permainan. Tidak ada kedalaman atau peringatan yang ditampilkan sebagai kondisi hari ini |
 | Tema menyinggung korban banjir | Ikuti panduan nada di bagian 3 dan minta tanggapan beberapa warga daerah rawan banjir sebelum rilis |
@@ -606,3 +547,6 @@ Ukuran terakhir paling penting, karena menunjukkan apakah kerja samanya benar-be
 | 4 | Obrolan di rilis pertama | Ada: teks di semua armada, suara di armada privat | Diputuskan. Pembagian teks dan suara adalah usulan |
 | 5 | Nama tempat | Jalan Pondok Karya, Underpass Mampang, Jalan H.R. Rasuna Said, dan Flyover Kuningan. Nama jalan asli, usaha dan warga karangan | Diputuskan. Pilihan jalurnya adalah usulan dari riset |
 | 6 | Cerita | Disusun dari kejadian yang diberitakan, sumbernya dicatat | Diputuskan |
+| 7 | Cara main | Terobos santai: gas, belok, lompat, satu bar Basah, `E` untuk menghidupkan dan membantu. Alat, bengkel, uang, starter, keseimbangan, dan tali dihapus | Diputuskan |
+| 8 | Tokoh dan tata letak | Enam warga bergaya layar pilih tokoh, satu susunan untuk semua layar, simpel | Diputuskan |
+| 9 | Kemampuan tokoh | Semua sama. Membedakannya berarti mengubah aturan | Usulan |

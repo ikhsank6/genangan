@@ -9,7 +9,9 @@ export class Touch {
   readonly groups: readonly HTMLElement[];
   private micOn = false;
   private readonly letGo: (() => void)[] = [];
-  private readonly help: HTMLElement;
+  private readonly help = h("button", { type: "button", class: "sentuh-tombol bantu" });
+  private readonly helpWord = h("span", {});
+  private readonly helpName = h("span", {});
   private readonly crew: HTMLElement;
   private readonly mic: HTMLButtonElement;
 
@@ -29,7 +31,7 @@ export class Touch {
     this.slide(gas, [[gas, () => touch.gas(1)], [brake, () => touch.gas(-1)], [jump, () => touch.jump()]], () => touch.gas(0));
     this.slide(brake, [[brake, () => touch.gas(-1)], [gas, () => touch.gas(1)]], () => touch.gas(0));
     this.slide(jump, [[jump, () => touch.jump()]], () => undefined);
-    this.help = key("Klakson");
+    this.help.append(this.helpWord, this.helpName);
     this.slide(this.help, [[this.help, () => touch.assist(true)]], () => touch.assist(false));
 
     this.mic = h("button", { type: "button", class: "sentuh-tombol" }, icon("bicara"), h("span", {}, "Bicara"));
@@ -47,7 +49,8 @@ export class Touch {
   }
 
   update(m: HudModel): void {
-    text(this.help, m.prompt === null ? "Klakson" : m.prompt.kind === "bantu" ? `Bantu ${m.prompt.name}` : "Hidupkan mesin");
+    text(this.helpWord, m.prompt === null ? "Klakson" : m.prompt.kind === "bantu" ? "Bantu" : "Hidupkan");
+    text(this.helpName, m.prompt === null ? "" : m.prompt.kind === "bantu" ? m.prompt.name : "mesin");
     cls(this.help, "ajak", m.prompt !== null);
     // Sendirian tidak perlu perintah dan mikrofon.
     show(this.crew, m.team.length > 1);

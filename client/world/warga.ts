@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { baseDepth, headingAt, lerp, OBSTACLES, SAFE_POSTS, toWorld, walkEdge, type Obstacle } from "../../shared/map.ts";
+import { baseDepth, headingAt, lerp, OBSTACLES, RAMPS, SAFE_POSTS, toWorld, walkEdge, type Obstacle } from "../../shared/map.ts";
 import type { Quality } from "../contracts.ts";
 import { ANKLE, B, CHEST, HEAD_Y, HIP, LEG_X, lineSolid, NECK, PARENT, reach, REST, SHIN, SHOULDER_X, SHOULDER_Y, skull, solid, THIGH, UPPER, FORE } from "./avatar.ts";
 import { mulberry } from "./builder.ts";
@@ -550,14 +550,19 @@ export function createWarga(scene: THREE.Scene, porches: readonly Porch[], quali
   }
   // Orang yang terjebak macet. Sopirnya duduk di atap mobil, jadi tidak berdiri di jalur kendaraan.
   const roof = (o: Obstacle): { car: Place; y: number } => ({ car: new Place(o.s, o.d, o.turn), y: -baseDepth(o.s, o.d) + ROOF[o.gaya ?? 0] });
-  const jam = OBSTACLES.filter((o) => o.macet);
-  for (const [from, to] of [[300, 345], [600, 635], [800, 835]] as const) {
+  // Atap yang dicapai lewat papan adalah jalur pemain.
+  const runway = (o: Obstacle): boolean => RAMPS.some((r) => Math.abs(o.d - r.d) < 0.5 && o.s > r.s && o.s - r.s < 30);
+  const jam = OBSTACLES.filter((o) => o.macet && !runway(o));
+  for (const [from, to] of [[300, 345], [600, 635]] as const) {
     const [front, ...rest] = jam.filter((o) => o.s > from && o.s < to && ROOF[o.gaya ?? 0] > 1.7);
     const last = rest.at(-1);
     if (!front || !last) continue;
     const [a, b] = [roof(front), roof(last)];
     add([a.car.seat("sila", "kopi", "bapak", 0, a.y, -0.5, 0.3), b.car.seat("sila", "hp", "mas", 0.1, b.y, -0.7, -0.5)]);
   }
+  // Sopir antrean Rasuna Said menunggu di trotoar.
+  const curb = new Place(816, -(walkEdge(816, -1) + 0.75), -q);
+  add([curb.seat("berdiri", "kopi", "bapak", -0.4, kerbTop(816), 0, 0.5), curb.seat("berdiri", "hp", "mas", 0.45, kerbTop(816), 0.05, -0.5)]);
   // Posko di flyover dan pemilik mobil yang menunggu surut.
   const posko = new Place(1058, 3.2, Math.PI);
   const dry = (s: number, d: number): number => -baseDepth(s, d);
