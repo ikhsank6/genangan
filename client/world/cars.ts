@@ -28,7 +28,7 @@ interface Car {
 export const TYRE = 0.22;
 
 /** Kaca sampai atap. Titik ditulis [depan, atas]: pangkal dan ujung pilar depan, lalu ujung dan pangkal pilar belakang. */
-function cabin(k: Sheet, o: { f0: P2; f1: P2; r1: P2; r0: P2; low: number; high: number; posts: readonly number[]; roof: string; front: string; back: string; seats: readonly number[]; post?: number }): void {
+function cabin(k: Sheet, o: { f0: P2; f1: P2; r1: P2; r0: P2; low: number; high: number; posts: readonly number[]; roof: string; front: string; back: string; seats: readonly number[]; post?: number; /** Tengah dasbor. Kaca depan yang jauh di moncong butuh dasbor yang menjorok ke sopir. */ dash?: number }): void {
   const { b } = k;
   const { f0, f1, r1, r0, low, high } = o;
   const along = (a: P2, c: P2, z: number): number => a[1] + ((c[1] - a[1]) * (z - a[0])) / (c[0] - a[0]);
@@ -48,7 +48,16 @@ function cabin(k: Sheet, o: { f0: P2; f1: P2; r1: P2; r0: P2; low: number; high:
   pane([[low, f0[1], f0[0]], [low, r0[1], r0[0]], [high, r1[1], r1[0]], [high, f1[1], f1[0]]]);
   pane([[-low, r0[1], r0[0]], [-low, f0[1], f0[0]], [-high, f1[1], f1[0]], [-high, r1[1], r1[0]]]);
   if (k.tint) return;
-  b.box(0, f0[1] + 0.02, f0[0] - 0.42, low * 1.8, 0.12, 0.3, DARK);
+  const dash = o.dash ?? f0[0] - 0.42;
+  b.box(0, f0[1] + 0.02, (dash - 0.15 + f0[0] - 0.27) / 2, low * 1.8, 0.12, f0[0] - 0.12 - dash, DARK);
+  // Setir berada tepat di tangan sopir.
+  const rim = (i: number): V3 => {
+    const a = (i / 9) * Math.PI * 2;
+    return [-0.4 + Math.cos(a) * 0.15, 1.12 + Math.sin(a) * 0.13, 0.55 + Math.sin(a) * 0.07];
+  };
+  for (let i = 0; i < 9; i++) b.rod(rim(i), rim(i + 1), 0.016, 0.016, BLACK, 4);
+  b.rod(rim(0), rim(4.5), 0.014, 0.014, BLACK, 4);
+  b.rod([-0.4, 1.12, 0.55], [-0.4, f0[1], dash], 0.022, 0.03, BLACK, 5);
   for (const z of o.seats) for (const x of [-0.4, 0.4]) {
     b.box(x, 0.98, z + 0.2, 0.52, 0.14, 0.5, "#3f3f4a");
     b.box(x, 1.22, z - 0.06, 0.5, 0.44, 0.12, "#3f3f4a", { pitch: -0.12 });
@@ -224,7 +233,7 @@ function angkotBiru(k: Sheet): void {
     for (const z of [0.4, -0.7, -1.7]) b.rod([x * 0.62, 1.76, z], [x * 0.62, 1.84, z], 0.014, 0.014, STEEL, 4);
   }
   arches(b, 0.862, 0.32, 0.06, TRIM, 0.34);
-  cabin(k, { f0: [1.92, 0.99], f1: [1.24, 1.7], r1: [-1.94, 1.72], r0: [-2.04, 1.01], low: 0.8, high: 0.72, posts: [0.7, -0.2, -1.12], roof: coat, front: coat, back: blue, seats: [0.1, -0.88], post: 0.06 });
+  cabin(k, { f0: [1.92, 0.99], f1: [1.24, 1.7], r1: [-1.94, 1.72], r0: [-2.04, 1.01], low: 0.8, high: 0.72, posts: [0.7, -0.2, -1.12], roof: coat, front: coat, back: blue, seats: [0.1, -0.88], post: 0.06, dash: 0.95 });
   b.box(0, 1.9, 0.5, 0.9, 0.14, 0.62, coat, { taper: 0.9 });
   b.box(0, 1.9, 0.815, 0.7, 0.07, 0.02, TRIM);
   b.box(0, 0.94, 2.03, 1.4, 0.05, 0.1, blue);

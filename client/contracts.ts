@@ -110,7 +110,7 @@ export interface TouchSink {
   look(dx: number, dy: number): void;
 }
 
-export type TagMark = "" | "mogok" | "tolong" | "terbalik" | "bicara";
+export type TagMark = "" | "mogok" | "terperosok" | "tolong" | "terbalik" | "bicara";
 export interface HudTag {
   id: string;
   name: string;

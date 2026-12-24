@@ -1472,7 +1472,7 @@ export class Game {
     s.vehicles.forEach((v) => {
       const a = this.vehicles.get(v.id);
       if (!a || v.carrierId || v.id === me.vehicleId) return;
-      const mark: TagMark = v.flipped ? "terbalik" : v.engine === "mogok" || v.engine === "mati" || v.stuck ? "mogok" : "";
+      const mark: TagMark = v.flipped ? "terbalik" : v.stuck ? "terperosok" : v.engine === "mogok" || v.engine === "mati" ? "mogok" : "";
       if (mark) add(v.id, VEHICLES[v.type].label, "#f1f4ee", scratch3.set(a.at.x, a.y + VEHICLES[v.type].height + 0.5, a.at.z), mark, "");
     });
     return out;
