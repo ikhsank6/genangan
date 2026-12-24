@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Uji suara</title>
+    <style>
+      body { margin: 0 auto; max-width: 900px; padding: 20px; background: #10283d; color: #f4f1e6; font: 16px/1.5 system-ui, sans-serif }
+      h1 { font-size: 22px } h2 { font-size: 17px; margin-top: 28px }
+      button, select, input[type="text"] { min-height: 44px; padding: 0 14px; border: 1px solid #6f8ba3; border-radius: 6px; background: #1d4060; color: inherit; font: inherit }
+      button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffd23e; outline-offset: 2px }
+      #cues, .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+      .sliders { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 24px }
+      .sliders label { display: grid; grid-template-columns: 1fr auto; } .sliders input { grid-column: 1 / -1; min-height: 32px }
+      pre { background: #0a1b2a; padding: 12px; border-radius: 6px; overflow: auto; min-height: 90px }
+    </style>
+    <script type="module" src="./audio.ts"></script>
+  </head>
+  <body>
+    <h1>Uji suara</h1>
+    <p>Tekan satu tombol dulu supaya browser mengizinkan suara.</p>
+    <h2>Isyarat</h2>
+    <label class="row"><input type="checkbox" id="placed" /> Putar dari 6 m di kiri</label>
+    <div id="cues"></div>
+    <h2>Suasana</h2>
+    <div class="row">
+      <label>Motor <select id="motor"><option>mogok</option><option>hidup</option><option>batuk</option></select></label>
+      <label>SUV <select id="suv"><option>mogok</option><option>hidup</option><option>batuk</option></select></label>
+      <label><input type="checkbox" id="swirl" /> Pusaran lubang</label>
+      <label><input type="checkbox" id="duck" /> Kecilkan suasana</label>
+    </div>
+    <div class="sliders" id="sliders"></div>
+    <h2>Obrolan suara</h2>
+    <div class="row">
+      <button id="create">Buat ruang</button>
+      <label>Kode <input type="text" id="code" size="8" autocomplete="off" /></label>
+      <button id="join">Gabung</button>
+      <button id="talk">Tahan untuk bicara</button>
+      <label>Mode <select id="mode"><option>tekan</option><option>terbuka</option></select></label>
+      <label><input type="checkbox" id="mute" /> Bisukan teman</label>
+      <label><input type="checkbox" id="swim" /> Teman berenang</label>
+    </div>
+    <pre id="log" aria-live="polite"></pre>
+  </body>
+</html>

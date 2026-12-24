@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { CODE_ALPHABET, CODE_LENGTH } from "../../shared/config.ts";
+import { CODE_ALPHABET, CODE_LENGTH, RECONNECT_SECONDS } from "../../shared/config.ts";
 import type { Database } from "./db.ts";
 import type { Env } from "./env.ts";
 
@@ -12,6 +12,7 @@ export class Registry {
   private ticks = new Float64Array(3000);
   private tickCount = 0;
   private dropped = 0;
+  private denied = new Set<string>();
 
   constructor(readonly env: Env, readonly db: Database) {}
 
@@ -27,6 +28,15 @@ export class Registry {
     let n = 0;
     for (const r of this.rooms.values()) if (r.ownerIp === ip) n++;
     return n;
+  }
+
+  /** Token sambung ulang milik pemain yang dikeluarkan. Dilupakan setelah masa sambung ulangnya lewat. */
+  denyReconnect(token: string): void {
+    this.denied.add(token);
+    setTimeout(() => this.denied.delete(token), (RECONNECT_SECONDS + 5) * 1000).unref();
+  }
+  isDenied(token: string): boolean {
+    return this.denied.has(token);
   }
 
   recordTick(ms: number): void {

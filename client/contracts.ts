@@ -87,8 +87,20 @@ export interface AppActions {
   context(down: boolean): void;
   talk(on: boolean): void;
   readonly touch: TouchSink;
+  readonly stage: Stage;
   /** UI memberi tahu saat menu, peta, atau kolom obrolan mengambil alih papan ketik. */
   captured(by: "" | "obrolan" | "menu" | "peta"): void;
+}
+/** Adegan 3D di belakang menu. UI memberi tahu apa yang sedang dipilih, game yang menata kamera dan modelnya. */
+export interface Stage {
+  /** Bagian layar yang bebas dari menu, 0..1 dari kiri atas. Tokoh dan kendaraan dibingkai di sini. */
+  frame(area: { x: number; y: number; w: number; h: number }): void;
+  /** Beranda: warna jas hujan tokoh. */
+  color(hex: string): void;
+  /** Lobi: kendaraan yang sedang dilihat. Kosong = tokoh saja. */
+  vehicle(type: VehicleType | "", style: number): void;
+  /** Lobi: true = kamera menghadap tokoh, false = pemain berjalan bebas dengan kamera di belakangnya. */
+  posing(on: boolean): void;
 }
 export interface TouchSink {
   /** Joystick, −1..1. moveY positif = maju. */
@@ -124,8 +136,12 @@ export interface HudTeam {
   speaking: boolean;
   muted: boolean;
   me: boolean;
+  helmet: boolean;
+  mood: Expression;
 }
 export interface HudVehicle {
+  type: VehicleType;
+  style: number;
   label: string;
   engine: "tanpa" | "hidup" | "batuk" | "mogok" | "mati";
   wet: number;
@@ -168,6 +184,20 @@ export interface HudModel {
   marks: readonly { id: string; kind: "saya" | "teman" | "kendaraan" | "titipan"; s: number; d: number; color: string; name: string }[];
 }
 
+/** Potongan kejadian: wajah dan satu kata bunyi menyapu dari kanan. Aturan ukuran dan jedanya di DESIGN.md. */
+export interface CutIn {
+  /** Kunci jeda, misalnya "mogok". */
+  kind: string;
+  /** "Mogok", "Bruk", "Byur", "Gubrak" */
+  word: string;
+  /** Kalimat pendek dengan nama, misalnya "Motor Rani kemasukan air". */
+  text: string;
+  color: string;
+  helmet: boolean;
+  mood: Expression;
+  tone: "bahaya" | "kabar";
+}
+
 export interface Ui {
   show(screen: Screen, data?: { result?: MatchResult; error?: { title: string; text: string; retry?: string; onRetry?: () => void } }): void;
   /** Dipanggil saat state lobi berubah. */
@@ -177,6 +207,9 @@ export interface Ui {
   chat(name: string, color: string, text: string): void;
   toast(text: string, tone?: "biasa" | "bahaya" | "kabar"): void;
   loading(pct: number): void;
+  cutIn(c: CutIn): void;
+  /** Kartu babak saat masuk sektor baru. */
+  chapter(id: number, name: string): void;
   /** Roda perintah: buka, gerakkan dengan mouse, lalu tutup dan ambil pilihan (-1 = batal). */
   wheel(open: boolean): number;
   wheelMove(dx: number, dy: number): void;
@@ -260,6 +293,8 @@ export interface AudioEngine {
   unlock(): void;
   readonly context: AudioContext | null;
   play(cue: Cue, at?: { x: number; y?: number; z: number }): void;
+  /** Frasa cepat diucapkan: indeks PHRASES dan suara 0 atau 1, tetap untuk tiap pemain. */
+  say(phrase: number, voice: 0 | 1, at?: { x: number; y?: number; z: number }): void;
   update(f: AudioFrame, dt: number): void;
   /** Mengecilkan hujan dan mesin saat ada yang bicara. */
   duck(on: boolean): void;

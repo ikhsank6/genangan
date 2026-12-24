@@ -1,10 +1,11 @@
 import RAPIER from "@dimforge/rapier3d-compat";
 import {
-  BUMP_SPEED, CARGO_PERSON_SECONDS, DT, EFFORT, ENGINE, EVACUATION_MS, HOLES, MARKERS_PER_PLAYER, RESCUE, ROPE_LENGTH,
-  SEATS, TICK_RATE, VEHICLES, WAVES, type ToolId, type VehicleType
+  BUMP_SPEED, CARGO_PERSON_SECONDS, DT, EFFORT, ENGINE, EVACUATION_MS, hasUpgrade, HOLES, ITEMS, MARKERS_PER_PLAYER, RESCUE, ROPE_LENGTH,
+  SEATS, SLIP, specFor, TICK_RATE, UPGRADES, usesSeat, VEHICLES, WAVES, WIN_BONUS, WINCH, type ToolId, type UpgradeId, type VehicleSpec, type VehicleType
 } from "../../../shared/config.ts";
-import { enginePower, keepVehicleOnRoad, stepDrive, type DriveBody } from "../../../shared/drive.ts";
-import { canPushAt, effortPoints, pushPower, pushSpeed } from "../../../shared/effort.ts";
+import { stepTilt, tiltGoal, type BalanceBody } from "../../../shared/balance.ts";
+import { enginePower, isSkidding, keepVehicleOnRoad, stepDrive, type DriveBody } from "../../../shared/drive.ts";
+import { canPushAt, effortPoints, pointsNeeded, pushPower, pushSpeed } from "../../../shared/effort.ts";
 import { effectiveDepth, isRunning, stepEngine, tryStart, type EngineBody } from "../../../shared/engine.ts";
 import { boxOf, loadableMotor, optionsFor, seatCount, sideOf } from "../../../shared/interact.ts";
 import {
@@ -13,10 +14,11 @@ import {
 } from "../../../shared/map.ts";
 import { scoreFor, starsFor } from "../../../shared/score.ts";
 import type {
-  DebrisView, HazardView, HoldAction, InputMessage, MarkerView, MatchResult, Outcome, PlayerView, TapAction, VehicleView
+  Anim, DebrisView, HazardView, HoldAction, InputMessage, MarkerView, MatchResult, Outcome, PlayerView, TapAction, VehicleView
 } from "../../../shared/state.ts";
 import { depthAtWorld, isSwimming, stepWalker } from "../../../shared/walker.ts";
 import { generateHoles, mulberry32, type Rng } from "./holes.ts";
+import { scatterItems, type ItemSim } from "./items.ts";
 
 await RAPIER.init();
 
@@ -32,10 +34,11 @@ export interface PlayerSim extends PlayerView {
   stuckHole: string;
   pulledBy: string;
   grip: { lx: number; lz: number; dir: -1 | 1 };
+  pose: Anim;
   poseFor: number;
-  stats: { stallsHelped: number; pushesM: number; holesFound: number; timesSwept: number };
+  stats: { stallsHelped: number; pushesM: number; holesFound: number; timesSwept: number; itemsCarried: number };
 }
-export interface VehicleSim extends VehicleView, EngineBody, DriveBody {
+export interface VehicleSim extends VehicleView, EngineBody, DriveBody, BalanceBody {
   body: RAPIER.RigidBody;
   collider: RAPIER.Collider;
   stuckHole: string;
@@ -44,16 +47,26 @@ export interface VehicleSim extends VehicleView, EngineBody, DriveBody {
   lastS: number;
   starterReadyAt: number;
   effectiveDepth: number;
+  /** Laju belok langkah sebelumnya, rad/s. */
+  turnRate: number;
+  /** Detik setir dibanting, lalu sisa detik tergelincir. */
+  skidFor: number;
+  slipLeft: number;
 }
 export interface HoleSim extends HazardView { s: number; d: number }
 
 export type SimEvent =
   | { type: "engineStalled" | "engineStarted" | "engineDead" | "starterFailed" | "vehicleStuck" | "vehicleFreed" | "boatLeak" | "bump"; vehicleId: string }
-  | { type: "cargoLoaded" | "cargoUnloaded"; vehicleId: string }
+  | { type: "cargoLoaded" | "cargoUnloaded" | "vehicleSlipped" | "vehicleFlipped" | "vehicleRighted"; vehicleId: string }
+  | { type: "itemTaken"; itemId: string; playerId: string }
+  | { type: "itemDropped"; itemId: string }
+  | { type: "itemDelivered"; itemId: string; value: number }
+  | { type: "upgradeBought"; id: UpgradeId; name: string }
   | { type: "playerSwept" | "playerTrapped" | "playerRescued"; playerId: string }
   | { type: "holesFound"; playerId: string; count: number }
   | { type: "sectorReached"; sector: number };
 
+const NO_STATS = { stallsHelped: 0, pushesM: 0, holesFound: 0, timesSwept: 0, itemsCarried: 0 };
 const NO_INPUT: InputMessage = { seq: 0, moveX: 0, moveY: 0, yaw: 0, throttle: 0 };
 const PARKING: readonly (readonly [number, number])[] = [[-5, -2.4], [-5, 2.4], [-11.5, -2.4], [-11.5, 2.4]];
 const quatY = (yaw: number) => ({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
@@ -65,6 +78,11 @@ export class Simulation {
   readonly markers = new Map<string, MarkerView>();
   readonly debris = new Map<string, DebrisView>();
   readonly holes: HoleSim[] = [];
+  readonly items = new Map<string, ItemSim>();
+  /** Kas dan peningkatan bertahan selama ruangnya hidup, termasuk setelah main lagi. */
+  money = 0;
+  upgrades = "";
+  earned = 0;
   events: SimEvent[] = [];
   running = false;
   elapsedMs = 0;
@@ -77,6 +95,8 @@ export class Simulation {
   private world = new RAPIER.World({ x: 0, y: 0, z: 0 });
   private rng: Rng = mulberry32(1);
   private nextId = 1;
+  private specs = { ...VEHICLES };
+  private specsFor = "";
 
   constructor() {
     this.world.timestep = DT;
@@ -90,6 +110,15 @@ export class Simulation {
     this.world.free();
   }
 
+  /** Angka kendaraan setelah peningkatan. */
+  spec(type: VehicleType): VehicleSpec {
+    if (this.specsFor !== this.upgrades) {
+      this.specsFor = this.upgrades;
+      for (const t of Object.keys(VEHICLES) as VehicleType[]) this.specs[t] = specFor(t, this.upgrades);
+    }
+    return this.specs[type];
+  }
+
   // ---------- Anggota ----------
 
   addPlayer(id: string, name: string, color: string): PlayerSim {
@@ -97,10 +126,10 @@ export class Simulation {
     const p: PlayerSim = {
       id, name, color, status: "memuat", loadPct: 0, ready: false, pick: "", style: 0, toolA: "tongkat", toolB: "penanda", slot: 0,
       markersLeft: MARKERS_PER_PLAYER, light: false, ...spawn, anim: "diam", action: "", targetId: "", vehicleId: "", seat: -1,
-      seq: 0, ping: 0, timer: 0, ropeFrom: "",
+      seq: 0, ping: 0, timer: 0, ropeFrom: "", carryId: "",
       connected: true, queue: [], last: { ...NO_INPUT, yaw: spawn.yaw }, credit: 6, maxS: -20, dangerFor: 0, holdFor: 0, stuckHole: "",
-      pulledBy: "", grip: { lx: 0, lz: 0, dir: 1 }, poseFor: 0,
-      stats: { stallsHelped: 0, pushesM: 0, holesFound: 0, timesSwept: 0 }
+      pulledBy: "", grip: { lx: 0, lz: 0, dir: 1 }, pose: "diam", poseFor: 0,
+      stats: { ...NO_STATS }
     };
     this.players.set(id, p);
     return p;
@@ -110,6 +139,7 @@ export class Simulation {
     const p = this.players.get(id);
     if (!p) return;
     this.release(p);
+    this.dropItem(p);
     this.leaveVehicle(p);
     for (const o of this.players.values()) if (o.pulledBy === id) o.pulledBy = "";
     this.players.delete(id);
@@ -123,6 +153,7 @@ export class Simulation {
     p.last = { ...NO_INPUT, seq: p.seq, yaw: p.yaw };
     if (on) return;
     this.release(p);
+    this.dropItem(p);
     this.leaveVehicle(p);
     p.pulledBy = "";
   }
@@ -154,7 +185,7 @@ export class Simulation {
   }
 
   spawnVehicleAt(type: VehicleType, s: number, d: number): VehicleSim {
-    const spec = VEHICLES[type];
+    const spec = this.spec(type);
     const at = toWorld(s, d);
     const yaw = headingAt(s);
     const body = this.world.createRigidBody(
@@ -172,7 +203,7 @@ export class Simulation {
     const v: VehicleSim = {
       id: `v${this.nextId++}`, type, style: 0, x: at.x, z: at.z, yaw, speed: 0, engine: spec.engine ? "hidup" : "tanpa", wet: 0, damage: 0,
       throttle: 0, stuck: false, effort: 0, pushers: 0, driverId: "", towedBy: "", cargoId: "", carrierId: "",
-      filterFor: 0, body, collider, stuckHole: "", immune: new Set(), helpers: new Set(), lastS: s, starterReadyAt: 0, effectiveDepth: 0
+      tilt: 0, tiltRate: 0, turnRate: 0, flipped: false, slipping: false, skidFor: 0, slipLeft: 0, filterFor: 0, body, collider, stuckHole: "", immune: new Set(), helpers: new Set(), lastS: s, starterReadyAt: 0, effectiveDepth: 0
     };
     this.vehicles.set(v.id, v);
     return v;
@@ -185,9 +216,14 @@ export class Simulation {
 
   // ---------- Awal dan akhir ----------
 
-  begin(seed: number): void {
+  /**
+   * `scatter` mengacak sampah dan titipan, yang letaknya terlihat semua orang. Room mengisinya dengan angka lain
+   * supaya seed lubang tidak bisa ditebak dari letak itu.
+   */
+  begin(seed: number, scatter = seed ^ 0x5bd1e995): void {
     this.seed = seed;
-    this.rng = mulberry32(seed ^ 0x5bd1e995);
+    this.rng = mulberry32(scatter);
+    this.earned = 0;
     this.elapsedMs = 0;
     this.stalls = 0;
     this.sector = 1;
@@ -199,10 +235,13 @@ export class Simulation {
       this.holes.push({ id: `h${i}`, ...toWorld(h.s, h.d), revealed: false, s: h.s, d: h.d });
     });
     this.scatterDebris();
+    this.items.clear();
+    for (const i of scatterItems(this.rng, this.holes)) this.items.set(i.id, i);
     for (const p of this.players.values()) {
       p.markersLeft = MARKERS_PER_PLAYER;
       p.maxS = -20;
-      p.stats = { stallsHelped: 0, pushesM: 0, holesFound: 0, timesSwept: 0 };
+      p.carryId = "";
+      p.stats = { ...NO_STATS };
     }
     this.running = true;
   }
@@ -216,9 +255,12 @@ export class Simulation {
     this.markers.clear();
     this.debris.clear();
     this.holes.length = 0;
+    this.items.clear();
     let i = 0;
     for (const p of this.players.values()) {
       this.release(p);
+      p.carryId = "";
+      p.poseFor = 0;
       p.vehicleId = "";
       p.seat = -1;
       p.stuckHole = "";
@@ -235,8 +277,28 @@ export class Simulation {
     this.parkPicks();
   }
 
+  /** Membeli peningkatan dari kas armada. Hanya di luar permainan. */
+  buyUpgrade(id: UpgradeId, buyer: string): "ok" | "owned" | "poor" | "closed" {
+    if (this.running || this.outcome) return "closed";
+    if (hasUpgrade(this.upgrades, id)) return "owned";
+    if (this.money < UPGRADES[id].price) return "poor";
+    this.money -= UPGRADES[id].price;
+    this.upgrades = this.upgrades ? `${this.upgrades},${id}` : id;
+    this.events.push({ type: "upgradeBought", id, name: buyer });
+    return "ok";
+  }
+
+  /** Permainan selesai. Kas bertambah dari titipan yang sampai, apa pun hasilnya. */
+  private finish(outcome: Outcome): void {
+    this.outcome = outcome;
+    this.running = false;
+    this.earned = outcome === "menang" ? WIN_BONUS : 0;
+    for (const i of this.items.values()) if (i.delivered) this.earned += ITEMS[i.kind].value;
+    this.money += this.earned;
+  }
+
   result(runId: string): MatchResult {
-    const engines = [...this.vehicles.values()].filter((v) => VEHICLES[v.type].engine);
+    const engines = [...this.vehicles.values()].filter((v) => this.spec(v.type).engine);
     const arrived = engines.filter((v) => isRunning(v.engine) && this.vehicleS(v) >= FINISH_S).length;
     let swept = 0;
     for (const p of this.players.values()) swept += p.stats.timesSwept;
@@ -248,8 +310,10 @@ export class Simulation {
       sector: this.sector, stalls: this.stalls, vehiclesArrived: arrived,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, color: p.color, stallsHelped: p.stats.stallsHelped, pushesM: Math.round(p.stats.pushesM),
-        holesFound: p.stats.holesFound, timesSwept: p.stats.timesSwept
-      }))
+        holesFound: p.stats.holesFound, timesSwept: p.stats.timesSwept, itemsCarried: p.stats.itemsCarried
+      })),
+      items: [...this.items.values()].map((i) => ({ kind: i.kind, name: i.name, value: ITEMS[i.kind].value, delivered: i.delivered })),
+      earned: this.earned, money: this.money
     };
   }
 
@@ -264,7 +328,8 @@ export class Simulation {
 
   private interactWorld() {
     return {
-      elapsedMs: this.elapsedMs, solo: this.solo, players: this.players, vehicles: this.vehicles, markers: this.markers, debris: this.debris
+      elapsedMs: this.elapsedMs, solo: this.solo, players: this.players, vehicles: this.vehicles, markers: this.markers, debris: this.debris,
+      items: this.items, upgrades: this.upgrades
     };
   }
 
@@ -274,11 +339,11 @@ export class Simulation {
     const opt = optionsFor(p, this.interactWorld()).tap;
     if (!opt || opt.action !== action || opt.targetId !== targetId) return false;
     if (action === "exit") {
+      this.release(p);
       this.leaveVehicle(p);
     } else if (action === "enter") {
       const v = this.vehicles.get(targetId)!;
-      const used = new Set([...this.players.values()].filter((o) => o.vehicleId === v.id).map((o) => o.seat));
-      const seat = [...Array(seatCount(v)).keys()].find((i) => !used.has(i));
+      const seat = this.freeSeats(v)[0];
       if (seat === undefined) return false;
       this.release(p);
       p.vehicleId = v.id;
@@ -290,6 +355,12 @@ export class Simulation {
       this.markers.delete(targetId);
       const owner = this.players.get(m.ownerId) ?? p;
       owner.markersLeft = Math.min(MARKERS_PER_PLAYER, owner.markersLeft + 1);
+    } else if (action === "take") {
+      this.takeItem(p, this.items.get(targetId)!);
+    } else if (action === "stow") {
+      this.stowItem(p, this.vehicles.get(targetId)!);
+    } else if (action === "drop") {
+      this.dropItem(p);
     } else {
       this.debris.delete(targetId);
     }
@@ -313,13 +384,95 @@ export class Simulation {
       const at = worldToLocal(v, p.x, p.z);
       p.grip = { ...at, dir: sideOf(v, p.x, p.z) === -1 ? -1 : 1 };
       if (action === "push") {
-        const spec = VEHICLES[v.type];
+        const spec = this.spec(v.type);
         if (p.grip.dir === 1 && at.lz < 0) p.grip.lz = -spec.halfL - 0.35;
         else if (p.grip.dir === -1) p.grip.lz = spec.halfL + 0.35;
         p.grip.lx = clamp(at.lx, -spec.halfW - 0.35, spec.halfW + 0.35);
       }
     }
     return true;
+  }
+
+  // ---------- Titipan ----------
+
+  /** Nomor kursi yang masih kosong, dari depan. */
+  private freeSeats(v: VehicleSim): number[] {
+    const used = new Set<number>();
+    for (const o of this.players.values()) if (o.vehicleId === v.id) used.add(o.seat);
+    for (const i of this.items.values()) if (i.holderId === v.id) used.add(i.seat);
+    return [...Array(seatCount(v)).keys()].filter((s) => !used.has(s));
+  }
+
+  private takeItem(p: PlayerSim, item: ItemSim): void {
+    this.release(p);
+    p.carryId = item.id;
+    p.ropeFrom = "";
+    item.holderId = p.id;
+    item.seat = -1;
+    item.carriers.add(p.id);
+    this.events.push({ type: "itemTaken", itemId: item.id, playerId: p.id });
+  }
+
+  private stowItem(p: PlayerSim, v: VehicleSim): void {
+    const item = this.items.get(p.carryId);
+    p.carryId = "";
+    if (!item) return;
+    item.holderId = v.id;
+    item.seat = usesSeat(item.kind) ? (this.freeSeats(v).pop() ?? -1) : -1;
+  }
+
+  private dropItem(p: PlayerSim): void {
+    const item = this.items.get(p.carryId);
+    p.carryId = "";
+    if (item) this.putDown(item, p.x + Math.sin(p.yaw) * 0.5, p.z + Math.cos(p.yaw) * 0.5);
+  }
+
+  /** Meletakkan titipan di jalan: tidak di saluran dan tidak di dalam rintangan. */
+  private putDown(item: ItemSim, x: number, z: number): void {
+    item.holderId = "";
+    item.seat = -1;
+    Object.assign(item, this.onRoad(x, z));
+    this.events.push({ type: "itemDropped", itemId: item.id });
+  }
+
+  private onRoad(x: number, z: number): { x: number; z: number } {
+    const r = toRoute(x, z);
+    const at = toWorld(r.s, clamp(r.d, -roadEdge(r.s, -1) + 0.5, roadEdge(r.s, 1) - 0.5));
+    const body = { ...at, yaw: 0 };
+    stepWalker(body, NO_INPUT, { elapsedMs: this.elapsedMs, boxes: [], maxS: S_MAX, anchored: true });
+    return { x: body.x, z: body.z };
+  }
+
+  private stepItems(): void {
+    for (const item of this.items.values()) {
+      if (item.delivered) continue;
+      const v = this.vehicles.get(item.holderId);
+      const p = this.players.get(item.holderId);
+      if (v) {
+        const [lx, lz] = SEATS[v.type][item.seat] ?? [0, -this.spec(v.type).halfL * 0.75];
+        Object.assign(item, localToWorld(v, lx, lz));
+      } else if (p) {
+        item.x = p.x;
+        item.z = p.z;
+      }
+      // Muatan ikut kendaraannya, dan gandengan ikut dihitung begitu penariknya sampai.
+      const puller = v && this.vehicles.get(v.towedBy);
+      const s = v ? Math.max(this.vehicleS(v), puller ? this.vehicleS(puller) : -Infinity) : toRoute(item.x, item.z).s;
+      if (s >= FINISH_S) this.deliver(item, v, p);
+    }
+  }
+
+  private deliver(item: ItemSim, v: VehicleSim | undefined, p: PlayerSim | undefined): void {
+    item.delivered = true;
+    item.holderId = "";
+    item.seat = -1;
+    if (p) p.carryId = "";
+    if (v) Object.assign(item, localToWorld(v, this.spec(v.type).halfW + 0.6, item.kind === "warga" ? 0 : -0.8));
+    for (const id of item.carriers) {
+      const helper = this.players.get(id);
+      if (helper) helper.stats.itemsCarried++;
+    }
+    this.events.push({ type: "itemDelivered", itemId: item.id, value: ITEMS[item.kind].value });
   }
 
   switchTool(id: string, slot: 0 | 1): void {
@@ -329,7 +482,7 @@ export class Simulation {
 
   useTool(id: string): void {
     const p = this.players.get(id);
-    if (!p || !this.running || p.vehicleId || p.anim === "hanyut" || p.anim === "tersangkut") return;
+    if (!p || !this.running || p.vehicleId || p.carryId || p.anim === "hanyut" || p.anim === "tersangkut") return;
     const tool: ToolId = p.slot === 0 ? p.toolA : p.toolB;
     if (tool === "tongkat") this.probe(p);
     else if (tool === "penanda") this.plantMarker(p);
@@ -338,6 +491,7 @@ export class Simulation {
   }
 
   private probe(p: PlayerSim): void {
+    p.pose = "tusuk";
     p.poseFor = 0.45;
     let found = 0;
     for (const h of this.holes) {
@@ -368,9 +522,9 @@ export class Simulation {
     let near: VehicleSim | null = null;
     let best = 2;
     for (const v of this.vehicles.values()) {
-      if (v.carrierId) continue;
+      if (v.carrierId || v.flipped) continue;
       const l = worldToLocal(v, p.x, p.z);
-      const spec = VEHICLES[v.type];
+      const spec = this.spec(v.type);
       const d = Math.hypot(Math.max(0, Math.abs(l.lx) - spec.halfW), Math.max(0, Math.abs(l.lz) - spec.halfL));
       if (d < best) { best = d; near = v; }
     }
@@ -402,7 +556,7 @@ export class Simulation {
     const v = p && this.vehicles.get(p.vehicleId);
     if (!v || v.driverId !== id || !this.running || this.elapsedMs < v.starterReadyAt) return;
     v.starterReadyAt = this.elapsedMs + ENGINE.starterCooldownMs;
-    const r = tryStart(v, v.effectiveDepth, VEHICLES[v.type]);
+    const r = tryStart(v, v.effectiveDepth, this.spec(v.type));
     if (r === "started") {
       for (const h of v.helpers) {
         const helper = this.players.get(h);
@@ -430,7 +584,7 @@ export class Simulation {
       v.driverId = "";
       v.throttle = 0;
     }
-    const side = VEHICLES[v.type].halfW + 0.45;
+    const side = this.spec(v.type).halfW + 0.45;
     const l = localToWorld(v, side, 0);
     const r = localToWorld(v, -side, 0);
     const rl = toRoute(l.x, l.z);
@@ -465,7 +619,9 @@ export class Simulation {
   }
 
   private walk(p: PlayerSim, boxes: readonly Box[], anchored: boolean): void {
-    stepWalker(p, p.last, { elapsedMs: this.elapsedMs, boxes, maxS: this.running ? S_MAX : 0, anchored });
+    const carried = this.items.get(p.carryId);
+    const slow = carried ? ITEMS[carried.kind].slow : 1;
+    stepWalker(p, p.last, { elapsedMs: this.elapsedMs, boxes, maxS: this.running ? S_MAX : 0, anchored, slow });
   }
 
   private stepPlayer(p: PlayerSim): void {
@@ -477,6 +633,7 @@ export class Simulation {
       while (p.queue.length > 3) this.takeInput(p);
       p.anim = "duduk";
       p.yaw = this.vehicles.get(p.vehicleId)?.yaw ?? p.yaw;
+      if (p.action === "winch") this.stepWinch(p);
       return;
     }
     if (p.stuckHole) return this.stepTrapped(p);
@@ -496,8 +653,9 @@ export class Simulation {
     p.dangerFor = 0;
     p.timer = 0;
     p.pulledBy = "";
-    if (held) p.anim = p.action === "push" ? "dorong" : "keringkan";
-    else if (p.poseFor > 0) p.anim = "tusuk";
+    if (held) p.anim = p.action === "push" || p.action === "flip" ? "dorong" : "keringkan";
+    else if (p.poseFor > 0) p.anim = p.pose;
+    else if (p.carryId) p.anim = "gendong";
     else p.anim = moving ? "jalan" : "diam";
     if (this.running && !held) this.checkFootHole(p);
     if (p.action === "rescue") this.stepRescue(p);
@@ -506,6 +664,7 @@ export class Simulation {
   private checkFootHole(p: PlayerSim): void {
     for (const h of this.holes) {
       if (h.revealed || Math.hypot(h.x - p.x, h.z - p.z) > HOLES.radius) continue;
+      this.dropItem(p);
       p.stuckHole = h.id;
       p.x = h.x;
       p.z = h.z;
@@ -539,7 +698,21 @@ export class Simulation {
     this.release(p);
   }
 
-  private freeFromHole(p: PlayerSim, by: PlayerSim | null): void {
+  /** Pengemudi mobil menahan winch. Kendaraan terperosok dihitung di stepStuck supaya kemajuannya terlihat. */
+  private stepWinch(p: PlayerSim): void {
+    const from = this.vehicles.get(p.vehicleId);
+    const o = this.players.get(p.targetId);
+    const load = this.vehicles.get(p.targetId);
+    const at = o?.stuckHole ? o : load?.stuck ? load : undefined;
+    if (!from || !at || !isRunning(from.engine) || Math.hypot(at.x - from.x, at.z - from.z) > WINCH.range + 1) return this.release(p);
+    if (!o) return;
+    p.holdFor += DT;
+    if (p.holdFor < EFFORT.freeSeconds) return;
+    this.freeFromHole(o, from);
+    this.release(p);
+  }
+
+  private freeFromHole(p: PlayerSim, by: { x: number; z: number } | null): void {
     const h = this.holes.find((q) => q.id === p.stuckHole);
     if (h) h.revealed = true;
     p.stuckHole = "";
@@ -558,6 +731,7 @@ export class Simulation {
 
   private stepSwimming(p: PlayerSim): void {
     this.release(p);
+    this.dropItem(p);
     p.anim = "berenang";
     p.dangerFor += DT;
     p.timer = Math.ceil(RESCUE.swimSeconds - p.dangerFor);
@@ -580,6 +754,7 @@ export class Simulation {
     p.pulledBy = "";
     p.ropeFrom = "";
     this.release(p);
+    this.dropItem(p);
     p.anim = "hanyut";
     p.dangerFor = 0;
     p.timer = RESCUE.respawnSeconds;
@@ -612,7 +787,7 @@ export class Simulation {
 
     for (const v of all) {
       if (v.carrierId) continue;
-      const spec = VEHICLES[v.type];
+      const spec = this.spec(v.type);
       const r = toRoute(v.x, v.z);
       const still = depthAt(r.s, r.d, this.elapsedMs);
       const wave = all.some((o) => o.type === "suv" && o !== v && Math.abs(o.speed) > WAVES.suvFrom && Math.hypot(o.x - v.x, o.z - v.z) < WAVES.suvRadius);
@@ -631,13 +806,21 @@ export class Simulation {
         v.helpers.clear();
         this.events.push({ type: "engineStalled", vehicleId: v.id });
       }
+      this.stepBalance(v, still, wave);
+      if (v.flipped) {
+        this.stepFlipped(v, crew.filter((p) => p.action === "flip"), solo);
+        this.setVelocity(v, 0, 0, 0);
+        continue;
+      }
       this.stepCare(v, dryers);
       this.stepCargo(v, crew, all);
 
       const puller = this.vehicles.get(v.towedBy);
       const load = all.find((o) => o.towedBy === v.id);
       if (v.stuck) {
-        this.stepStuck(v, pushers.length, solo, puller);
+        v.slipping = false;
+        v.turnRate = 0;
+        this.stepStuck(v, pushers.length, solo, puller, crew.some((p) => p.action === "winch"));
         this.setVelocity(v, 0, 0, 0);
         continue;
       }
@@ -648,6 +831,7 @@ export class Simulation {
         signed += p.grip.dir * (p.last.moveY < -0.3 ? -1 : 1);
         steer += p.last.moveX * p.grip.dir;
       }
+      if (v.type === "motor") this.stepSlip(v, cmd?.moveX ?? 0, still);
       const lift = v.type === "perahu" && still < spec.minDepth && pushPower(pushers.length, solo) < 2;
       const push = lift ? 0 : Math.sign(signed) * pushSpeed(v.type, Math.abs(signed), solo);
       const leak = v.type === "perahu" ? 1 - 0.6 * (v.damage / 100) : 1;
@@ -656,9 +840,10 @@ export class Simulation {
         { throttle: v.throttle, steer: cmd?.moveX ?? 0, brake: Math.max(0, -(cmd?.moveY ?? 0)) },
         {
           spec, depth: Math.max(0, still), power: driver ? enginePower(spec, v.engine, still) * leak : 0, push,
-          pushSteer: clamp(steer, -1, 1), towing: !!load
+          pushSteer: clamp(steer, -1, 1), towing: !!load, slipping: v.slipping
         }
       );
+      v.turnRate = yawRate;
       if (load && this.isTaut(v, load) && load.stuck) v.speed = Math.min(v.speed, 0);
       const flow = v.type === "perahu" && still >= spec.minDepth ? currentAt(r.s, r.d, this.elapsedMs) : { x: 0, z: 0 };
       flows.set(v.id, { x: flow.x * 0.6, z: flow.z * 0.6 });
@@ -680,7 +865,7 @@ export class Simulation {
       const along = (vel.x - flow.x) * Math.sin(v.yaw) + (vel.z - flow.z) * Math.cos(v.yaw);
       if (v.towedBy || Math.abs(along) < Math.abs(v.speed) - 0.05 || Math.abs(along) > Math.abs(v.speed) + 0.4) v.speed = along;
       const before = { x: v.x, z: v.z };
-      if (keepVehicleOnRoad(v, VEHICLES[v.type])) {
+      if (keepVehicleOnRoad(v, this.spec(v.type))) {
         const lost = Math.hypot(v.x - before.x, v.z - before.z) / DT;
         v.speed = Math.sign(v.speed) * Math.max(0, Math.abs(v.speed) - lost * 0.35);
         v.body.setTranslation({ x: v.x, y: t.y, z: v.z }, true);
@@ -698,9 +883,105 @@ export class Simulation {
       v.yaw = carrier.yaw;
       v.speed = 0;
       v.effectiveDepth = 0;
-      stepEngine(v, VEHICLES[v.type], { depth: 0, throttle: 0, dryers: 0 }, DT);
+      v.slipping = false;
+      stepEngine(v, this.spec(v.type), { depth: 0, throttle: 0, dryers: 0 }, DT);
     }
     this.seatCrew();
+    this.stepItems();
+  }
+
+  /** Oleng menurut letak orang, condong badan, arus, belokan, dan ombak. */
+  private stepBalance(v: VehicleSim, still: number, wave: boolean): void {
+    if (v.flipped || (v.type !== "perahu" && v.type !== "gerobak")) return;
+    const seats: number[] = [];
+    const leans: number[] = [];
+    for (const p of this.players.values()) {
+      if (p.vehicleId !== v.id) continue;
+      seats.push(SEATS[v.type][p.seat]?.[0] ?? 0);
+      if (v.type === "gerobak" || p.seat !== 0) leans.push(p.last.moveX);
+    }
+    for (const i of this.items.values()) if (i.holderId === v.id && i.seat >= 0) seats.push(SEATS[v.type][i.seat]?.[0] ?? 0);
+    const loose = v.type === "perahu" ? still >= this.spec("perahu").minDepth : seats.length > 0 || Math.abs(v.speed) > 0.2;
+    let goal = 0;
+    if (loose) {
+      const r = toRoute(v.x, v.z);
+      const flow = currentAt(r.s, r.d, this.elapsedMs);
+      goal = tiltGoal({
+        seats, leans, current: flow.x * Math.cos(v.yaw) - flow.z * Math.sin(v.yaw), turn: v.turnRate * v.speed,
+        wave: wave ? Math.sin(this.elapsedMs * 0.0022) : 0
+      });
+    }
+    if (stepTilt(v, goal)) this.flip(v);
+  }
+
+  /** Terbalik: orang, titipan, dan motor muatan jatuh di sampingnya. */
+  private flip(v: VehicleSim): void {
+    const side = v.tilt < 0 ? -1 : 1;
+    const spec = this.spec(v.type);
+    v.flipped = true;
+    v.tilt = side;
+    v.tiltRate = 0;
+    v.turnRate = 0;
+    v.speed = 0;
+    v.effort = 0;
+    v.towedBy = "";
+    for (const o of this.vehicles.values()) if (o.towedBy === v.id) o.towedBy = "";
+    let n = 0;
+    const beside = () => {
+      const row = n++;
+      return this.onRoad(...this.at(v, side * (spec.halfW + 0.7 + (row % 2) * 0.6), spec.halfL * (0.8 - (row % 4) * 0.5)));
+    };
+    for (const p of this.players.values()) {
+      if (p.targetId === v.id) this.release(p);
+      if (p.ropeFrom === v.id) p.ropeFrom = "";
+      if (p.vehicleId !== v.id) continue;
+      this.release(p);
+      this.leaveVehicle(p);
+      Object.assign(p, beside());
+      p.pose = "terpeleset";
+      p.poseFor = 0.9;
+    }
+    for (const i of this.items.values()) {
+      if (!i.holderId || (i.holderId !== v.id && i.holderId !== v.cargoId)) continue;
+      const at = beside();
+      this.putDown(i, at.x, at.z);
+    }
+    if (v.cargoId) this.unload(v);
+    this.events.push({ type: "vehicleFlipped", vehicleId: v.id });
+  }
+
+  private at(v: VehicleSim, lx: number, lz: number): [number, number] {
+    const p = localToWorld(v, lx, lz);
+    return [p.x, p.z];
+  }
+
+  private stepFlipped(v: VehicleSim, helpers: readonly PlayerSim[], solo: boolean): void {
+    v.pushers = helpers.length;
+    if (pushPower(helpers.length, solo) * EFFORT.pusher < EFFORT.needed) {
+      v.effort = Math.max(0, v.effort - 40 * DT);
+      return;
+    }
+    v.effort = Math.min(100, v.effort + (100 / EFFORT.freeSeconds) * DT);
+    if (v.effort < 100) return;
+    v.effort = 0;
+    v.flipped = false;
+    v.tilt = 0;
+    for (const p of helpers) this.release(p);
+    this.events.push({ type: "vehicleRighted", vehicleId: v.id });
+  }
+
+  private stepSlip(v: VehicleSim, steer: number, depth: number): void {
+    if (v.slipping) {
+      v.slipLeft -= DT;
+      v.slipping = v.slipLeft > 0;
+      return;
+    }
+    v.skidFor = isSkidding(v.speed, steer, depth) ? v.skidFor + DT : Math.max(0, v.skidFor - DT);
+    if (v.skidFor < SLIP.graceSeconds) return;
+    v.skidFor = 0;
+    v.slipLeft = SLIP.seconds;
+    v.slipping = true;
+    this.events.push({ type: "vehicleSlipped", vehicleId: v.id });
   }
 
   private setVelocity(v: VehicleSim, x: number, z: number, yawRate: number): void {
@@ -731,13 +1012,15 @@ export class Simulation {
     else {
       const motor = loadableMotor(v, all) as VehicleSim | null;
       const riders = [...this.players.values()].some((p) => p.vehicleId === motor?.id);
-      const seated = [...this.players.values()].filter((p) => p.vehicleId === v.id).length;
+      const heavy = [...this.items.values()].filter((i) => i.holderId === v.id && usesSeat(i.kind));
+      const seated = [...this.players.values()].filter((p) => p.vehicleId === v.id).length + heavy.length;
       if (!motor || riders || seated > (v.type === "perahu" ? 2 : 0)) return;
       motor.carrierId = v.id;
       motor.towedBy = "";
       for (const o of all) if (o.towedBy === motor.id) o.towedBy = "";
       motor.collider.setEnabled(false);
       v.cargoId = motor.id;
+      for (const i of heavy) if (i.seat >= seatCount(v)) i.seat = this.freeSeats(v).pop() ?? i.seat;
       this.events.push({ type: "cargoLoaded", vehicleId: v.id });
     }
   }
@@ -747,7 +1030,7 @@ export class Simulation {
     carrier.cargoId = "";
     if (!motor) return;
     motor.carrierId = "";
-    const at = localToWorld(carrier, 0, -VEHICLES[carrier.type].halfL - VEHICLES.motor.halfL - 0.4);
+    const at = localToWorld(carrier, 0, -this.spec(carrier.type).halfL - VEHICLES.motor.halfL - 0.4);
     motor.x = at.x;
     motor.z = at.z;
     motor.yaw = carrier.yaw;
@@ -761,11 +1044,12 @@ export class Simulation {
     this.events.push({ type: "cargoUnloaded", vehicleId: carrier.id });
   }
 
-  private stepStuck(v: VehicleSim, pushers: number, solo: boolean, puller: VehicleSim | undefined): void {
+  private stepStuck(v: VehicleSim, pushers: number, solo: boolean, puller: VehicleSim | undefined, winched: boolean): void {
     const pulling = !!puller && isRunning(puller.engine) && puller.throttle >= ENGINE.gasHeld;
-    const points = effortPoints({ pushers, driverGas: isRunning(v.engine) && v.throttle >= ENGINE.gasHeld, towed: pulling, solo });
+    const driverGas = isRunning(v.engine) && v.throttle >= ENGINE.gasHeld;
+    const points = effortPoints({ pushers, driverGas, towed: pulling || winched, solo });
     v.speed = 0;
-    if (points < EFFORT.needed) {
+    if (points < pointsNeeded(v.type, this.upgrades, driverGas)) {
       v.effort = Math.max(0, v.effort - 40 * DT);
       return;
     }
@@ -779,7 +1063,7 @@ export class Simulation {
   }
 
   private restLength(a: VehicleSim, b: VehicleSim): number {
-    return VEHICLES[a.type].halfL + VEHICLES[b.type].halfL + ROPE_LENGTH;
+    return this.spec(a.type).halfL + this.spec(b.type).halfL + ROPE_LENGTH;
   }
   private isTaut(a: VehicleSim, b: VehicleSim): boolean {
     return Math.hypot(a.x - b.x, a.z - b.z) >= this.restLength(a, b);
@@ -817,7 +1101,7 @@ export class Simulation {
   }
 
   private checkWheels(v: VehicleSim): void {
-    const spec = VEHICLES[v.type];
+    const spec = this.spec(v.type);
     for (const id of v.immune) {
       const h = this.holes.find((q) => q.id === id);
       if (!h || Math.hypot(h.x - v.x, h.z - v.z) > spec.halfL + 1.4) v.immune.delete(id);
@@ -841,7 +1125,7 @@ export class Simulation {
   }
 
   private checkDebris(v: VehicleSim): void {
-    const spec = VEHICLES[v.type];
+    const spec = this.spec(v.type);
     for (const d of this.debris.values()) {
       const l = worldToLocal(v, d.x, d.z);
       if (Math.abs(l.lx) > spec.halfW + 0.35 || Math.abs(l.lz) > spec.halfL + 0.35) continue;
@@ -917,11 +1201,10 @@ export class Simulation {
         this.events.push({ type: "sectorReached", sector });
       }
     }
-    const engines = [...this.vehicles.values()].filter((v) => VEHICLES[v.type].engine);
-    if (anyone && everyone && engines.some((v) => v.engine !== "mati" && this.vehicleS(v) >= FINISH_S)) this.outcome = "menang";
-    else if (engines.length > 0 && engines.every((v) => v.engine === "mati")) this.outcome = "armada_habis";
-    else if (this.elapsedMs >= EVACUATION_MS) this.outcome = "evakuasi";
-    if (this.outcome) this.running = false;
+    const engines = [...this.vehicles.values()].filter((v) => this.spec(v.type).engine);
+    if (anyone && everyone && engines.some((v) => v.engine !== "mati" && this.vehicleS(v) >= FINISH_S)) this.finish("menang");
+    else if (engines.length > 0 && engines.every((v) => v.engine === "mati")) this.finish("armada_habis");
+    else if (this.elapsedMs >= EVACUATION_MS) this.finish("evakuasi");
   }
 
   // ---------- Yang boleh dilihat pemain ----------

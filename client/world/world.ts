@@ -69,12 +69,14 @@ export class World {
           varying vec3 vDir;
           float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
           float hash2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-          float noise(vec2 p) {
+          /* Berulang tiap wrap sel mendatar, supaya awan menyambung di arah belakang. */
+          float noise(vec2 p, float wrap) {
             vec2 i = floor(p), f = fract(p);
             f = f * f * (3.0 - 2.0 * f);
-            return mix(mix(hash2(i), hash2(i + vec2(1, 0)), f.x), mix(hash2(i + vec2(0, 1)), hash2(i + vec2(1, 1)), f.x), f.y);
+            float l = mod(i.x, wrap), r = mod(i.x + 1.0, wrap);
+            return mix(mix(hash2(vec2(l, i.y)), hash2(vec2(r, i.y)), f.x), mix(hash2(vec2(l, i.y + 1.0)), hash2(vec2(r, i.y + 1.0)), f.x), f.y);
           }
-          float puffs(vec2 p) { return noise(p) * 0.5 + noise(p * 2.1 + 3.0) * 0.28 + noise(p * 4.3 + 7.0) * 0.15 + noise(p * 8.7) * 0.07; }
+          float puffs(vec2 p) { return noise(p, 16.0) * 0.5 + noise(p * 2.0 + 3.0, 32.0) * 0.28 + noise(p * 4.0 + 7.0, 64.0) * 0.15 + noise(p * 8.0, 128.0) * 0.07; }
           /* Siluet gedung: satu lapis blok dengan tinggi acak per sudut. */
           float blocks(float a, float n, float low, float high, float seed) {
             float i = floor(a * n);
@@ -89,7 +91,7 @@ export class World {
             c = mix(c, uTop, smoothstep(0.16, 0.62, h));
             if (uClouds > 0.5 && h > 0.0) {
               /* Awan bertumpuk dengan tiga nada: bayangan, badan, dan tepi yang terkena senja. */
-              vec2 q = vec2(atan(dir.x, dir.z) * 2.6 + uTime * 0.004, h * 5.2);
+              vec2 q = vec2(atan(dir.x, dir.z) * 2.546479 + uTime * 0.004, h * 5.2);
               float body = puffs(q) - 0.10 * abs(h * 5.2 - 1.6);
               float light = puffs(q + vec2(0.10, -0.20));
               float mask = smoothstep(0.44, 0.47, body);

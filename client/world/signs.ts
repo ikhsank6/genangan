@@ -24,7 +24,9 @@ const SIGNS = {
   apotek: { row: 9, from: 0, to: 512, bg: "#06302a", fg: "#4dffb0", text: "Apotek 24 Jam", edge: "#4dffb0" },
   servis: { row: 9, from: 512, to: 1024, bg: "#071f42", fg: "#5fd4ff", text: "Servis Motor", edge: "#5fd4ff" },
   martabak: { row: 10, from: 0, to: 512, bg: "#4a0d14", fg: "#ffb03a", text: "Martabak Manis", edge: "#ff5a3c" },
-  kos: { row: 10, from: 512, to: 1024, bg: "#101a4a", fg: "#b6c4ff", text: "Kos Putra Putri", edge: "#8c9bff" }
+  kos: { row: 10, from: 512, to: 1024, bg: "#101a4a", fg: "#b6c4ff", text: "Kos Putra Putri", edge: "#8c9bff" },
+  rute: { row: 11, from: 0, to: 512, bg: "#0b0d0c", fg: "#ffb43a", text: "8  Flyover" },
+  listrik: { row: 11, from: 512, to: 1024, bg: "#2560d6", fg: "#ffffff", text: "Bus Listrik" }
 } satisfies Record<string, Sign>;
 export type SignId = keyof typeof SIGNS;
 

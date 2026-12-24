@@ -62,6 +62,13 @@ Mengubah PRD v0.3: tujuan bukan lagi sekadar sampai di flyover. `docs/PRD.md` ti
 - **Tergelincir:** motor yang berbelok terlalu kencang di air tergelincir sekitar 1,2 detik.
 - **Suara menurut jarak:** teredam oleh jarak, bergema di underpass, tertutup air saat berenang. Tetap hanya di armada privat (PRD 7.4).
 - **Peta Jakarta:** skema kota di lobi dan di dalam permainan. Lokasi rute tetap fiktif.
-- **Gaya motor:** 4 pilihan rupa, kemampuan sama.
+- **Gaya motor dan mobil:** 4 rupa motor dan 5 rupa mobil (SUV kotak, MPV putih, crossover merah, van hitam, angkot biru), kemampuan sama. Mobil mogok di jalan memakai model yang sama, bus mogok menjadi bus listrik. Tanpa merek dan logo.
+- **Berkas suara:** efek dan frasa cepat dari ElevenLabs disimpan di `client/sounds/`, sintesis menjadi cadangan. Tidak ada permintaan ke ElevenLabs saat bermain.
+
+### Urutan kerja
+
+1. Permainan bisa dimainkan utuh: menu, lobi, jalan, hasil.
+2. Pemeriksaan: tes, dua pemain di browser, ukuran HP, keamanan.
+3. **Sesudahnya:** bentuk dihaluskan lewat Blender (5.3, tanpa jendela): bodi mobil melengkung, sudut dibulatkan, detail mengikuti lengkung, hasil `.glb` disimpan di repo beserta skripnya. Batas segitiga tetap 300 ribu.
 
 Batas berkas saat dikerjakan paralel: tipe di `client/contracts.ts`, `shared/state.ts`, dan `shared/config.ts`.

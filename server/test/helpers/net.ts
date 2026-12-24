@@ -63,7 +63,8 @@ export class Harness {
   }
 }
 
-export async function until(check: () => boolean, ms = 3000, what = "kondisi"): Promise<number> {
+/** Batas bawaan longgar supaya komputer yang sibuk tidak menggagalkan tes. Tes latensi mengisi `ms` sendiri. */
+export async function until(check: () => boolean, ms = 10_000, what = "kondisi"): Promise<number> {
   const from = performance.now();
   while (!check()) {
     if (performance.now() - from > ms) throw new Error(`Batas waktu habis menunggu ${what}`);

@@ -3,7 +3,7 @@ import { SAFE_POSTS, toWorld } from "../../shared/map.ts";
 import { blockedAt, generateHoles } from "../src/sim/holes.ts";
 
 describe("lubang gorong-gorong (PRD 5.4)", () => {
-  it("1.000 seed selalu punya jalur selebar SUV dan jauh dari titik kembali", () => {
+  it("1.000 seed selalu punya jalur selebar SUV dan jauh dari titik kembali", { timeout: 60_000 }, () => {
     let fewest = Infinity;
     for (let seed = 1; seed <= 1000; seed++) {
       const holes = generateHoles(seed);

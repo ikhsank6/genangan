@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { baseDepth, BUMPS, CANAL, FINISH_S, headingAt, OBSTACLES, roadEdge, SAFE_POSTS, S_MAX, S_MIN, toWorld, TUNNEL, walkEdge } from "../../shared/map.ts";
 import { Builder, mulberry } from "./builder.ts";
+import { electricBus, stalledCar } from "./cars.ts";
 import { signAspect, signUv, type SignId } from "./signs.ts";
 import { CHUNK, KERB, kerbTop, yardWidth } from "./terrain.ts";
 
@@ -547,38 +548,26 @@ export class Decor {
   // ---------- Rintangan ----------
 
   private obstacles(): void {
-    const colors = ["#5f8fe0", "#e5533d", "#f2efe6", "#2fa39a", "#f0b429"];
-    OBSTACLES.forEach((o, i) => {
-      const { solid: b, glow } = this.part(o.s);
-      b.at(o.s, o.d, o.turn);
+    // Urutan gaya mobil mogok dari CAR_STYLES: MPV, angkot, crossover, van, lalu angkot lagi.
+    const styles = [1, 4, 2, 3, 4];
+    let cars = 0;
+    OBSTACLES.forEach((o) => {
+      const { solid: b, glow, halo, sign } = this.part(o.s);
       const y = -baseDepth(o.s, o.d);
+      const model = o.kind === "mobil" || o.kind === "bus";
+      b.at(o.s, o.d, o.turn, model ? y : 0);
       if (o.kind === "mobil") {
-        const c = colors[i % colors.length];
-        b.box(0, y + 0.55, 0, 1.76, 0.62, 4.15, c);
-        b.box(0, y + 1.12, -0.2, 1.6, 0.6, 2.2, "#1d262e", { taper: 0.82 });
-        b.box(0, y + 1.42, -0.2, 1.3, 0.06, 1.8, c);
-        for (const x of [-0.8, 0.8]) for (const z of [-1.3, 1.3]) b.cyl(x, y + 0.3, z, 0.31, 0.31, 0.22, "#15181b", 10, "x");
-        for (const x of [-0.62, 0.62]) {
-          b.box(x, y + 0.62, 2.08, 0.34, 0.16, 0.04, "#d8dde0");
-          b.box(x, y + 0.66, -2.08, 0.3, 0.16, 0.04, "#8e2620");
-        }
-        glow.at(o.s, o.d, o.turn);
-        for (const x of [-0.62, 0.62]) glow.box(x, y + 0.66, -2.11, 0.32, 0.15, 0.04, "#ff2f45");
-        const { halo } = this.part(o.s);
-        halo.at(o.s, o.d, o.turn + Math.PI);
-        for (const x of [-0.62, 0.62]) this.halo(halo, x, y + 0.66, 2.2, 1.9, 1.5, "#ff2f45");
+        const [x, up, z] = stalledCar(b, glow.at(o.s, o.d, o.turn, y), styles[cars++ % styles.length]).tail;
+        halo.at(o.s, o.d, o.turn + Math.PI, y);
+        for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff2f45");
         this.lamp(o.s - 2.4, o.d, y + 0.7, "#ff2f45", 1.5);
       } else if (o.kind === "bus") {
-        b.box(0, y + 1.75, 0, 2.45, 2.7, 10.7, "#b8452f");
-        b.box(0, y + 2.05, 0, 2.5, 0.95, 9.6, "#1d262e");
-        b.box(0, y + 1.0, 0, 2.52, 0.18, 10.75, "#e7e2d4");
-        b.box(0, y + 1.95, 5.33, 2.1, 1.25, 0.06, "#1d262e");
-        for (const x of [-1.12, 1.12]) for (const z of [-3.5, 3.6]) b.cyl(x, y + 0.48, z, 0.48, 0.48, 0.28, "#15181b", 12, "x");
-        glow.at(o.s, o.d, o.turn);
-        for (const x of [-1.05, 1.05]) glow.box(x, y + 0.8, -5.38, 0.26, 0.3, 0.04, "#ff2f45");
-        const { halo } = this.part(o.s);
-        halo.at(o.s, o.d, o.turn + Math.PI);
-        for (const x of [-1.05, 1.05]) this.halo(halo, x, y + 0.8, 5.5, 2.4, 2, "#ff2f45");
+        electricBus(b, glow.at(o.s, o.d, o.turn, y));
+        this.sign(sign.at(o.s, o.d, o.turn, y), "rute", 0, 2.42, 5.36, 0.4, false);
+        this.sign(sign.at(o.s, o.d, o.turn + Math.PI, y), "listrik", 0, 1.32, 5.38, 0.36, false);
+        for (const side of [-1, 1]) this.sign(sign.at(o.s, o.d, o.turn + (side * Math.PI) / 2, y), "listrik", side * 3.9, 2.52, 1.25, 0.34, false);
+        halo.at(o.s, o.d, o.turn + Math.PI, y);
+        for (const x of [-1.02, 1.02]) this.halo(halo, x, 1.0, 5.5, 2.4, 2, "#ff2f45");
         this.lamp(o.s - 5.8, o.d, y + 0.8, "#ff2f45", 1.8);
       } else if (o.kind === "beton") {
         b.box(0, y + 0.12, 0, 0.62, 0.24, o.halfL * 2, "#b7b2a6");

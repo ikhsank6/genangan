@@ -68,7 +68,7 @@ export const VEHICLES: Record<VehicleType, VehicleSpec> = {
     weakness: "Paling cepat mogok"
   },
   suv: {
-    label: "SUV",
+    label: "Mobil",
     engine: true,
     exhaust: 0.45,
     filter: 0.75,
@@ -139,6 +139,24 @@ export const MOTOR_STYLES = [
   { id: 2, label: "Matic bongsor" },
   { id: 3, label: "Bebek biru" }
 ] as const;
+
+/** Gaya mobil. Ukuran badan dan kemampuannya sama untuk semua gaya. */
+export const CAR_STYLES = [
+  { id: 0, label: "SUV kotak" },
+  { id: 1, label: "MPV putih" },
+  { id: 2, label: "Crossover merah" },
+  { id: 3, label: "Van hitam" },
+  { id: 4, label: "Angkot biru" }
+] as const;
+
+export const STYLES: Record<VehicleType, readonly { id: number; label: string }[]> = {
+  motor: MOTOR_STYLES,
+  suv: CAR_STYLES,
+  gerobak: [{ id: 0, label: "Gerobak kayu" }],
+  perahu: [{ id: 0, label: "Perahu oranye" }]
+};
+/** Gaya yang tidak ada untuk jenis itu kembali ke gaya pertama. */
+export const styleFor = (type: VehicleType, style: number): number => (STYLES[type][style] ? style : 0);
 
 /** Letak kursi (kiri, depan) dari pusat kendaraan. Kursi 0 = pengemudi, kecuali di gerobak. */
 export const SEATS: Record<VehicleType, readonly (readonly [number, number])[]> = {
@@ -240,13 +258,55 @@ export const ITEMS: Record<ItemKind, ItemSpec> = {
   warga: { label: "Warga", value: 200_000, slow: 0.7, count: 2 }
 };
 
+/** Titipan yang memakan satu kursi saat dinaikkan ke kendaraan. Sisanya muat di sela-sela. */
+export const usesSeat = (kind: ItemKind): boolean => kind === "warga" || kind === "dispenser";
+/** Nama warga di permainan. Semuanya karangan. */
+export const WARGA_NAMES: readonly string[] = [
+  "Bu Sri", "Pak Darto", "Bu Tini", "Pak Slamet", "Nek Ijah", "Kek Karto", "Mbak Wulan", "Mas Yoga"
+];
+/** Tambahan kas saat misi menang, rupiah. */
+export const WIN_BONUS = 150_000;
+/** Jarak mengambil titipan, dan jarak yang lebih pendek saat ada kendaraan di samping pemain. */
+export const ITEM_REACH = 1.4;
+export const ITEM_REACH_BY_VEHICLE = 1;
+
+/** Keseimbangan perahu dan gerobak. Angka = kemiringan yang dituju, terbalik pada 1. */
+export const BALANCE = {
+  /** Semua penumpang condong ke sisi yang sama. Dibagi jumlah penumpang, minimal dibagi leanMin. */
+  lean: 1.6,
+  leanMin: 2,
+  /** Orang atau muatan berat di kursi paling pinggir. */
+  seat: 0.2,
+  /** Per m/s arus dari samping. */
+  current: 0.16,
+  /** Per m/s² gaya buang saat berbelok. */
+  turn: 0.12,
+  /** Ayunan saat dilewati ombak mobil. */
+  wave: 0.18,
+  /** Kecepatan respons, rad/s, dengan redaman kritis. */
+  response: 1.1
+} as const;
+
+/** Motor tergelincir kalau setir dibanting terlalu lama di atas laju ini saat jalannya basah. */
+export const SLIP = {
+  from: 12 * KMH,
+  steer: 0.7,
+  minDepth: 0.05,
+  graceSeconds: 0.4,
+  seconds: 1.2,
+  /** Laju yang hilang selama tergelincir, m/s². */
+  drag: 3
+} as const;
+
+export const WINCH = { range: 10 } as const;
+
 /** Peningkatan bengkel. Dibeli dari kas armada di Pos Siaga, berlaku untuk semua kendaraan jenis itu. */
 export type UpgradeId = "snorkel" | "winch" | "offroad" | "dayung" | "tempel";
 export interface UpgradeSpec { label: string; use: string; price: number; vehicle: VehicleType }
 export const UPGRADES: Record<UpgradeId, UpgradeSpec> = {
   snorkel: { label: "Snorkel paralon", use: "Knalpot dan filter udara motor naik 15 cm", price: 250_000, vehicle: "motor" },
-  winch: { label: "Winch", use: "SUV menarik teman atau kendaraan dari lubang sejauh 10 m", price: 350_000, vehicle: "suv" },
-  offroad: { label: "Ban off-road", use: "SUV lebih cepat di air dan lebih mudah keluar dari lubang", price: 300_000, vehicle: "suv" },
+  winch: { label: "Winch", use: "Mobil menarik teman atau kendaraan dari lubang sejauh 10 m", price: 350_000, vehicle: "suv" },
+  offroad: { label: "Ban off-road", use: "Mobil lebih cepat di air dan lebih mudah keluar dari lubang", price: 300_000, vehicle: "suv" },
   dayung: { label: "Dayung ganda", use: "Perahu melaju 8 km/jam", price: 150_000, vehicle: "perahu" },
   tempel: { label: "Mesin tempel", use: "Perahu melaju 12 km/jam", price: 400_000, vehicle: "perahu" }
 };

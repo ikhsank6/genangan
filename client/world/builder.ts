@@ -21,9 +21,9 @@ export class Builder {
   }
 
   /** Memindahkan titik nol ke koordinat jalan. Sumbu z lokal searah jalan, x lokal ke kiri. */
-  at(s: number, d: number, turn = 0): this {
+  at(s: number, d: number, turn = 0, y = 0): this {
     const p = toWorld(s, d);
-    return this.frame(p.x, p.z, headingAt(s) + turn);
+    return this.frame(p.x, p.z, headingAt(s) + turn, y);
   }
   frame(x: number, z: number, yaw: number, y = 0): this {
     this.oy = y;
@@ -152,9 +152,9 @@ export class Builder {
       const j = (i + 1) % n;
       const O = (k: number, x: number): [number, number, number] => [cx + x, pts[k].y, pts[k].x];
       const I = (k: number, x: number): [number, number, number] => [cx + x, inner[k].y, inner[k].x];
-      this.quad([O(i, mid), O(i, -mid), O(j, -mid), O(j, mid)], color);
-      this.quad([I(i, half), O(i, mid), O(j, mid), I(j, half)], color);
-      this.quad([O(i, -mid), I(i, -half), I(j, -half), O(j, -mid)], color);
+      this.quad([O(j, mid), O(j, -mid), O(i, -mid), O(i, mid)], color);
+      this.quad([I(j, half), O(j, mid), O(i, mid), I(i, half)], color);
+      this.quad([O(j, -mid), I(j, -half), I(i, -half), O(i, -mid)], color);
     }
     return this;
   }

@@ -14,6 +14,8 @@ export interface WalkerWorld {
   maxS: number;
   /** Arus diabaikan saat berpegangan. */
   anchored: boolean;
+  /** Pengali laju saat menggendong titipan, ITEMS[kind].slow. Kosong berarti 1. */
+  slow?: number;
 }
 
 export function walkSpeed(depth: number): number {
@@ -43,7 +45,7 @@ export function stepWalker(p: WalkerBody, input: WalkerInput, world: WalkerWorld
   const len = Math.hypot(input.moveX, input.moveY);
   p.yaw = input.yaw;
   if (len > 0.05) {
-    const k = (walkSpeed(depth) * Math.min(1, len)) / len;
+    const k = (walkSpeed(depth) * (world.slow ?? 1) * Math.min(1, len)) / len;
     const sin = Math.sin(input.yaw);
     const cos = Math.cos(input.yaw);
     p.x += (sin * input.moveY - cos * input.moveX) * k * dt;

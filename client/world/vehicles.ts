@@ -1,13 +1,12 @@
 import * as THREE from "three";
-import { MOTOR_STYLES, VEHICLES, type VehicleType } from "../../shared/config.ts";
+import { MOTOR_STYLES, styleFor, VEHICLES, type VehicleType } from "../../shared/config.ts";
 import { Builder } from "./builder.ts";
+import { carOf, TYRE, wheelX } from "./cars.ts";
 import { outline, smoothNormals, toon, wetLine } from "./toon.ts";
+import { carWheel, CHROME, openWheel, STEEL } from "./wheels.ts";
 
 const BLACK = "#16181b";
 const DARK = "#24282c";
-const RUBBER = "#131416";
-const CHROME = "#c9ced2";
-const STEEL = "#8b9298";
 const SEAT = "#1d1f22";
 const LAMP = "#fff3d6";
 const TAIL = "#ff3b2e";
@@ -19,36 +18,8 @@ const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 const glass = new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.26, depthWrite: false });
 
 function wheel(r: number, width: number, rim: string, style: "jari" | "palang", spokes = 5): THREE.BufferGeometry {
-  const b = new Builder().frame(0, 0, 0);
-  const seg = 18;
-  const ring = (r0: number, r1: number, w0: number, w1: number, color: string): void => {
-    for (let i = 0; i < seg; i++) {
-      const a = (i / seg) * Math.PI * 2;
-      const c = ((i + 1) / seg) * Math.PI * 2;
-      const P = (t: number, q: number, x: number): [number, number, number] => [x, Math.sin(t) * q, Math.cos(t) * q];
-      b.quad([P(a, r0, w0), P(a, r1, w1), P(c, r1, w1), P(c, r0, w0)], color);
-      b.quad([P(a, r1, -w1), P(a, r0, -w0), P(c, r0, -w0), P(c, r1, -w1)], color);
-    }
-  };
-  const hw = width / 2;
-  ring(r * 0.74, r * 0.93, hw, hw, RUBBER);
-  ring(r * 0.93, r, hw, hw * 0.45, RUBBER);
-  ring(r * 0.66, r * 0.74, hw * 0.7, hw * 0.95, rim);
-  for (let i = 0; i < seg; i++) {
-    const a = (i / seg) * Math.PI * 2;
-    const c = ((i + 1) / seg) * Math.PI * 2;
-    const P = (t: number, q: number, x: number): [number, number, number] => [x, Math.sin(t) * q, Math.cos(t) * q];
-    b.quad([P(a, r, hw * 0.45), P(a, r, -hw * 0.45), P(c, r, -hw * 0.45), P(c, r, hw * 0.45)], "#1c1d20");
-    b.quad([P(a, r * 0.66, -hw * 0.7), P(a, r * 0.66, hw * 0.7), P(c, r * 0.66, hw * 0.7), P(c, r * 0.66, -hw * 0.7)], rim);
-  }
-  b.cyl(0, 0, 0, r * 0.2, r * 0.2, width * 0.9, rim === CHROME ? STEEL : rim, 8, "x");
-  const n = style === "jari" ? 14 : spokes;
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2;
-    const x = style === "jari" ? (i % 2 ? 0.012 : -0.012) : 0;
-    const t = style === "jari" ? 0.004 : r * 0.06;
-    b.rod([x, Math.sin(a) * r * 0.14, Math.cos(a) * r * 0.14], [x, Math.sin(a) * r * 0.69, Math.cos(a) * r * 0.69], t, t * 0.8, style === "jari" ? "#dfe3e6" : rim, 4);
-  }
+  const b = new Builder();
+  openWheel(b, r, width, rim, style, spokes);
   return b.geometry();
 }
 
@@ -234,50 +205,6 @@ function bebekBiru(m: MotorParts): void {
 const MOTORS = [bebekLawas, maticMerah, maticBongsor, bebekBiru];
 if (MOTORS.length !== MOTOR_STYLES.length) throw new Error("Jumlah model motor tidak cocok dengan MOTOR_STYLES");
 
-function suv(b: Builder, g: Builder, w: Builder): void {
-  const coat = "#c9ccc8";
-  const low = "#33383c";
-  b.profile([[2.2, 0.42], [2.22, 0.72], [2.12, 0.98], [1.0, 1.08], [-2.12, 1.08], [-2.2, 0.9], [-2.2, 0.42], [-1.86, 0.36], [1.9, 0.36]], 0, 1.86, coat, 0.07, 0.86);
-  b.profile([[2.24, 0.36], [2.25, 0.6], [-2.24, 0.6], [-2.24, 0.36], [-1.9, 0.3], [1.9, 0.3]], 0, 1.9, low, 0.03, 0.96);
-  // Lengkung roda.
-  for (const z of [1.4, -1.4]) for (const x of [-0.93, 0.93]) b.cyl(x, 0.44, z, 0.46, 0.46, 0.05, low, 14, "x");
-  // Tiang, atap, dan rak.
-  for (const x of [-0.76, 0.76]) {
-    b.rod([x, 1.06, 0.98], [x * 0.92, 1.68, 0.36], 0.05, 0.045, coat, 5);
-    b.rod([x, 1.06, -0.3], [x * 0.92, 1.68, -0.28], 0.05, 0.045, low, 5);
-    b.rod([x, 1.06, -1.3], [x * 0.92, 1.68, -1.3], 0.05, 0.045, low, 5);
-    b.rod([x, 1.06, -2.08], [x * 0.92, 1.68, -1.86], 0.06, 0.05, coat, 5);
-    b.box(x * 0.86, 1.8, -0.75, 0.04, 0.04, 2.0, BLACK);
-  }
-  b.profile([[0.42, 1.66], [0.34, 1.74], [-1.86, 1.75], [-1.94, 1.68], [-1.86, 1.65]], 0, 1.5, coat, 0.03, 0.88);
-  for (const z of [0.1, -0.75, -1.6]) b.box(0, 1.8, z, 1.32, 0.03, 0.05, BLACK);
-  // Kursi dan dasbor.
-  b.box(0, 1.08, 0.74, 1.5, 0.16, 0.34, DARK);
-  for (const [x, z] of [[-0.4, 0.1], [0.4, 0.1], [-0.4, -0.88], [0.4, -0.88]]) {
-    b.box(x, 0.98, z + 0.2, 0.52, 0.14, 0.5, "#3a3a3d");
-    b.box(x, 1.24, z - 0.06, 0.5, 0.5, 0.12, "#3a3a3d", { pitch: -0.12 });
-  }
-  // Muka, buritan, ban serep, knalpot.
-  b.box(0, 0.8, 2.2, 1.1, 0.24, 0.05, BLACK);
-  for (const y of [0.74, 0.8, 0.86]) b.box(0, y, 2.23, 1.04, 0.025, 0.02, CHROME);
-  b.box(0, 0.48, 2.25, 1.4, 0.14, 0.06, "#8c9296");
-  for (const x of [-0.98, 0.98]) b.ball(x, 1.16, 0.82, 0.08, 0.1, 0.07, coat, 6, 4);
-  b.cyl(0, 0.98, -2.28, 0.33, 0.33, 0.18, RUBBER, 14, "z");
-  b.cyl(0, 0.98, -2.38, 0.2, 0.2, 0.03, STEEL, 12, "z");
-  b.rod([-0.62, 0.45, -1.8], [-0.62, 0.45, -2.3], 0.035, 0.035, CHROME, 7);
-  b.box(0, 0.45, -2.3, 0.1, 0.1, 0.14, "#8c9296");
-  for (const x of [-0.94, 0.94]) for (const z of [0.42, -0.72]) b.box(x, 0.98, z, 0.03, 0.04, 0.18, BLACK);
-  for (const x of [-0.72, 0.72]) {
-    g.box(x, 0.84, 2.2, 0.3, 0.16, 0.04, LAMP);
-    g.box(x * 1.08, 0.86, -2.2, 0.16, 0.34, 0.04, TAIL);
-  }
-  // Kaca.
-  const pane = (p: readonly (readonly [number, number, number])[]): void => { w.quad(p, "#ffffff"); w.quad([p[1], p[0], p[3], p[2]], "#ffffff"); };
-  pane([[-0.74, 1.08, 0.98], [0.74, 1.08, 0.98], [0.68, 1.66, 0.38], [-0.68, 1.66, 0.38]]);
-  pane([[-0.72, 1.08, -2.08], [0.72, 1.08, -2.08], [0.68, 1.66, -1.88], [-0.68, 1.66, -1.88]]);
-  for (const x of [-1, 1]) pane([[x * 0.77, 1.08, 0.94], [x * 0.77, 1.08, -2.04], [x * 0.7, 1.66, -1.86], [x * 0.7, 1.66, 0.36]]);
-}
-
 function gerobak(b: Builder): void {
   const wood = ["#8a6340", "#7b5636", "#936c48"];
   for (let i = 0; i < 6; i++) b.box(-0.5 + i * 0.2, 0.62, 0, 0.18, 0.05, 2.1, wood[i % 3]);
@@ -360,36 +287,52 @@ function motorFactory(style: number): () => VehicleModel {
   };
 }
 
-function otherFactory(type: Exclude<VehicleType, "motor">): () => VehicleModel {
-  const b = new Builder();
-  const g = new Builder();
+function carFactory(style: number): () => VehicleModel {
+  const car = carOf(style);
+  const k = { b: new Builder(), g: new Builder(), glass: new Builder(), tint: null };
+  car.draw(k);
+  const parts = [mesh(k.b, paint), mesh(k.g, glowMaterial), mesh(k.glass, glass)];
   const w = new Builder();
-  if (type === "suv") suv(b, g, w);
-  else if (type === "gerobak") gerobak(b);
-  else perahu(b);
-  const parts = [mesh(b, paint)];
-  if (!g.empty) parts.push(mesh(g, glowMaterial));
-  if (!w.empty) parts.push(mesh(w, glass));
-  const r = type === "suv" ? 0.38 : 0.34;
-  const spec = VEHICLES[type];
-  const rim = spec.wheels.length ? solidMesh(type === "suv" ? wheel(r, 0.24, STEEL, "palang", 6) : wheel(r, 0.06, STEEL, "jari")) : null;
+  carWheel(w, 0, 0, 0, car.r, TYRE, car.rim, car.spokes);
+  const rim = solidMesh(w.geometry());
   return () => {
     const root = new THREE.Group();
     for (const p of parts) root.add(p.clone());
-    const wheels = spec.wheels.map(([x, z]) => {
-      const q = rim!.clone();
-      q.position.set(x * (type === "suv" ? 1.08 : 1), r, z);
+    const wheels = VEHICLES.suv.wheels.map(([x, z]) => {
+      const q = rim.clone();
+      q.position.set(Math.sign(x) * wheelX(car), car.r, z);
       root.add(q);
       return q;
     });
-    return { root, steer: null, wheels, wheelRadius: r, headlight: type === "suv" ? new THREE.Vector3(0, 0.9, 2.3) : null };
+    return { root, steer: null, wheels, wheelRadius: car.r, headlight: new THREE.Vector3(...car.head) };
+  };
+}
+
+function otherFactory(type: "gerobak" | "perahu"): () => VehicleModel {
+  const b = new Builder();
+  if (type === "gerobak") gerobak(b);
+  else perahu(b);
+  const body = mesh(b, paint);
+  const r = 0.34;
+  const spec = VEHICLES[type];
+  const rim = spec.wheels.length ? solidMesh(wheel(r, 0.06, STEEL, "jari")) : null;
+  return () => {
+    const root = new THREE.Group();
+    root.add(body.clone());
+    const wheels = spec.wheels.map(([x, z]) => {
+      const q = rim!.clone();
+      q.position.set(x, r, z);
+      root.add(q);
+      return q;
+    });
+    return { root, steer: null, wheels, wheelRadius: r, headlight: null };
   };
 }
 
 export function makeVehicle(type: VehicleType, style = 0): VehicleModel {
-  const s = type === "motor" ? Math.min(MOTORS.length - 1, Math.max(0, style)) : 0;
+  const s = styleFor(type, style);
   const key = `${type}:${s}`;
   let make = cache.get(key);
-  if (!make) cache.set(key, (make = type === "motor" ? motorFactory(s) : otherFactory(type)));
+  if (!make) cache.set(key, (make = type === "motor" ? motorFactory(s) : type === "suv" ? carFactory(s) : otherFactory(type)));
   return make();
 }

@@ -26,8 +26,10 @@ export function asphaltTexture(): THREE.CanvasTexture {
   }
   // Tambalan aspal dan retak halus yang arahnya konsisten.
   for (let i = 0; i < 3; i++) {
-    g.fillStyle = "rgba(70,70,74,0.16)";
-    g.fillRect(rng() * 200, rng() * 200, 30 + rng() * 50, 20 + rng() * 40);
+    g.fillStyle = "rgba(70,70,74,0.07)";
+    g.beginPath();
+    g.ellipse(60 + rng() * 136, 60 + rng() * 136, 20 + rng() * 34, 12 + rng() * 24, rng() * 3, 0, Math.PI * 2);
+    g.fill();
   }
   g.strokeStyle = "rgba(70,70,70,0.4)";
   g.lineWidth = 0.8;

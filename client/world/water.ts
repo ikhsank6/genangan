@@ -73,9 +73,10 @@ void main() {
     vec2 d = p - w.xy;
     float r = length(d);
     float fade = exp(-r * 0.5) * w.w;
-    float wave = sin(r * 5.0 - uTime * 9.0);
+    /* Jarak digoyang derau dan lengkungnya diputus supaya terbaca sebagai riak, bukan lingkaran utuh. */
+    float wave = sin((r + 0.55 * (noise(p * 1.6 + uTime * 0.5) - 0.5)) * 5.0 - uTime * 9.0);
     n += normalize(d + 1e-4) * wave * fade * 0.32;
-    foam = max(foam, step(0.80 - fade * 0.42, wave * 0.5 + 0.5) * step(0.10, fade));
+    foam = max(foam, step(0.965 - fade * 0.09, wave * 0.5 + 0.5) * step(0.10, fade) * step(0.44, noise(p * 2.3 - uTime * 0.4)));
     foam = max(foam, step(r, w.z + 0.16 * noise(p * 6.0 + uTime)) * step(0.15, w.w));
   }
   float moving = step(0.1, length(vFlow));

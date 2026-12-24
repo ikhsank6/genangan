@@ -85,12 +85,27 @@ describe("database", () => {
     const { player } = db.createPlayer("Sari", "merah");
     db.saveRun({
       runId: "r1", outcome: "menang", stars: 3, score: 1500, durationMs: 1, sector: 3, stalls: 0, vehiclesArrived: 1,
-      players: [{ id: "s1", name: "Sari", color: "merah", stallsHelped: 1, pushesM: 20, holesFound: 2, timesSwept: 0 }]
+      players: [{ id: "s1", name: "Sari", color: "merah", stallsHelped: 1, pushesM: 20, holesFound: 2, timesSwept: 0, itemsCarried: 1 }],
+      items: [{ kind: "kucing", name: "Kucing oren", value: 150_000, delivered: true }], earned: 300_000, money: 300_000
     }, 1, new Map([["s1", player.id]]));
     expect(db.profile(player)).toMatchObject({ played: 1, stars: 3 });
     expect(db.purgeInactive(Date.now() + 179 * 86_400_000)).toBe(0);
     expect(db.purgeInactive(Date.now() + 181 * 86_400_000)).toBe(1);
     expect(db.run("r1")).toMatchObject({ players: [{ name: "Sari", stallsHelped: 1 }] });
+    db.close();
+  });
+  it("tamu yang belum pernah main dihapus setelah 7 hari, yang pernah main tidak", () => {
+    const db = new Database(":memory:");
+    const played = db.createPlayer("Sari", "merah");
+    const idle = db.createPlayer("Budi", "biru");
+    db.saveRun({
+      runId: "r1", outcome: "evakuasi", stars: 0, score: 0, durationMs: 1, sector: 1, stalls: 0, vehiclesArrived: 0, items: [], earned: 0, money: 0,
+      players: [{ id: "s1", name: "Sari", color: "merah", stallsHelped: 0, pushesM: 0, holesFound: 0, timesSwept: 0, itemsCarried: 0 }]
+    }, 1, new Map([["s1", played.player.id]]));
+    expect(db.purgeInactive(Date.now() + 6 * 86_400_000)).toBe(0);
+    expect(db.purgeInactive(Date.now() + 8 * 86_400_000)).toBe(1);
+    expect(db.byToken(idle.token)).toBeNull();
+    expect(db.byToken(played.token)?.name).toBe("Sari");
     db.close();
   });
 });

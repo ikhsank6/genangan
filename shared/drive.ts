@@ -1,4 +1,4 @@
-import { DT, ENGINE, TOWED_POWER, WET_SPEED_DEPTH, type VehicleSpec } from "./config.ts";
+import { DT, ENGINE, SLIP, TOWED_POWER, WET_SPEED_DEPTH, type VehicleSpec } from "./config.ts";
 import { clamp, headingAt, lerp, roadEdge, S_MAX, S_MIN, toRoute, toWorld } from "./map.ts";
 
 export interface DriveBody { x: number; z: number; yaw: number; speed: number }
@@ -12,6 +12,8 @@ export interface DriveContext {
   push: number;
   pushSteer: number;
   towing: boolean;
+  /** Motor sedang tergelincir: gas dan setir tidak mempan. */
+  slipping?: boolean;
 }
 
 /** Tenaga yang tersedia untuk kendaraan dengan pengemudi. */
@@ -25,8 +27,16 @@ export function topSpeed(spec: VehicleSpec, depth: number): number {
   return lerp(spec.drySpeed, spec.wetSpeed, clamp(depth / WET_SPEED_DEPTH, 0, 1));
 }
 
+/** Setir dibanting terlalu kencang di jalan basah. Kalau berlanjut SLIP.graceSeconds, motor tergelincir. */
+export const isSkidding = (speed: number, steer: number, depth: number): boolean =>
+  depth > SLIP.minDepth && Math.abs(speed) > SLIP.from && Math.abs(steer) >= SLIP.steer;
+
 /** Laju dan laju belok yang diminta pengemudi dan pendorong. */
 export function stepDrive(b: DriveBody, input: DriveInput, ctx: DriveContext, dt = DT): number {
+  if (ctx.slipping) {
+    b.speed -= clamp(b.speed, -SLIP.drag * dt, SLIP.drag * dt);
+    return 0;
+  }
   const top = topSpeed(ctx.spec, ctx.depth) * ctx.power * (ctx.towing ? TOWED_POWER : 1);
   const reverse = input.brake > 0.1 && b.speed < 0.4 ? -Math.min(1.6, top) * input.brake : 0;
   const target = (reverse !== 0 ? reverse : top * clamp(input.throttle, 0, 1)) + ctx.push;

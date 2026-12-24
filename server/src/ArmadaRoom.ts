@@ -1,35 +1,39 @@
 import { createHmac, randomInt, randomUUID } from "node:crypto";
-import { type Client, Room } from "@colyseus/core";
+import { type Client, type Deferred, Room, ServerError } from "@colyseus/core";
 import { StateView } from "@colyseus/schema";
 import { z } from "zod";
 import {
-  CHAT, COUNTDOWN_MS, MAX_PLAYERS, MOTOR_STYLES, PATCH_MS, PHRASES, RECONNECT_SECONDS, TICK_RATE, TOOL_IDS, VEHICLES, VEHICLE_TYPES, type ToolId
+  CHAT, COUNTDOWN_MS, MAX_PLAYERS, PATCH_MS, PHRASES, RECONNECT_SECONDS, styleFor, STYLES, TICK_RATE, TOOL_IDS, UPGRADE_IDS, VEHICLES, VEHICLE_TYPES,
+  type ToolId, type UpgradeId
 } from "../../shared/config.ts";
 import type { MatchResult, Phase } from "../../shared/state.ts";
 import { RateLimiter } from "./limits.ts";
 import { registry, type RoomEntry } from "./registry.ts";
 import { Simulation, type PlayerSim } from "./sim/Simulation.ts";
-import { ArmadaState, DebrisState, HazardState, MarkerState, PlayerState, VehicleState } from "./state.ts";
+import { ArmadaState, DebrisState, HazardState, ItemState, MarkerState, PlayerState, VehicleState } from "./state.ts";
 import { cleanChat } from "./text.ts";
 
 export interface SeatAuth { playerId: string; name: string; color: string }
 export interface CreateOptions { code: string; name: string; isPrivate: boolean; ownerIp: string }
 export const KICKED = 4100;
+export const KICKED_TEXT = "Dikeluarkan tuan rumah";
 
 const unit = z.number().min(-1).max(1);
+const MAX_STYLE = Math.max(...VEHICLE_TYPES.map((t) => STYLES[t].length)) - 1;
 const coord = z.number().min(-5000).max(5000);
 const shortId = z.string().max(24);
 const Messages = {
   input: z.object({ seq: z.int().min(1).max(0xffffffff), moveX: unit, moveY: unit, yaw: z.number().min(-1000).max(1000), throttle: z.number().min(0).max(1) }),
   loaded: z.object({ pct: z.int().min(0).max(100) }),
   ready: z.object({ ready: z.boolean() }),
-  selectVehicle: z.object({ type: z.enum([...VEHICLE_TYPES, ""]), style: z.int().min(0).max(MOTOR_STYLES.length - 1).default(0) }),
+  selectVehicle: z.object({ type: z.enum([...VEHICLE_TYPES, ""]), style: z.int().min(0).max(MAX_STYLE).default(0) }),
   selectTools: z.object({ a: z.enum(TOOL_IDS as [ToolId, ...ToolId[]]), b: z.enum(TOOL_IDS as [ToolId, ...ToolId[]]) }),
+  buyUpgrade: z.object({ id: z.enum(UPGRADE_IDS as [UpgradeId, ...UpgradeId[]]) }),
   start: z.object({}),
   again: z.object({}),
   kick: z.object({ id: shortId }),
-  tap: z.object({ action: z.enum(["enter", "exit", "pickup", "clear"]), targetId: shortId }),
-  hold: z.object({ action: z.enum(["push", "dry", "load", "unload", "rescue", "climb", ""]), targetId: shortId, active: z.boolean() }),
+  tap: z.object({ action: z.enum(["enter", "exit", "pickup", "clear", "take", "stow", "drop"]), targetId: shortId }),
+  hold: z.object({ action: z.enum(["push", "dry", "load", "unload", "rescue", "climb", "winch", "flip", ""]), targetId: shortId, active: z.boolean() }),
   useTool: z.object({}),
   switchTool: z.object({ slot: z.union([z.literal(0), z.literal(1)]) }),
   startEngine: z.object({}),
@@ -58,6 +62,8 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
   private kicked = new Set<string>();
   private muted = new Map<string, Set<string>>();
   private lost = new Map<string, number>();
+  /** Kursi yang ditahan untuk pemain yang putus. */
+  private waiting = new Map<string, { token: string; seat: Deferred<Client> }>();
   private countdown = 0;
   private lastResult: MatchResult | null = null;
 
@@ -97,13 +103,23 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     this.lost.set(p.id, RECONNECT_SECONDS * 1000);
     this.sim.setConnected(p.id, false);
     if (this.state.hostId === p.id) this.moveHost();
-    void this.allowReconnection(client, RECONNECT_SECONDS).catch(() => undefined);
+    const seat = this.allowReconnection(client, RECONNECT_SECONDS);
+    seat.catch(() => undefined);
+    this.waiting.set(p.id, { token: client.reconnectionToken, seat });
+  }
+
+  /** Dipanggil Colyseus saat klien meminta sambung ulang lewat HTTP. */
+  override checkReconnectionToken(token: string): string {
+    if (registry().isDenied(token)) throw new ServerError(KICKED, KICKED_TEXT);
+    return super.checkReconnectionToken(token);
   }
 
   override onReconnect(client: Client): void {
+    if (this.kicked.has(client.sessionId)) return client.leave(KICKED, KICKED_TEXT);
     const p = this.sim.players.get(client.sessionId);
     if (!p) return;
     this.lost.delete(p.id);
+    this.waiting.delete(p.id);
     this.sim.setConnected(p.id, true);
     p.status = "memuat";
     p.timer = 0;
@@ -120,6 +136,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     this.identities.delete(p.id);
     this.muted.delete(p.id);
     this.lost.delete(p.id);
+    this.waiting.delete(p.id);
     this.entry.players = this.sim.players.size;
     if (this.state.hostId === p.id) this.moveHost();
     if (picked && this.phase === "lobby") this.sim.parkPicks();
@@ -170,9 +187,10 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     });
     this.on("ready", (_c, p, m) => { if (inLobby() && p.status === "lobi") p.ready = m.ready; });
     this.on("selectVehicle", (_c, p, m) => {
-      if (!inLobby() || (p.pick === m.type && p.style === m.style)) return;
+      const style = m.type ? styleFor(m.type, m.style) : 0;
+      if (!inLobby() || (p.pick === m.type && p.style === style)) return;
       p.pick = m.type;
-      p.style = m.style;
+      p.style = style;
       p.ready = false;
       this.sim.parkPicks();
     });
@@ -180,6 +198,10 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
       if (!inLobby() || m.a === m.b) return;
       p.toolA = m.a;
       p.toolB = m.b;
+    });
+    this.on("buyUpgrade", (client, p, m) => {
+      if (!inLobby()) return;
+      if (this.sim.buyUpgrade(m.id, p.name) === "poor") client.send("notice", { text: "Kas armada belum cukup" });
     });
     this.on("start", (client, p) => {
       if (p.id !== this.state.hostId || !inLobby()) return;
@@ -200,7 +222,12 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
       if (p.id !== this.state.hostId || !inLobby() || !target || target.id === p.id) return;
       this.banned.add(this.identities.get(target.id) ?? "");
       this.kicked.add(target.id);
-      this.kickClient(target.id, KICKED, "Dikeluarkan tuan rumah");
+      const away = this.waiting.get(target.id);
+      const token = away?.token ?? this.clients.getById(target.id)?.reconnectionToken;
+      if (token) registry().denyReconnect(token);
+      // Pemain yang sedang putus tidak punya klien. Menolak kursinya membuat Colyseus memanggil onLeave.
+      if (away) away.seat.reject(new Error(KICKED_TEXT));
+      else this.kickClient(target.id, KICKED, KICKED_TEXT);
     });
 
     this.on("tap", (_c, p, m) => { this.sim.tap(p.id, m.action, m.targetId); });
@@ -244,7 +271,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     const min = this.state.minPlayers;
     if (active.length < min) return `Butuh minimal ${min} pemain untuk berangkat`;
     if (active.length < all.length) return "Masih ada pemain yang sedang menyambung ulang";
-    if (!active.some((p) => p.pick !== "" && VEHICLES[p.pick].engine)) return "Pilih minimal satu motor atau SUV";
+    if (!active.some((p) => p.pick !== "" && VEHICLES[p.pick].engine)) return "Pilih minimal satu motor atau mobil";
     const waiting = active.find((p) => !p.ready);
     return waiting ? `${waiting.name} belum siap` : "";
   }
@@ -280,7 +307,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
   }
 
   private beginMatch(): void {
-    this.sim.begin(randomInt(1, 2 ** 31));
+    this.sim.begin(randomInt(1, 2 ** 31), randomInt(1, 2 ** 31));
     for (const p of this.sim.players.values()) if (p.status === "lobi") p.status = "main";
     this.setPhase("playing");
   }
@@ -322,20 +349,26 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     s.elapsedMs = Math.round(sim.elapsedMs);
     s.sector = sim.sector;
     s.stalls = sim.stalls;
+    s.money = sim.money;
+    s.upgrades = sim.upgrades;
     mirror(sim.players, s.players, PlayerState, (from, to) => {
       const { x, z, yaw, ...rest } = pick(from, PLAYER_FIELDS);
       Object.assign(to, rest, { x: round(x, 0.01), z: round(z, 0.01), yaw: round(yaw, 0.01) });
     });
     mirror(sim.vehicles, s.vehicles, VehicleState, (from, to) => {
-      const { x, z, yaw, speed, wet, damage, effort, throttle, ...rest } = pick(from, VEHICLE_FIELDS);
+      const { x, z, yaw, speed, wet, damage, effort, throttle, tilt, ...rest } = pick(from, VEHICLE_FIELDS);
       Object.assign(to, rest, {
         x: round(x, 0.01), z: round(z, 0.01), yaw: round(yaw, 0.005), speed: round(speed, 0.01), throttle: round(throttle, 0.01),
-        wet: Math.round(wet), damage: Math.round(damage), effort: Math.round(effort)
+        wet: Math.round(wet), damage: Math.round(damage), effort: Math.round(effort), tilt: round(tilt, 0.01)
       });
     });
     mirror(sim.markers, s.markers, MarkerState, (from, to) => Object.assign(to, from));
     mirror(sim.debris, s.debris, DebrisState, (from, to) => {
       Object.assign(to, { id: from.id, kind: from.kind, x: round(from.x, 0.05), z: round(from.z, 0.05), yaw: round(from.yaw, 0.05) });
+    });
+    mirror(sim.items, s.items, ItemState, (from, to) => {
+      const { id, kind, name, holderId, delivered } = from;
+      Object.assign(to, { id, kind, name, x: round(from.x, 0.05), z: round(from.z, 0.05), holderId, delivered });
     });
     const holes = new Map(sim.holes.map((h) => [h.id, h]));
     mirror(holes, s.hazards, HazardState, (from, to) => Object.assign(to, { id: from.id, x: from.x, z: from.z, revealed: from.revealed }));
@@ -355,10 +388,11 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
 
 const PLAYER_FIELDS = [
   "id", "name", "color", "status", "loadPct", "ready", "pick", "style", "toolA", "toolB", "slot", "markersLeft", "light", "x", "z", "yaw", "anim", "action",
-  "targetId", "vehicleId", "seat", "seq", "ping", "timer", "ropeFrom"
+  "targetId", "vehicleId", "seat", "seq", "ping", "timer", "ropeFrom", "carryId"
 ] as const;
 const VEHICLE_FIELDS = [
-  "id", "type", "style", "x", "z", "yaw", "speed", "engine", "wet", "damage", "throttle", "stuck", "effort", "pushers", "driverId", "towedBy", "cargoId", "carrierId"
+  "id", "type", "style", "x", "z", "yaw", "speed", "engine", "wet", "damage", "throttle", "stuck", "effort", "pushers", "driverId", "towedBy", "cargoId", "carrierId",
+  "tilt", "flipped", "slipping"
 ] as const;
 
 function pick<T, K extends keyof T>(o: T, keys: readonly K[]): Pick<T, K> {

@@ -7,7 +7,10 @@ export interface PlayerRow { id: string; name: string; color: string }
 export interface ProfileRow extends PlayerRow { played: number; stars: number }
 
 const hash = (token: string): string => createHash("sha256").update(token).digest("hex");
+const DAY_MS = 86_400_000;
 const INACTIVE_DAYS = 180;
+/** Tamu yang belum pernah main cepat dihapus supaya sesi yang dibuat berulang tidak memenuhi penyimpanan. */
+const NEVER_PLAYED_DAYS = 7;
 
 export class Database {
   private db: DatabaseSync;
@@ -95,7 +98,11 @@ export class Database {
 
   /** Menghapus tamu yang lama tidak aktif. Riwayat permainannya tetap ada tanpa kaitan ke pemain. */
   purgeInactive(now = Date.now()): number {
-    return Number(this.db.prepare("DELETE FROM players WHERE last_seen_at < ?").run(now - INACTIVE_DAYS * 86_400_000).changes);
+    const stale = this.db.prepare(`
+      DELETE FROM players WHERE last_seen_at < ?
+        AND (last_seen_at < ? OR NOT EXISTS (SELECT 1 FROM run_players WHERE player_id = players.id))
+    `);
+    return Number(stale.run(now - NEVER_PLAYED_DAYS * DAY_MS, now - INACTIVE_DAYS * DAY_MS).changes);
   }
 
   close(): void {
