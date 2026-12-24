@@ -1,6 +1,6 @@
 # Banjir Jakarta: Survival Armada
 
-Game co-op di browser untuk 2 sampai 4 orang. Satu armada membawa motor, SUV, dan perahu karet menyeberangi underpass yang terendam sebelum airnya terlalu tinggi. Kedalaman air tidak terlihat dari atas, jadi pemain harus berjalan di depan, menusuk jalan dengan tongkat, dan memberi tahu pengemudi.
+Game co-op di browser untuk 2 sampai 4 orang. Satu armada membawa motor, mobil, dan perahu karet menyeberangi underpass yang terendam sebelum airnya terlalu tinggi. Kedalaman air tidak terlihat dari atas, jadi pemain harus berjalan di depan, menusuk jalan dengan tongkat, dan memberi tahu pengemudi.
 
 Klien memakai Three.js. Server memakai Node.js dan Colyseus, dan semua hasil permainan diputuskan di server.
 

@@ -122,7 +122,7 @@
 .potongan::after { z-index: -2; background: var(--biru-tua); translate: -9px 7px; }
 .potongan[data-nada="bahaya"]::before { background: var(--merah); }
 .potongan .wajah { width: min(104px, 17vh); height: min(104px, 17vh); }
-.potongan p { display: grid; font-size: 16px; font-weight: 600; line-height: 1.25; }
+.potongan p { display: grid; gap: 8px; font-size: 16px; font-weight: 600; line-height: 1.25; }
 .potongan strong { font-size: clamp(38px, 5.4vw, 62px); font-weight: 800; line-height: .95; letter-spacing: -.03em; transform: var(--miring); transform-origin: 0 100%; }
 @keyframes sapu { from { transform: translateX(100%); } }
 .babak { position: absolute; top: 3%; left: 50%; display: grid; justify-items: center; transform: translateX(-50%); }

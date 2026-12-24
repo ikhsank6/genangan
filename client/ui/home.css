@@ -14,7 +14,7 @@
 .anak-judul strong { font-size: 25px; font-weight: 800; }
 .anak-judul span { font-size: 15px; }
 
-.menu-bilah { align-self: end; justify-self: start; display: grid; justify-items: start; gap: 9px; width: 540px; max-width: 100%; }
+.menu-bilah { align-self: end; justify-self: start; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 9px; width: 540px; max-width: 100%; }
 .tangga { display: grid; justify-items: start; gap: 9px; width: 100%; }
 .menu-bilah > *, .tangga > *, .judul-game > *, .beranda-kaki > * { animation: masuk-kiri 240ms cubic-bezier(.2, .8, .3, 1) both; }
 .menu-bilah > .tangga { animation: none; }
@@ -27,7 +27,7 @@
 .menu-bilah .bilah, .besar { --lebih-kiri: -40px; }
 .ajakan { padding: 8px 26px 9px calc(var(--tepi-kiri) + 28px); --bidang: var(--kain); color: var(--biru); }
 .ajakan b { font-weight: 800; letter-spacing: .06em; }
-.baris-nama { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; width: 456px; max-width: 94%; padding: 7px 26px 7px calc(var(--tepi-kiri) + 28px); }
+.baris-nama { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; width: 456px; max-width: 94%; padding: 7px 26px 7px calc(var(--tepi-kiri) + 28px); }
 .menu-bilah label { font-weight: 600; white-space: nowrap; }
 .menu-bilah .isian { min-height: 44px; padding-block: 8px; border-color: var(--kain); }
 .menu-bilah :is(.isian, input):focus-visible { outline: 3px solid var(--kain); outline-offset: 2px; }
