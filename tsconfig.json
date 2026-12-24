@@ -12,5 +12,5 @@
     "allowImportingTsExtensions": true,
     "esModuleInterop": true
   },
-  "include": ["client", "shared", "vite.config.ts"]
+  "include": ["art", "client", "dev", "shared", "vite.config.ts"]
 }

@@ -25,6 +25,11 @@ export class Shape {
   private weight: number[] = [];
   private idx: number[] = [];
 
+  /** Panjang indeks sejauh ini, untuk membatasi bagian yang mendapat garis tepi. */
+  get drawn(): number {
+    return this.idx.length;
+  }
+
   add(g: THREE.BufferGeometry, m: THREE.Matrix4, tint: THREE.ColorRepresentation, o: ShapeOptions = {}): this {
     const p = g.getAttribute("position");
     const n = g.getAttribute("normal");

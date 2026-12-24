@@ -6,24 +6,24 @@ import { INK, outline, toon, wetLine } from "./toon.ts";
 
 type P3 = readonly [number, number, number];
 
-// ---------- Ukuran tubuh, meter ----------
+// ---------- Ukuran tubuh, meter. Dipakai juga oleh warga.ts ----------
 
-const HIP = 0.87;
-const CHEST = 0.11; // di atas pinggul
-const NECK = 0.34; // di atas dada
-const SHOULDER_X = 0.165;
-const SHOULDER_Y = 0.29;
-const UPPER = 0.25;
-const FORE = 0.235;
-const LEG_X = 0.085;
-const THIGH = 0.4;
-const SHIN = 0.4;
-const ANKLE = 0.07;
-const HEAD_Y = 1.52;
+export const HIP = 0.87;
+export const CHEST = 0.11; // di atas pinggul
+export const NECK = 0.34; // di atas dada
+export const SHOULDER_X = 0.165;
+export const SHOULDER_Y = 0.29;
+export const UPPER = 0.25;
+export const FORE = 0.235;
+export const LEG_X = 0.085;
+export const THIGH = 0.4;
+export const SHIN = 0.4;
+export const ANKLE = 0.07;
+export const HEAD_Y = 1.52;
 
-const B = { hips: 0, chest: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, thighL: 7, shinL: 8, footL: 9, thighR: 10, shinR: 11, footR: 12, capeL: 13, capeR: 14, capeF: 15, capeB: 16 } as const;
-const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, 1, 1, 1, 1];
-const REST: P3[] = [
+export const B = { hips: 0, chest: 1, head: 2, armL: 3, foreL: 4, armR: 5, foreR: 6, thighL: 7, shinL: 8, footL: 9, thighR: 10, shinR: 11, footR: 12, capeL: 13, capeR: 14, capeF: 15, capeB: 16 } as const;
+export const PARENT = [-1, 0, 1, 1, 3, 1, 5, 0, 7, 8, 0, 10, 11, 1, 1, 1, 1];
+export const REST: P3[] = [
   [0, HIP, 0], [0, CHEST, 0], [0, NECK, 0],
   [SHOULDER_X, SHOULDER_Y, 0], [0, -UPPER, 0], [-SHOULDER_X, SHOULDER_Y, 0], [0, -UPPER, 0],
   [LEG_X, 0, 0], [0, -THIGH, 0], [0, -SHIN, 0], [-LEG_X, 0, 0], [0, -THIGH, 0], [0, -SHIN, 0],
@@ -59,7 +59,7 @@ function headPoint(x: number, y: number, z: number, grow: number, out: THREE.Vec
 }
 
 const NONE = new THREE.Matrix4();
-function skull(grow: number, seg: number, rings: number, move?: (n: THREE.Vector3) => number): THREE.BufferGeometry {
+export function skull(grow: number, seg: number, rings: number, move?: (n: THREE.Vector3) => number): THREE.BufferGeometry {
   const g = new THREE.SphereGeometry(1, seg, rings);
   const p = g.getAttribute("position");
   const n = new THREE.Vector3();
@@ -477,7 +477,7 @@ function heldGeometry(kind: Held): THREE.BufferGeometry {
 
 // ---------- Bahan bersama ----------
 
-const solid = wetLine(toon());
+export const solid = wetLine(toon());
 const faded = wetLine(toon({ transparent: true, opacity: 0.5 }));
 const skinnedOutline = (alpha: number): THREE.ShaderMaterial => {
   const m = new THREE.ShaderMaterial({
@@ -505,7 +505,7 @@ const skinnedOutline = (alpha: number): THREE.ShaderMaterial => {
   });
   return m;
 };
-const lineSolid = skinnedOutline(1);
+export const lineSolid = skinnedOutline(1);
 const lineFaded = skinnedOutline(0.45);
 
 let blobGeometry: THREE.CircleGeometry | null = null;
@@ -539,7 +539,7 @@ const bx = new THREE.Vector3(), by = new THREE.Vector3(), bz = new THREE.Vector3
 const q1 = new THREE.Quaternion(), q2 = new THREE.Quaternion(), e1 = new THREE.Euler(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
 
 /** IK dua tulang. `up` dan `lo` berisi arah tulang atas dan bawah setelahnya. sign +1 = lutut, −1 = siku. */
-function reach(upper: THREE.Bone, lower: THREE.Bone, target: THREE.Vector3, pole: THREE.Vector3, l1: number, l2: number, sign: 1 | -1): void {
+export function reach(upper: THREE.Bone, lower: THREE.Bone, target: THREE.Vector3, pole: THREE.Vector3, l1: number, l2: number, sign: 1 | -1): void {
   dir.copy(target).sub(upper.position);
   const d = THREE.MathUtils.clamp(dir.length(), 0.1, l1 + l2 - 0.003);
   dir.normalize();

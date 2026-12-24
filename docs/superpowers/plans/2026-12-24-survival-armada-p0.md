@@ -2,7 +2,7 @@
 
 > **Untuk pelaksana:** dikerjakan langsung di sesi ini (superpowers:executing-plans). Langkah memakai kotak centang.
 
-**Tujuan:** game co-op 2–4 pemain yang bisa dimainkan dari lobi sampai layar hasil, mencakup seluruh fitur P0 di PRD bagian 12.
+**Tujuan:** game untuk 1 sampai 4 pemain yang bisa dimainkan dari lobi sampai layar hasil, mencakup seluruh fitur P0 di PRD bagian 12.
 
 **Arsitektur:** server Colyseus menjalankan `Simulation` murni (tanpa Colyseus) pada 30 Hz lalu menyalinnya ke state skema pada 20 Hz. Aturan air, mesin, tenaga, jalan kaki, dan kemudi adalah fungsi murni di `shared/`, dipakai server sebagai hasil resmi dan klien untuk prediksi.
 
@@ -28,9 +28,9 @@
 | Skema Colyseus | Kelas skema di `server/src/state.ts`, antarmukanya di `shared/state.ts` | Mencegah dua salinan `@colyseus/schema` |
 | Jalur realtime | Awalan `/rt` untuk matchmaking dan WebSocket | Satu aturan di reverse proxy |
 | Database | `node:sqlite` | Tidak ada kompilasi native di STB |
-| Tempat hanyut | Saluran sedalam 1,5 m di sisi Jalan Protokol | Kedalaman di PRD 5.6 tidak pernah mencapai batas berenang 1,20 m |
+| Tempat hanyut | Saluran sedalam 1,5 m di sisi Jalan H.R. Rasuna Said | Kedalaman di PRD 5.6 tidak pernah mencapai batas berenang 1,20 m |
 | Dorong atau keringkan | Ditentukan posisi: depan/belakang mendorong, samping mengeringkan | Keduanya memakai tahan `E` |
-| Jumlah pemain minimum | 2, bisa diubah lewat `ARMADA_MIN_PLAYERS` | Latihan solo adalah P1, tetapi pengembangan butuh 1 |
+| Jumlah pemain minimum | 1 | Permintaan pemilik proyek 24 Desember: tidak ada mode multiplayer yang harus dikumpulkan dulu |
 
 ## Fokus tinjauan
 
@@ -54,14 +54,15 @@
 
 ## Tambahan 24 Desember 2026 (permintaan pemilik proyek)
 
-Mengubah PRD v0.3: tujuan bukan lagi sekadar sampai di flyover. `docs/PRD.md` tidak diubah.
+Mengubah PRD v0.3: tujuan bukan lagi sekadar sampai di flyover. `docs/PRD.md` diubah pada bagian bergabung (v0.4) serta cerita, rute asli, dan tata letak (v0.5), atas permintaan pemilik proyek.
 
+- **Bergabung kapan saja (PRD v0.4):** berangkat cukup satu orang, ruang tidak ditutup saat bermain, yang menyusul muncul di belakang rombongan (`JOIN` di `shared/config.ts`) dan tidak menahan kemenangan. Tuan rumah bisa mengeluarkan pemain kapan saja.
 - **Titipan:** kucing oren, 3 paket, dispenser, dan 2 warga tersebar di rute. Digendong atau dinaikkan ke kendaraan, dihitung saat berada di zona Posko SAR (s >= FINISH_S). Syarat menang PRD tetap berlaku. Uang masuk ke kas armada walau misi gagal, sebesar yang sudah sampai.
 - **Bengkel:** kas dan peningkatan disimpan di ruang, bukan di database. Dibeli di Pos Siaga.
 - **Keseimbangan:** perahu dan gerobak miring menurut letak penumpang, arah badan (A/D), arus, dan belokan. Pada kemiringan 1 kendaraan terbalik, semua penumpang dan titipan jatuh, lalu harus dibalikkan bersama.
 - **Tergelincir:** motor yang berbelok terlalu kencang di air tergelincir sekitar 1,2 detik.
 - **Suara menurut jarak:** teredam oleh jarak, bergema di underpass, tertutup air saat berenang. Tetap hanya di armada privat (PRD 7.4).
-- **Peta Jakarta:** skema kota di lobi dan di dalam permainan. Lokasi rute tetap fiktif.
+- **Peta Jakarta:** skema kota di lobi dan di dalam permainan. Sejak PRD v0.5 rutenya memakai jalan asli: Pondok Karya, Underpass Mampang, Rasuna Said, Flyover Kuningan (`docs/riset-cerita.md`).
 - **Gaya motor dan mobil:** 4 rupa motor dan 5 rupa mobil (SUV kotak, MPV putih, crossover merah, van hitam, angkot biru), kemampuan sama. Mobil mogok di jalan memakai model yang sama, bus mogok menjadi bus listrik. Tanpa merek dan logo.
 - **Berkas suara:** efek dan frasa cepat dari ElevenLabs disimpan di `client/sounds/`, sintesis menjadi cadangan. Tidak ada permintaan ke ElevenLabs saat bermain.
 

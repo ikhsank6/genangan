@@ -5,28 +5,30 @@ const H = 2048;
 const ROW_H = 128;
 interface Sign { row: number; from: number; to: number; bg: string; fg: string; text: string; sub?: string; edge?: string }
 
-/** Semua papan nama dalam satu tekstur. Nama tempatnya fiktif. */
+/** Semua papan nama dalam satu tekstur. Nama jalan, underpass, dan halte asli. Nama usaha karangan (docs/riset-cerita.md). */
 const SIGNS = {
-  warung: { row: 0, from: 0, to: 1024, bg: "#f1f4ee", fg: "#bf1f1c", text: "Pecel Lele Bu Tirta", sub: "Sedia: lele, ayam, tahu tempe, teh hangat", edge: "#17357a" },
-  komplek: { row: 1, from: 0, to: 640, bg: "#2f5d45", fg: "#f1f4ee", text: "Komplek Tirta Asri" },
+  warung: { row: 0, from: 0, to: 1024, bg: "#f1f4ee", fg: "#bf1f1c", text: "Mie Ayam Bu Narti", sub: "Mie ayam, bakso, teh hangat. Banjir tetap buka", edge: "#17357a" },
+  komplek: { row: 1, from: 0, to: 640, bg: "#2f5d45", fg: "#f1f4ee", text: "Jl. Pondok Karya" },
   ronda: { row: 1, from: 640, to: 1024, bg: "#e9e3d2", fg: "#17357a", text: "Pos Ronda RT 05" },
-  underpass: { row: 2, from: 0, to: 640, bg: "#1d4f3c", fg: "#ffffff", text: "Underpass Kali Mati" },
-  tinggi: { row: 2, from: 640, to: 1024, bg: "#e0b02c", fg: "#20262c", text: "Tinggi maks 4,2 m" },
-  halte1: { row: 3, from: 0, to: 512, bg: "#17357a", fg: "#ffffff", text: "Halte Kali Mati" },
-  halte2: { row: 3, from: 512, to: 1024, bg: "#17357a", fg: "#ffffff", text: "Halte Protokol" },
-  flyover: { row: 4, from: 0, to: 1024, bg: "#1d4f3c", fg: "#ffffff", text: "Flyover, 100 m lagi", sub: "Jalan kering" },
+  underpass: { row: 2, from: 0, to: 640, bg: "#1d4f3c", fg: "#ffffff", text: "Underpass Mampang" },
+  tinggi: { row: 2, from: 640, to: 1024, bg: "#e0b02c", fg: "#20262c", text: "Nyalakan lampu" },
+  halte1: { row: 3, from: 0, to: 512, bg: "#17357a", fg: "#ffffff", text: "Patra Kuningan" },
+  halte2: { row: 3, from: 512, to: 1024, bg: "#17357a", fg: "#ffffff", text: "Karet Kuningan" },
+  flyover: { row: 4, from: 0, to: 1024, bg: "#1d4f3c", fg: "#ffffff", text: "Flyover Kuningan, 100 m lagi", sub: "Jalan kering" },
   vms: { row: 5, from: 0, to: 1024, bg: "#0b0d0c", fg: "#ffb43a", text: "Banjir di depan. Jangan diterobos." },
   siaga: { row: 6, from: 0, to: 512, bg: "#f1f4ee", fg: "#17357a", text: "Pos Siaga" },
   posko: { row: 6, from: 512, to: 1024, bg: "#d9632b", fg: "#ffffff", text: "Posko SAR" },
-  mart: { row: 7, from: 0, to: 1024, bg: "#ffffff", fg: "#e5277e", text: "Tirta Mart 24 Jam", edge: "#13b5c9" },
+  mart: { row: 7, from: 0, to: 1024, bg: "#ffffff", fg: "#e5277e", text: "Mampir Mart 24 Jam", edge: "#13b5c9" },
   kopi: { row: 8, from: 0, to: 512, bg: "#2a1030", fg: "#ffd84a", text: "Kopi Tubruk", edge: "#ffd84a" },
   karaoke: { row: 8, from: 512, to: 1024, bg: "#2b0b3a", fg: "#ff6fc8", text: "Karaoke Melati", edge: "#ff6fc8" },
   apotek: { row: 9, from: 0, to: 512, bg: "#06302a", fg: "#4dffb0", text: "Apotek 24 Jam", edge: "#4dffb0" },
   servis: { row: 9, from: 512, to: 1024, bg: "#071f42", fg: "#5fd4ff", text: "Servis Motor", edge: "#5fd4ff" },
   martabak: { row: 10, from: 0, to: 512, bg: "#4a0d14", fg: "#ffb03a", text: "Martabak Manis", edge: "#ff5a3c" },
   kos: { row: 10, from: 512, to: 1024, bg: "#101a4a", fg: "#b6c4ff", text: "Kos Putra Putri", edge: "#8c9bff" },
-  rute: { row: 11, from: 0, to: 512, bg: "#0b0d0c", fg: "#ffb43a", text: "8  Flyover" },
-  listrik: { row: 11, from: 512, to: 1024, bg: "#2560d6", fg: "#ffffff", text: "Bus Listrik" }
+  rute: { row: 11, from: 0, to: 512, bg: "#0b0d0c", fg: "#ffb43a", text: "Flyover Kuningan" },
+  listrik: { row: 11, from: 512, to: 1024, bg: "#2560d6", fg: "#ffffff", text: "Bus Listrik" },
+  gerobak: { row: 12, from: 0, to: 640, bg: "#e9e3d2", fg: "#bf1f1c", text: "Nyeberang Rp20 ribu" },
+  jalan: { row: 12, from: 640, to: 1024, bg: "#1d4f3c", fg: "#ffffff", text: "Jl. H.R. Rasuna Said" }
 } satisfies Record<string, Sign>;
 export type SignId = keyof typeof SIGNS;
 

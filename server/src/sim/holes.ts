@@ -1,6 +1,6 @@
 import { HOLES, VEHICLES } from "../../../shared/config.ts";
 import {
-  BUMPS, FINISH_S, OBSTACLES, roadEdge, safeBlend, SAFE_POSTS, shallowLane, toWorld, type RoutePoint
+  BUMPS, FINISH_S, OBSTACLES, RAMPS, roadEdge, safeBlend, SAFE_POSTS, shallowLane, toWorld, type RoutePoint
 } from "../../../shared/map.ts";
 
 export type Rng = () => number;
@@ -83,7 +83,7 @@ interface Zone { from: number; to: number; count: number }
 const ZONES: readonly Zone[] = [
   { from: 14, to: 330, count: 14 },
   { from: 358, to: 522, count: 6 },
-  { from: 556, to: 1012, count: 18 }
+  { from: 556, to: 1012, count: 16 }
 ];
 
 function candidate(rng: Rng, z: Zone): RoutePoint {
@@ -91,11 +91,11 @@ function candidate(rng: Rng, z: Zone): RoutePoint {
   const left = roadEdge(s, -1) - 0.7;
   const right = roadEdge(s, 1) - 0.7;
   if (z.from < 100 && rng() < 0.6) {
-    // Di Komplek kebanyakan lubang ada di dekat selokan.
+    // Di Pondok Karya kebanyakan lubang ada di dekat selokan.
     const near = 0.2 + rng() * 1.3;
     return { s, d: rng() < 0.5 ? -left + near : right - near };
   }
-  if (z.from > 500 && rng() < 0.3) return { s, d: shallowLane(s) + (rng() - 0.5) * 2 };
+  if (z.from > 300 && rng() < 0.35) return { s, d: shallowLane(s) + (rng() - 0.5) * 2 };
   return { s, d: -left + rng() * (left + right) };
 }
 
@@ -108,6 +108,8 @@ function allowed(h: RoutePoint, placed: readonly RoutePoint[]): boolean {
   }
   if (BUMPS.some((b) => Math.abs(b - h.s) < 2)) return false;
   if (OBSTACLES.some((o) => Math.abs(h.s - o.s) < o.halfL + 0.8 && Math.abs(h.d - o.d) < o.halfW + 0.8)) return false;
+  // Papan dan tempat mendaratnya bebas lubang.
+  if (RAMPS.some((r) => h.s > r.s - 3 && h.s < r.s + 16 && Math.abs(h.d - r.d) < r.halfW + 1)) return false;
   return placed.every((o) => Math.hypot(o.s - h.s, o.d - h.d) > 3.2);
 }
 

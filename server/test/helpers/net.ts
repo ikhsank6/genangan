@@ -7,7 +7,7 @@ import { startServer, type ArmadaServer } from "../../src/server.ts";
 export const ORIGIN = "http://localhost:5173";
 export const testEnv = (over: Partial<Env> = {}): Env => ({
   port: 0, host: "127.0.0.1", publicBaseUrl: ORIGIN, allowedOrigins: new Set([ORIGIN]), dbPath: ":memory:", maxRooms: 50, roomsPerIp: 50,
-  minPlayers: 2, clientIpHeader: "x-real-ip", turnUrl: "", turnSecret: "", ...over
+  clientIpHeader: "x-real-ip", turnUrl: "", turnSecret: "", ...over
 });
 
 export type ArmadaClientRoom = Room<any, ArmadaView>;
@@ -77,10 +77,8 @@ export const me = (room: ArmadaClientRoom) => room.state.players.get(room.sessio
 
 export async function depart(host: ArmadaClientRoom, others: ArmadaClientRoom[], picks: string[]): Promise<void> {
   const all = [host, ...others];
-  all.forEach((r, i) => r.send("selectVehicle", { type: picks[i] ?? "" }));
-  await until(() => all.every((r, i) => me(r).pick === (picks[i] ?? "") && me(r).status === "lobi"));
-  all.forEach((r) => r.send("ready", { ready: true }));
-  await until(() => all.every((r) => me(host) && host.state.players.get(r.sessionId)!.ready));
+  all.forEach((r, i) => r.send("pick", { type: picks[i] ?? "motor" }));
+  await until(() => all.every((r, i) => host.state.players.get(r.sessionId)?.pick === (picks[i] ?? "motor") && me(r).status === "lobi"));
   host.send("start", {});
   await until(() => all.every((r) => r.state.phase === "playing"), 5000, "berangkat");
 }

@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { baseDepth, BUMPS, CANAL, FINISH_S, headingAt, OBSTACLES, roadEdge, SAFE_POSTS, S_MAX, S_MIN, toWorld, TUNNEL, walkEdge } from "../../shared/map.ts";
 import { Builder, mulberry } from "./builder.ts";
-import { electricBus, stalledCar } from "./cars.ts";
+import { electricBus, parkedCar } from "./cars.ts";
 import { signAspect, signUv, type SignId } from "./signs.ts";
 import { CHUNK, KERB, kerbTop, yardWidth } from "./terrain.ts";
 
 export interface Lamp { x: number; y: number; z: number; color: number; power: number; flicker: number }
+/** Tempat berdiri di teras rumah, menghadap jalan. `y` = lantainya. */
+export interface Porch { x: number; y: number; z: number; yaw: number }
 export interface ChunkParts { solid: Builder; glow: Builder; tower: Builder; sign: Builder; neon: Builder; halo: Builder }
 
 const WALLS = ["#f3dfb4", "#a5dcc8", "#a9c8f0", "#f5b892", "#f1e9f0", "#f0a8a8", "#c9b8f0"];
@@ -20,6 +22,7 @@ const pickOf = <T>(rng: () => number, list: readonly T[]): T => list[Math.floor(
 
 export class Decor {
   readonly lamps: Lamp[] = [];
+  readonly porches: Porch[] = [];
   readonly chunks: ChunkParts[] = [];
 
   constructor(count: number) {
@@ -30,7 +33,13 @@ export class Decor {
     this.protokol();
     this.flyover();
     this.obstacles();
+    this.trafficAbove();
     for (const s of BUMPS) this.bump(s);
+    // Benda dari kejadian nyata di docs/riset-cerita.md. Orangnya ada di warga.ts.
+    this.noodleCart(-20.4, -8.2, -Math.PI / 2 - 0.4);
+    this.ferryCart(52, -(walkEdge(52, -1) + 1.15));
+    this.porch(118, -1);
+    this.streetSign(535, 1, "jalan");
   }
 
   private part(s: number): ChunkParts {
@@ -197,6 +206,93 @@ export class Decor {
     for (const x of [-0.17, 0.17]) for (const z of [-0.17, 0.17]) b.box(x, y + 0.2, z, 0.04, 0.42, 0.04, color);
   }
 
+  // ---------- Benda dari cerita warga ----------
+
+  /** Gerobak mie ayam: lemari kaca, dandang, dan mangkuk. Pembeli di sisi z positif. */
+  private noodleCart(s: number, d: number, turn: number): void {
+    const { solid: b, glow } = this.part(s);
+    const y = KERB;
+    b.at(s, d, turn);
+    for (const z of [-0.36, 0.36]) {
+      b.cyl(0.3, y + 0.3, z, 0.3, 0.3, 0.06, "#2b2850", 12, "z");
+      b.cyl(0.3, y + 0.3, z, 0.2, 0.2, 0.07, "#c9ced1", 10, "z");
+    }
+    b.box(-0.68, y + 0.2, 0, 0.07, 0.4, 0.5, WOOD);
+    b.box(0, y + 0.72, 0, 1.6, 0.66, 0.64, "#2f7fc4");
+    b.box(0, y + 0.6, 0, 1.62, 0.09, 0.66, "#f1f4ee");
+    b.box(0, y + 1.07, 0, 1.74, 0.05, 0.76, "#b98a58");
+    for (const x of [-0.8, 0.8]) for (const z of [-0.31, 0.31]) b.box(x, y + 1.6, z, 0.05, 1.04, 0.05, "#f1f4ee");
+    b.box(0, y + 2.14, 0.05, 1.98, 0.07, 1.1, "#bf1f1c", { pitch: 0.1 });
+    // Lemari: mie kuning, sawi, dan ayam di belakang bingkainya.
+    b.box(-0.4, y + 1.36, 0, 0.72, 0.04, 0.5, "#e9e3d2");
+    b.box(-0.4, y + 1.66, 0, 0.76, 0.05, 0.54, "#2f7fc4");
+    for (const [x, c] of [[-0.6, "#ffd45e"], [-0.38, "#ffd45e"], [-0.17, "#67b84a"]] as const) b.ball(x, y + 1.16, 0.08, 0.11, 0.08, 0.16, c, 7, 4);
+    for (const x of [-0.58, -0.36, -0.16]) b.ball(x, y + 1.43, 0.06, 0.09, 0.06, 0.14, "#d98a4a", 6, 4);
+    b.cyl(0.42, y + 1.24, -0.06, 0.24, 0.24, 0.3, "#c9ced1", 12);
+    b.cyl(0.42, y + 1.41, -0.06, 0.25, 0.08, 0.07, "#eef1f5", 12);
+    for (let i = 0; i < 4; i++) b.cyl(0.06, y + 1.12 + i * 0.045, 0.2, 0.06, 0.1, 0.045, i % 2 ? "#f1f4ee" : "#bfe3f2", 9);
+    for (const [x, c] of [[0.24, "#e23c2e"], [0.34, "#3a2320"]] as const) b.cyl(x, y + 1.2, 0.29, 0.035, 0.025, 0.2, c, 7);
+    for (const z of [-0.24, 0.24]) b.rod([-0.86, y + 1.0, z], [-1.22, y + 1.06, z], 0.025, 0.025, WOOD);
+    b.rod([-1.22, y + 1.06, -0.28], [-1.22, y + 1.06, 0.28], 0.025, 0.025, STEEL);
+    glow.at(s, d, turn).ball(0, y + 1.94, 0.1, 0.08, 0.1, 0.08, WARM, 7, 5);
+  }
+
+  /** Ojek gerobak yang menunggu di tepi jalan. Papan ongkosnya menghadap yang datang. */
+  private ferryCart(s: number, d: number): void {
+    const { solid: b, sign } = this.part(s);
+    const y = KERB;
+    b.at(s, d, 0.08);
+    const wood = ["#8a6340", "#7b5636", "#936c48"];
+    for (let i = 0; i < 6; i++) b.box(-0.5 + i * 0.2, y + 0.62, 0, 0.18, 0.05, 2.1, wood[i % 3]);
+    for (const x of [-0.58, 0.58]) {
+      b.box(x, y + 0.7, 0, 0.07, 0.3, 2.2, "#2f6fb5");
+      b.cyl(x * 1.14, y + 0.34, 0, 0.34, 0.34, 0.07, "#2b2850", 12, "x");
+      b.cyl(x * 1.14, y + 0.34, 0, 0.24, 0.24, 0.08, "#c9ced1", 10, "x");
+      b.rod([x * 0.8, y + 0.62, -1.0], [x * 0.8, y + 0.96, -1.45], 0.028, 0.028, "#5d4028");
+    }
+    b.rod([-0.5, y + 0.96, -1.45], [0.5, y + 0.96, -1.45], 0.028, 0.028, "#3f464b");
+    // Batu pengganjal roda dan tambang.
+    b.ball(-0.66, y + 0.08, -0.4, 0.13, 0.1, 0.12, "#a7a08f", 6, 4);
+    b.ball(0.2, y + 0.72, 0.6, 0.22, 0.1, 0.22, "#c9a24b", 8, 4);
+    for (const x of [-0.6, 0.6]) b.rod([x, y + 0.6, 0.94], [x, y + 2.0, 0.94], 0.03, 0.026, "#9a7b4a");
+    b.at(s, d, 0.08 + Math.PI);
+    b.box(0, y + 1.76, -0.94, 1.74, 0.42, 0.03, WOOD);
+    this.sign(sign.at(s, d, 0.08 + Math.PI), "gerobak", 0, y + 1.59, -0.915, 0.34);
+  }
+
+  /** Teras semen di tepi jalan. Lantainya kering, jadi orang bisa duduk di balainya. */
+  private porch(s: number, side: -1 | 1): void {
+    const { solid: b, glow } = this.part(s);
+    const d = side * (walkEdge(s, side) + 1.15);
+    const turn = (side * Math.PI) / 2;
+    const y = KERB;
+    b.at(s, d, turn);
+    b.box(0, y + 0.15, 0, 3.6, 0.3, 1.9, "#d8c3a8");
+    b.box(0, y + 0.31, 0, 3.4, 0.02, 1.7, "#c97a5a");
+    for (const x of [-1.65, 1.65]) for (const z of [-0.8, 0.8]) b.box(x, y + (z > 0 ? 1.4 : 1.55), z, 0.09, z > 0 ? 2.2 : 2.5, 0.09, "#2f8f6b");
+    b.box(0, y + 2.66, 0.05, 4.1, 0.06, 2.4, "#4f7fb8", { pitch: 0.17 });
+    for (let x = -1.8; x <= 1.8; x += 0.4) b.box(x, y + 2.7, 0.05, 0.06, 0.05, 2.4, "#7fa3e0", { pitch: 0.17 });
+    b.box(-0.55, y + 0.72, -0.45, 2.0, 0.06, 0.66, "#d2ab6a");
+    for (const x of [-1.4, 0.3]) for (const z of [-0.7, -0.2]) b.box(x, y + 0.5, z, 0.07, 0.4, 0.07, "#9a7b4a");
+    b.cyl(1.05, y + 0.46, 0.45, 0.13, 0.17, 0.28, "#ff6b3d", 10);
+    b.cyl(1.05, y + 0.585, 0.45, 0.155, 0.155, 0.01, "#7fdcff", 10);
+    this.pot(b, 1.35, y + 0.32, -0.5, rngFor(118));
+    glow.at(s, d, turn).ball(0.4, y + 2.34, 0.1, 0.08, 0.1, 0.08, WARM, 7, 5);
+    this.lamp(s, d - side * 0.4, y + 2.2, "#ffcf8e", 1.3);
+  }
+
+  /** Papan nama jalan bertiang, menghadap yang datang dari Pos Siaga. */
+  private streetSign(s: number, side: -1 | 1, id: SignId): void {
+    const { solid: b, sign } = this.part(s);
+    const d = side * (walkEdge(s, side) + 1.3);
+    const y = kerbTop(s);
+    const h = 0.6;
+    b.at(s, d, Math.PI);
+    b.cyl(0, y + 1.6, -0.06, 0.055, 0.045, 3.2, STEEL, 7);
+    b.box(0, y + 2.55 + h / 2, -0.025, h * signAspect(id) + 0.1, h + 0.1, 0.03, "#f1f4ee");
+    this.sign(sign.at(s, d, Math.PI), id, 0, y + 2.55, 0, h);
+  }
+
   // ---------- Komplek ----------
 
   private komplek(): void {
@@ -313,7 +409,12 @@ export class Decor {
     const extra = rng();
     if (extra < 0.3) this.laundry(b, -gate * bw * 0.22, y, -1.6, rng);
     else if (extra < 0.6) for (let i = 0; i < 3; i++) this.pot(b, -w / 2 + 1 + i * 0.8, y, -0.7, rng);
-    if (rng() < 0.35) this.resident(b, gate * bw * 0.05 + 0.9, y + 0.24, -2.5, rng);
+    if (rng() < 0.35) {
+      const at = toWorld(s, front);
+      const yaw = headingAt(s) + turn;
+      const x = gate * bw * 0.05 + 0.9;
+      this.porches.push({ x: at.x + Math.cos(yaw) * x - Math.sin(yaw) * 2.5, y: y + 0.24, z: at.z - Math.sin(yaw) * x - Math.cos(yaw) * 2.5, yaw });
+    }
     if (rng() < 0.4) {
       const tw = w * 0.36 * gate;
       b.cyl(-tw, y + 1.3, -1.6, 0.12, 0.08, 2.6, "#5a4634", 6);
@@ -329,15 +430,6 @@ export class Decor {
   private pot(b: Builder, x: number, y: number, z: number, rng: () => number): void {
     b.cyl(x, y + 0.18, z, 0.14, 0.2, 0.36, "#9c5a3c", 7);
     b.ball(x, y + 0.58, z, 0.28, 0.32, 0.28, pickOf(rng, LEAF), 6, 4);
-  }
-  /** Warga di teras, tidak bergerak. */
-  private resident(b: Builder, x: number, y: number, z: number, rng: () => number): void {
-    const shirt = pickOf(rng, ["#c6564a", "#5d7fa3", "#c9a24b", "#6f8f72"]);
-    b.box(x, y + 0.38, z, 0.3, 0.76, 0.22, "#3c4350");
-    b.box(x, y + 1.05, z, 0.42, 0.6, 0.26, shirt);
-    b.ball(x, y + 1.52, z, 0.14, 0.17, 0.15, "#a8754f", 7, 5);
-    b.ball(x, y + 1.6, z - 0.02, 0.15, 0.12, 0.16, "#221c18", 7, 4);
-    for (const q of [-0.27, 0.27]) b.box(x + q, y + 1.0, z + 0.06, 0.1, 0.55, 0.12, shirt, { pitch: -0.3 });
   }
 
   // ---------- Underpass ----------
@@ -548,19 +640,18 @@ export class Decor {
   // ---------- Rintangan ----------
 
   private obstacles(): void {
-    // Urutan gaya mobil mogok dari CAR_STYLES: MPV, angkot, crossover, van, lalu angkot lagi.
-    const styles = [1, 4, 2, 3, 4];
-    let cars = 0;
     OBSTACLES.forEach((o) => {
       const { solid: b, glow, halo, sign } = this.part(o.s);
       const y = -baseDepth(o.s, o.d);
       const model = o.kind === "mobil" || o.kind === "bus";
       b.at(o.s, o.d, o.turn, model ? y : 0);
       if (o.kind === "mobil") {
-        const [x, up, z] = stalledCar(b, glow.at(o.s, o.d, o.turn, y), styles[cars++ % styles.length]).tail;
+        const [x, up, z] = parkedCar(b, glow.at(o.s, o.d, o.turn, y), o.gaya ?? 0, o.macet ? "macet" : "mogok").tail;
         halo.at(o.s, o.d, o.turn + Math.PI, y);
         for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff2f45");
-        this.lamp(o.s - 2.4, o.d, y + 0.7, "#ff2f45", 1.5);
+        // Di antrean cukup mobil paling belakang yang menyinari jalan, supaya lampu jalan tetap kebagian.
+        const behind = OBSTACLES.some((q) => q.macet && q.s < o.s && o.s - q.s < 7 && Math.abs(q.d - o.d) < 1);
+        if (!o.macet || !behind) this.lamp(o.s - 2.4, o.d, y + 0.7, "#ff2f45", 1.5);
       } else if (o.kind === "bus") {
         electricBus(b, glow.at(o.s, o.d, o.turn, y));
         this.sign(sign.at(o.s, o.d, o.turn, y), "rute", 0, 2.42, 5.36, 0.4, false);
@@ -578,6 +669,17 @@ export class Decor {
         b.box(0, y + 0.95, 0, 1.06, 0.08, 1.66, "#2c4a38", { roll: 0.08 });
         b.ball(0.5, y + 0.3, 1.1, 0.32, 0.28, 0.32, "#2a2d30", 6, 4);
       }
+    });
+  }
+
+  /** Jalan di atas mulut underpass ikut macet. Hanya pemandangan: pemain lewat di bawahnya. */
+  private trafficAbove(): void {
+    const { solid, glow, halo } = this.part(TUNNEL.from);
+    [[-15.5, 4], [-9.2, 1], [-3.4, 3], [3.1, 2], [9.3, 4], [15.8, 1]].forEach(([d, style]) => {
+      const at = [TUNNEL.from + 2.6, d, Math.PI / 2, 7.05] as const;
+      const [x, up, z] = parkedCar(solid.at(...at), glow.at(...at), style, "macet").tail;
+      halo.at(at[0], at[1], at[2] + Math.PI, at[3]);
+      for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff2f45");
     });
   }
 

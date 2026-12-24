@@ -1,4 +1,4 @@
-// Uji beban M0: N ruang penuh berisi bot yang berjalan, mendorong, dan menyetir.
+// Uji beban M0: N ruang penuh berisi bot yang menyetir, melompat, dan mengambil titipan.
 // Pakai: npm run loadtest -w server -- [ruang=10] [detik=20]
 import { spawn } from "node:child_process";
 import { Client } from "@colyseus/sdk";
@@ -55,20 +55,13 @@ async function crew(): Promise<any[]> {
     inner.addEventListener("message", (e: any) => { bytes += e.data.byteLength ?? 0; });
     await until(() => !!room.state?.players?.get(room.sessionId), "masuk");
     room.send("loaded", { pct: 100 });
-    room.send("selectVehicle", { type: ["motor", "suv", "gerobak", "perahu"][i] });
+    room.send("pick", { type: ["motor", "suv", "gerobak", "perahu"][i] });
     all.push(room);
   }
   const me = (r: any) => r.state.players.get(r.sessionId);
-  await until(() => all.every((r) => me(r).pick && me(r).status === "lobi"), "lobi");
-  all.forEach((r) => r.send("ready", { ready: true }));
-  await until(() => all.every((r) => all[0].state.players.get(r.sessionId).ready), "siap");
+  await until(() => all.every((r) => me(r).status === "lobi"), "lobi");
   all[0].send("start", {});
   await until(() => all[0].state.phase === "playing", "berangkat");
-  all.slice(0, 2).forEach((r) => {
-    let mine: any;
-    r.state.vehicles.forEach((v: any) => { if (v.type === me(r).pick) mine = v; });
-    r.send("tap", { action: "enter", targetId: mine.id });
-  });
   return all;
 }
 
@@ -78,8 +71,8 @@ let seq = 0;
 const timer = setInterval(() => {
   seq++;
   for (const c of crews) c.forEach((r, i) => {
-    r.send("input", { seq, moveX: Math.sin(seq / 40 + i) * 0.4, moveY: 1, yaw: Math.sin(seq / 90 + i) * 0.3, throttle: 0.45 });
-    if (seq % 45 === 0) r.send("useTool", {});
+    r.send("input", { seq, throttle: 1, steer: Math.sin(seq / 40 + i) * 0.4, jump: seq % 90 === i });
+    if (seq % 12 === 0) r.send("bantu", {});
   });
 }, 1000 / TICK_RATE);
 

@@ -1,58 +1,94 @@
-import { ITEMS, rupiah } from "../../shared/config.ts";
-import { sectorAt, SECTORS } from "../../shared/map.ts";
-import type { ArmadaView, MatchResult, Outcome } from "../../shared/state.ts";
-import type { AppActions } from "../contracts.ts";
-import { attr, button, clock, cls, h, kain, ponco, show, text } from "./dom.ts";
+import { colorHex, STARS } from "../../shared/config.ts";
+import type { MatchResult, ResultPlayer } from "../../shared/state.ts";
+import type { AppActions, Moment } from "../contracts.ts";
+import { ENDING, factFor } from "./cerita.ts";
+import { ChooseScreen, Headline } from "./choose.ts";
+import type { Dialogs } from "./dialog.ts";
+import { attr, button, clock, h } from "./dom.ts";
 import { icon } from "./icons.ts";
+import { faceImage, setFace } from "./portraits.ts";
 
-const TITLE: Record<Outcome, string> = { "": "Perjalanan selesai", menang: "Sampai di flyover", evakuasi: "Dijemput Tim SAR", armada_habis: "Armada habis" };
-const STORY: Record<Outcome, string> = {
-  "": "Permainan berakhir.",
-  menang: "Seluruh rombongan tiba di tempat kering.",
-  evakuasi: "Air terlalu tinggi setelah 20 menit. Hasil dihitung sampai sektor terakhir.",
-  armada_habis: "Semua kendaraan bermesin mati total. Kalian menunggu jemputan di tempat aman."
+/** Julukan dan siapa saja yang pantas mendapatnya. Hanya dari catatan perjalanan ini. */
+interface Honor { name: string; of(all: readonly ResultPlayer[]): readonly ResultPlayer[] }
+const top = (all: readonly ResultPlayer[], of: (p: ResultPlayer) => number): readonly ResultPlayer[] => {
+  const best = Math.max(0, ...all.map(of));
+  return best > 0 ? all.filter((p) => of(p) === best) : [];
 };
+const HONORS: readonly Honor[] = [
+  { name: "Montir", of: (all) => top(all, (p) => p.helped) },
+  { name: "Kurir", of: (all) => top(all, (p) => p.items) },
+  { name: "Paling cepat", of: (all) => top(all, (p) => (p.arrivedMs > 0 ? 1 / p.arrivedMs : 0)) },
+  { name: "Paling kering", of: (all) => all.filter((p) => p.stalls === 0) }
+];
+
+/** Satu orang satu julukan, dibagi supaya sebanyak mungkin orang kebagian. Sendirian tidak ada yang dibandingkan. */
+function honorsFor(all: readonly ResultPlayer[]): Map<string, string> {
+  let best = new Map<string, string>();
+  const walk = (i: number, given: Map<string, string>): void => {
+    if (given.size > best.size) best = new Map(given);
+    if (i === HONORS.length) return;
+    for (const p of HONORS[i].of(all)) if (!given.has(p.id)) walk(i + 1, new Map(given).set(p.id, HONORS[i].name));
+    walk(i + 1, given);
+  };
+  if (all.length > 1) walk(0, new Map());
+  return best;
+}
+
+/** "12 menit 22 detik" */
+function spoken(ms: number): string {
+  const t = Math.round(ms / 1000);
+  return [t >= 60 && `${Math.floor(t / 60)} menit`, t % 60 > 0 && `${t % 60} detik`].filter(Boolean).join(" ") || "0 detik";
+}
 
 export class Results {
-  readonly el: HTMLElement;
-  private readonly box = h("div", { class: "hasil-isi" });
+  readonly screen: ChooseScreen;
+  private readonly headline = new Headline("");
+  private readonly strip = h("ul", { class: "strip hasil-strip" });
+  private readonly rows = h("tbody", {});
+  private readonly story = h("div", { class: "kisah" });
   private readonly again: HTMLButtonElement;
-  private readonly wait = h("p", { class: "hasil-tunggu", role: "status" });
 
-  constructor(actions: AppActions, leave: () => void) {
+  constructor(actions: AppActions, dialogs: Dialogs, leave: () => void) {
+    const events = dialogs.make({ title: "Kejadian tadi" }, this.story);
     this.again = button("Main lagi", () => {
       attr(this.again, "aria-busy", "true");
       actions.again();
+      // Kalau servernya tidak menjawab, tombolnya bisa ditekan lagi.
+      setTimeout(() => attr(this.again, "aria-busy", null), 4000);
     }, "utama");
-    this.el = h("main", { class: "hasil", hidden: true },
-      kain({ class: "kain-hasil" }, this.box, h("footer", { class: "baris hasil-kaki" }, this.again, this.wait, button("Keluar dari armada", leave))));
+    const table = h("table", { class: "hasil-regu" }, h("thead", {}, h("tr", {}, h("th", { scope: "col", colspan: 2 }, h("span", { class: "hanya-pembaca" }, "Nama")),
+      ...["Tiba", "Titipan", "Bantu"].map((t) => h("th", { scope: "col" }, t)))), this.rows);
+    this.screen = new ChooseScreen("hasil", [button("Kejadian", () => events.open(), "gelap"), button("Keluar", leave, "gelap", { "aria-label": "Keluar dari armada" })],
+      [this.headline.el, this.strip, table, h("div", { class: "langkah" }, this.again)]);
   }
 
-  show(r: MatchResult): void {
+  focus(): void {
+    this.headline.focus();
+  }
+
+  show(r: MatchResult, moments: readonly Moment[], myId: string): void {
     attr(this.again, "aria-busy", null);
-    const sector = SECTORS.find((q) => q.id === r.sector) ?? sectorAt(0);
-    const fact = (label: string, value: string): HTMLElement => h("div", {}, h("dt", {}, label), h("dd", {}, value));
-    const stars = h("p", { class: "bintang" }, ...[1, 2, 3].map((n) => icon("bintang", n <= r.stars ? "ikon penuh" : "ikon")), h("span", {}, `${r.stars} dari 3 bintang`));
-    const items = r.items.map((i) => h("li", { class: i.delivered ? "" : "tinggal" }, h("span", {}, i.name || ITEMS[i.kind].label), h("small", {}, i.delivered ? "sampai di posko" : "tidak sampai"), h("b", {}, i.delivered ? rupiah(i.value) : rupiah(0))));
-    const cols: readonly (readonly [string, (p: MatchResult["players"][number]) => string])[] = [
-      ["Bantu mogok", (p) => `${p.stallsHelped} kali`], ["Mendorong", (p) => `${Math.round(p.pushesM)} m`], ["Lubang ditemukan", (p) => String(p.holesFound)], ["Mengantar", (p) => String(p.itemsCarried)], ["Hanyut", (p) => `${p.timesSwept} kali`]
-    ];
-    this.box.replaceChildren(
-      h("header", { class: "hasil-kepala" }, h("h1", { class: "judul judul-sedang", tabindex: "-1" }, TITLE[r.outcome]), h("p", { class: "ajakan" }, STORY[r.outcome]), stars),
-      h("dl", { class: "hasil-angka" }, fact("Skor", r.score.toLocaleString("id-ID")), fact("Waktu", clock(r.durationMs)), fact("Sampai di", sector.name), fact("Mogok", `${r.stalls} kali`), fact("Kendaraan tiba menyala", String(r.vehiclesArrived))),
-      h("section", { class: "hasil-titipan" }, h("h2", {}, "Titipan"),
-        items.length ? h("ul", {}, ...items) : h("p", {}, "Tidak ada titipan di perjalanan ini."),
-        h("p", { class: "hasil-uang" }, h("span", {}, "Didapat"), h("b", {}, rupiah(r.earned))), h("p", { class: "hasil-uang" }, h("span", {}, "Kas armada sekarang"), h("b", {}, rupiah(r.money)))),
-      h("section", { class: "hasil-tim" }, h("h2", {}, "Kerja tim"),
-        h("table", {}, h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Nama"), ...cols.map(([label]) => h("th", { scope: "col" }, label)))),
-          h("tbody", {}, ...r.players.map((p) => h("tr", {}, h("th", { scope: "row" }, ponco(p.color), h("span", {}, p.name)), ...cols.map(([label, get]) => h("td", { "data-label": label }, get(p)))))))));
-  }
+    this.headline.asks(spoken(r.durationMs));
+    this.headline.set(...ENDING[r.outcome]);
 
-  host(state: ArmadaView | null, myId: string): void {
-    const mine = state !== null && state.hostId === myId;
-    show(this.again, mine);
-    const name = state?.players.get(state.hostId)?.name;
-    text(this.wait, mine ? "Kas dan peningkatan bengkel tetap tersimpan." : `Menunggu ${name ?? "tuan rumah"} memilih main lagi.`);
-    cls(this.wait, "sendiri", !mine);
+    const cell = (head: Node | string, label: string, note = ""): HTMLElement => h("li", {}, h("b", {}, head), h("span", {}, note && h("span", { class: "hanya-pembaca" }, note), label));
+    const star = (label: string, i: number): HTMLElement => cell(icon("bintang", i < r.stars ? "ikon penuh" : "ikon"), label, i < r.stars ? "Bintang didapat: " : "Bintang belum didapat: ");
+    this.strip.replaceChildren(...["sampai", ...STARS.map((part) => `${Math.round(part * 100)}% titipan`)].map(star),
+      cell(`${r.score}/${r.total}`, "titipan"), cell(r.points.toLocaleString("id-ID"), "poin"));
+
+    const honors = honorsFor(r.players);
+    this.rows.replaceChildren(...r.players.map((p) => {
+      const color = p.color.startsWith("#") ? p.color : colorHex(p.color);
+      const face = faceImage();
+      setFace(face, color, p.arrivedMs > 0 ? "senang" : "capek");
+      const honor = honors.get(p.id);
+      return h("tr", { style: `--warna:${color}` }, h("td", {}, h("span", { class: "wajah-petak" }, face)),
+        h("th", { scope: "row" }, h("span", {}, p.id === myId ? `${p.name} (kamu)` : p.name), honor && h("b", {}, honor)),
+        h("td", {}, p.arrivedMs > 0 ? clock(p.arrivedMs) : `${Math.round(p.reached)} m`), h("td", {}, String(p.items)), h("td", {}, String(p.helped)));
+    }));
+
+    this.story.replaceChildren(
+      moments.length ? h("ol", {}, ...moments.map((m) => h("li", {}, h("b", {}, clock(m.atMs)), h("span", {}, m.text)))) : h("p", {}, "Tidak ada kejadian besar di perjalanan ini."),
+      h("h3", {}, "Cerita warga"), h("p", {}, factFor(r.runId)));
   }
 }

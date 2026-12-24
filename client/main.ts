@@ -9,6 +9,7 @@ import { createUi } from "./ui/index.ts";
 import { createVoice } from "./voice.ts";
 import { makeAvatar } from "./world/avatar.ts";
 import { createFx } from "./world/fx.ts";
+import { loadModels } from "./world/models.ts";
 
 const PARAM = "armada";
 
@@ -124,7 +125,7 @@ async function boot(): Promise<void> {
   ui.loading(10);
   const returning = net.resume();
   // Menu sempat tergambar sebelum penyusunan jalan menahan halaman sebentar.
-  await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+  await Promise.all([loadModels(), new Promise((r) => requestAnimationFrame(() => setTimeout(r)))]);
   game = new Game(canvas, settings, audio, { makeAvatar, createFx });
   for (const ask of waiting.values()) ask(game.stage);
   game.start(ui);

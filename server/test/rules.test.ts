@@ -1,167 +1,249 @@
 import { describe, expect, it } from "vitest";
-import { DT, EVACUATION_MS, KMH, VEHICLES } from "../../shared/config.ts";
-import { effortPoints, canFree, canPushAt, pushSpeed } from "../../shared/effort.ts";
-import { canStart, effectiveDepth, stepEngine, tryStart, type EngineBody } from "../../shared/engine.ts";
+import { HOLES, ITEMS, POINTS, SHIELD, STYLES, styleFor, VEHICLE_TYPES, VEHICLES, WET } from "../../shared/config.ts";
 import {
-  baseDepth, currentAt, depthAt, FINISH_S, roadEdge, S_MAX, S_MIN, SAFE_POSTS, safeBlend, SHALLOW_HALF_WIDTH, shallowLane, toRoute, toWorld
+  BUMPS, depthAt, FINISH_S, headingAt, OBSTACLES, RAMPS, rampAt, roadEdge, sectorAt, shallowLane, toRoute, toWorld, TUNNEL
 } from "../../shared/map.ts";
-import { scoreFor, starsFor } from "../../shared/score.ts";
-import { stepWalker, walkSpeed } from "../../shared/walker.ts";
+import { crank, depthUnder, newRide, stepRide, topSpeed, type RideBody, type RideInput, type RideWorld } from "../../shared/ride.ts";
+import { pointsFor, starsFor } from "../../shared/score.ts";
+import type { RideEvent } from "../../shared/state.ts";
+import type { VehicleType } from "../../shared/config.ts";
 
-const engine = (over: Partial<EngineBody> = {}): EngineBody => ({ engine: "hidup", wet: 0, damage: 0, filterFor: 0, ...over });
-const motor = VEHICLES.motor;
-const MIN = 60_000;
-
-function secondsToStall(throttle: number): number {
-  const v = engine();
-  for (let i = 1; i < 30 * 200; i++) if (stepEngine(v, motor, { depth: 0.45, throttle, dryers: 0 }, DT) === "stalled") return i * DT;
-  return Infinity;
+const at = (s: number, d: number): RideBody => { const p = toWorld(s, d); return newRide(p.x, p.z, headingAt(s)); };
+const calm = (over: Partial<RideWorld> = {}): RideWorld => ({ elapsedMs: 0, holes: [], trash: [], others: [], ...over });
+const GAS: RideInput = { throttle: 1, steer: 0, jump: false };
+const STILL: RideInput = { throttle: 0, steer: 0, jump: false };
+function run(b: RideBody, type: VehicleType, seconds: number, input: RideInput | ((t: number) => RideInput) = GAS, w = calm()): RideEvent[] {
+  const seen: RideEvent[] = [];
+  for (let i = 0; i < seconds * 30; i++) stepRide(b, type, typeof input === "function" ? input(i) : input, w, (e) => seen.push(e));
+  return seen;
 }
+/** Air sekitar 65 cm di Jalan Rasuna Said, jauh dari rintangan, papan, dan jalur dangkal. */
+const DEEP = { s: 655, d: 0 };
 
-describe("mesin dan air (PRD 5.2)", () => {
-  it("bertahan sekitar 67 detik saat gas ditahan dan 8 detik saat dilepas", () => {
-    expect(secondsToStall(0.45)).toBeCloseTo(66.7, 0);
-    expect(secondsToStall(0)).toBeCloseTo(8.3, 0);
-    expect(secondsToStall(0.34)).toBeCloseTo(8.3, 0);
-    expect(secondsToStall(0.35)).toBeCloseTo(66.7, 0);
-  });
-  it("batuk mulai 60 dan pulih di bawah 60", () => {
-    const v = engine({ wet: 60.5 });
-    stepEngine(v, motor, { depth: 0.1, throttle: 0, dryers: 0 }, DT);
-    expect(v.engine).toBe("batuk");
-    for (let i = 0; i < 10; i++) stepEngine(v, motor, { depth: 0.1, throttle: 0, dryers: 0 }, DT);
-    expect(v.engine).toBe("hidup");
-  });
-  it("mogok setelah filter udara terendam lebih dari 1 detik", () => {
-    const v = engine();
-    let t = 0;
-    while (v.engine !== "mogok" && t < 5) { stepEngine(v, motor, { depth: 0.46, throttle: 1, dryers: 0 }, DT); t += DT; }
-    expect(t).toBeGreaterThan(1);
-    expect(t).toBeLessThan(1.1);
-  });
-  it("satu orang butuh 12 detik mengeringkan dari 100 ke 40", () => {
-    const v = engine({ engine: "mogok", wet: 100 });
-    let t = 0;
-    while (v.wet > 40) { stepEngine(v, motor, { depth: 0.1, throttle: 0, dryers: 1 }, DT); t += DT; }
-    expect(t).toBeCloseTo(12, 0);
-  });
-  it("ngebut dan ombak SUV menaikkan air", () => {
-    expect(effectiveDepth(0.3, 15 * KMH, false)).toBeCloseTo(0.405, 3);
-    expect(effectiveDepth(0.3, 8 * KMH, false)).toBeCloseTo(0.3, 3);
-    expect(effectiveDepth(0.3, 0, true)).toBeCloseTo(0.4, 3);
-  });
-  it("tiga kali memaksa starter berarti mati total", () => {
-    const v = engine({ engine: "mogok", wet: 80 });
-    expect([1, 2, 3].map(() => tryStart(v, 0.1, motor))).toEqual(["forced", "forced", "dead"]);
-    expect(tryStart(v, 0, motor)).toBe("ignored");
-  });
-  it("starter butuh knalpot di atas air dan basah di bawah 40", () => {
-    expect(canStart({ engine: "mogok", wet: 39 }, 0.3, motor)).toBe(true);
-    expect(canStart({ engine: "mogok", wet: 40 }, 0.3, motor)).toBe(false);
-    expect(canStart({ engine: "mogok", wet: 10 }, 0.31, motor)).toBe(false);
-  });
-});
-
-describe("tenaga dorong (PRD 5.1 dan 5.3)", () => {
-  it("memakai laju dorong dari tabel kendaraan", () => {
-    expect([1, 2, 3].map((n) => pushSpeed("motor", n))).toEqual([1.0, 1.6, 1.6]);
-    expect([1, 2, 3].map((n) => pushSpeed("suv", n))).toEqual([0.25, 0.6, 1.0]);
-    expect([1, 2, 3].map((n) => pushSpeed("gerobak", n))).toEqual([1.0, 1.4, 1.4]);
-  });
-  it("tim dua orang tidak pernah buntu", () => {
-    const none = { pushers: 0, driverGas: false, towed: false, solo: false };
-    expect(canFree({ ...none, pushers: 1 })).toBe(false);
-    expect(canFree({ ...none, pushers: 1, driverGas: true })).toBe(true);
-    expect(canFree({ ...none, pushers: 2 })).toBe(true);
-    expect(canFree({ ...none, towed: true })).toBe(true);
-    expect(effortPoints({ ...none, pushers: 1, solo: true })).toBe(2);
-  });
-  it("hanya bisa mendorong sampai kedalaman 0,90 m", () => {
-    expect(canPushAt(0.9)).toBe(true);
-    expect(canPushAt(0.91)).toBe(false);
-  });
-});
-
-describe("berjalan di air (PRD 5.5)", () => {
-  it("laju mengikuti kedalaman", () => {
-    expect([0.29, 0.3, 0.69, 0.7, 0.9, 1.2, 1.21].map(walkSpeed)).toEqual([4, 2, 2, 1, 1, 1, 0.8]);
-  });
-  it("tidak bisa keluar dari tepi jalan", () => {
-    const p = { ...toWorld(60, 0), yaw: 0 };
-    const w = { elapsedMs: 0, boxes: [], maxS: S_MAX, anchored: true };
-    for (let i = 0; i < 600; i++) stepWalker(p, { moveX: 1, moveY: 0, yaw: p.yaw }, w);
-    const r = toRoute(p.x, p.z);
-    expect(Math.abs(r.d)).toBeLessThanOrEqual(roadEdge(r.s, 1) + 0.01);
-  });
-});
-
-describe("peta (PRD 5.6)", () => {
-  const sample = (from: number, to: number, keep: (s: number, d: number) => boolean) => {
-    const out: number[] = [];
-    for (let s = from; s <= to; s += 1) {
-      for (let d = -roadEdge(s, -1) + 0.1; d < roadEdge(s, 1) - 0.1; d += 0.25) if (safeBlend(s, d) === 0 && keep(s, d)) out.push(baseDepth(s, d));
-    }
-    return { min: Math.min(...out), max: Math.max(...out) };
-  };
-  it("koordinat jalan bolak-balik konsisten", () => {
-    for (let s = S_MIN + 2; s < S_MAX - 2; s += 7) {
-      for (const d of [-5, 0, 4]) {
-        const p = toWorld(s, d);
-        const r = toRoute(p.x, p.z);
-        expect(r.s).toBeCloseTo(s, 0);
-        expect(Math.abs(r.d - d)).toBeLessThan(0.06);
-      }
+describe("peta", () => {
+  it("mengubah koordinat jalan ke dunia dan kembali", () => {
+    for (const [s, d] of [[5, 2], [180, -3], [440, 1], [700, -5], [1000, 4]] as const) {
+      const p = toWorld(s, d);
+      const r = toRoute(p.x, p.z);
+      expect(r.s).toBeCloseTo(s, 1);
+      expect(r.d).toBeCloseTo(d, 1);
     }
   });
-  it("kedalaman awal sesuai tabel sektor", () => {
-    const k = sample(24, 338, () => true);
-    expect(k.min).toBeGreaterThanOrEqual(0.149);
-    expect(k.max).toBeLessThanOrEqual(0.351);
-    const u = sample(360, 518, () => true);
-    expect(u.max).toBeCloseTo(0.55, 2);
-    const shallow = sample(605, 980, (s, d) => Math.abs(d - shallowLane(s)) < SHALLOW_HALF_WIDTH);
-    expect(shallow.min).toBeGreaterThanOrEqual(0.179);
-    expect(shallow.max).toBeLessThanOrEqual(0.321);
-    const main = sample(605, 980, (s, d) => Math.abs(d - shallowLane(s)) > SHALLOW_HALF_WIDTH + 0.95);
-    expect(main.min).toBeGreaterThanOrEqual(0.449);
-    expect(main.max).toBeLessThanOrEqual(0.651);
+  it("punya jalur dangkal yang aman untuk motor di seluruh rute pada menit ke-0", () => {
+    for (let s = 5; s < FINISH_S; s += 2) {
+      let best = 9;
+      for (let d = -roadEdge(s, -1) + 0.6; d < roadEdge(s, 1) - 0.6; d += 0.3) best = Math.min(best, depthAt(s, d, 0));
+      expect(best, `s ${s}`).toBeLessThan(VEHICLES.motor.limit!);
+    }
+    expect(Math.abs(shallowLane(700))).toBeLessThan(roadEdge(700, 1));
   });
-  it("underpass merendam filter SUV mulai menit ke-10", () => {
-    expect(depthAt(440, 1, 9.9 * MIN)).toBeLessThan(VEHICLES.suv.filter);
-    expect(depthAt(440, 1, 10.1 * MIN)).toBeGreaterThan(VEHICLES.suv.filter);
+  it("mengenali ruas jalannya", () => {
+    expect(sectorAt(100).id).toBe(1);
+    expect(sectorAt(440).id).toBe(2);
+    expect(sectorAt(800).id).toBe(3);
   });
-  it("titik terdalam jalur dangkal merendam filter motor setelah menit ke-8,7", () => {
-    let deepest = 0;
-    for (let s = 605; s < 980; s++) deepest = Math.max(deepest, baseDepth(s, shallowLane(s)));
-    const minutes = (VEHICLES.motor.filter - deepest) / 0.015;
-    expect(minutes).toBeCloseTo(8.7, 0);
-  });
-  it("tempat aman tetap bisa dipakai menghidupkan motor di menit ke-15", () => {
-    for (const p of SAFE_POSTS) expect(depthAt(p.s, p.d, 15 * MIN), p.name).toBeLessThan(VEHICLES.motor.exhaust);
-    expect(baseDepth(FINISH_S + 5, 0)).toBeLessThan(0);
-  });
-  it("arus hanya ada di Jalan Protokol dan hilang di halte", () => {
-    const mag = (s: number, d: number) => { const c = currentAt(s, d, 5 * MIN); return Math.hypot(c.x, c.z); };
-    expect(mag(200, 0)).toBe(0);
-    expect(mag(450, 0)).toBe(0);
-    let max = 0;
-    for (let s = 590; s < 990; s++) max = Math.max(max, mag(s, 7));
-    expect(max).toBeGreaterThan(1.2);
-    expect(max).toBeLessThan(1.6);
-    expect(mag(690, -11)).toBeLessThan(0.05);
+  it("menaruh papan di tempat yang kosong dan terbuka", () => {
+    for (const r of RAMPS) {
+      expect(rampAt(r.s + r.len - 0.05, r.d)).toBeGreaterThan(r.h * 0.9);
+      expect(rampAt(r.s - 0.5, r.d)).toBe(0);
+      expect(r.s > TUNNEL.from - 10 && r.s < TUNNEL.to + 5).toBe(false);
+      for (const o of OBSTACLES) expect(Math.abs(o.d - r.d) < o.halfW + r.halfW && o.s - o.halfL < r.s + r.len && o.s + o.halfL > r.s).toBe(false);
+    }
   });
 });
 
-describe("bintang dan skor (PRD 4)", () => {
-  const win = { outcome: "menang" as const, elapsedMs: 14 * MIN, arrivedRunning: 2, engineVehicles: 2, stalls: 2, swept: 1 };
-  it("memberi bintang sesuai aturan", () => {
-    expect(starsFor(win)).toBe(3);
-    expect(starsFor({ ...win, stalls: 3 })).toBe(2);
-    expect(starsFor({ ...win, arrivedRunning: 1 })).toBe(1);
-    expect(starsFor({ ...win, outcome: "evakuasi" })).toBe(0);
+describe("laju", () => {
+  it("motor lebih cepat di air dangkal, perahu di air dalam", () => {
+    expect(topSpeed("motor", 0.2)).toBeGreaterThan(topSpeed("motor", 0.6));
+    expect(topSpeed("perahu", 0.6)).toBeGreaterThan(topSpeed("perahu", 0.2));
+    expect(topSpeed("perahu", 0.6)).toBeGreaterThan(topSpeed("motor", 0.6));
   });
-  it("menghitung skor", () => {
-    expect(scoreFor(win)).toBe(1000 + 1000 + 360 - 200 - 50);
-    expect(scoreFor({ ...win, outcome: "evakuasi", elapsedMs: EVACUATION_MS, arrivedRunning: 0 })).toBe(0);
+  it.each(VEHICLE_TYPES)("%s mencapai laju tertingginya dan berhenti saat gas dilepas", (type) => {
+    const b = at(30, 0);
+    run(b, type, 2.5);
+    expect(b.speed).toBeGreaterThan(topSpeed(type, 0.2) * 0.8);
+    run(b, type, 4, STILL);
+    expect(Math.abs(b.speed)).toBeLessThan(0.05);
+  });
+  it("belok kanan mengurangi yaw", () => {
+    const b = at(30, 0);
+    run(b, "motor", 1);
+    const yaw = b.yaw;
+    run(b, "motor", 0.4, { throttle: 1, steer: 1, jump: false });
+    expect(b.yaw).toBeLessThan(yaw - 0.2);
+  });
+  it("sampah memperlambat", () => {
+    const free = at(30, 0);
+    const slow = at(30, 0);
+    const trash = Array.from({ length: 30 }, (_, i) => toWorld(30 + i, 0));
+    run(free, "motor", 2);
+    const seen = run(slow, "motor", 2, GAS, calm({ trash: trash.slice(4) }));
+    expect(seen.filter((e) => e === "sampah")).toHaveLength(1);
+    expect(slow.speed).toBeLessThan(free.speed * 0.75);
+  });
+  it("tidak pernah keluar dari jalan", () => {
+    for (const steer of [-1, 1]) {
+      const b = at(210, 0);
+      run(b, "suv", 6, { throttle: 1, steer, jump: false });
+      const r = toRoute(b.x, b.z);
+      expect(Math.abs(r.d)).toBeLessThan(roadEdge(r.s, steer < 0 ? -1 : 1));
+    }
+  });
+});
+
+describe("basah", () => {
+  const limit = VEHICLES.motor.limit!;
+  it("naik di air dalam sampai mogok, lalu kering di air dangkal", () => {
+    const b = at(DEEP.s, DEEP.d);
+    const seen = run(b, "motor", 14, STILL);
+    expect(seen).toContain("mogok");
+    const fresh = at(30, 0);
+    fresh.wet = 60;
+    run(fresh, "motor", 3, STILL);
+    expect(fresh.wet).toBeLessThan(20);
+  });
+  it("tidak naik tepat di bawah batas", () => {
+    const b = at(DEEP.s, DEEP.d);
+    const depth = depthAt(DEEP.s, DEEP.d, 0);
+    b.y = depth - limit + 0.05;
+    stepRide(b, "motor", STILL, calm());
+    expect(b.wet).toBe(0);
+    const c = at(DEEP.s, DEEP.d);
+    expect(depth).toBeGreaterThan(limit + 0.2);
+    stepRide(c, "motor", STILL, calm());
+    expect(c.wet).toBeGreaterThan(0);
+  });
+  it("melompat mengangkat knalpot dari air", () => {
+    const b = at(DEEP.s, DEEP.d);
+    run(b, "motor", 0.3, { throttle: 0, steer: 0, jump: true });
+    expect(b.y).toBeGreaterThan(0.4);
+    expect(depthUnder(b, 0)).toBeLessThan(limit);
+  });
+  it("gerobak dan perahu tidak pernah mogok", () => {
+    for (const type of ["gerobak", "perahu"] as const) {
+      const b = at(DEEP.s, DEEP.d);
+      run(b, type, 20, STILL);
+      expect(b.mode).toBe("jalan");
+      expect(b.wet).toBe(0);
+    }
+  });
+  it("yang mogok tetap bisa didorong, dan mesinnya hidup setelah diketuk", () => {
+    const b = at(30, 0);
+    Object.assign(b, { mode: "mogok", wet: 100 });
+    run(b, "motor", 1);
+    expect(b.speed).toBeGreaterThan(0.8);
+    expect(b.speed).toBeLessThanOrEqual(VEHICLES.motor.push + 0.01);
+    let taps = 0;
+    while (b.mode === "mogok" && taps < 40) { taps++; crank(b); }
+    expect(taps).toBeLessThanOrEqual(Math.ceil((100 - WET.startBelow) / WET.tap));
+    expect(b.shield).toBe(SHIELD.started);
+  });
+  it("yang mogok hidup sendiri walau tidak diketuk, jadi permainan tidak pernah buntu", () => {
+    const b = at(DEEP.s, DEEP.d);
+    Object.assign(b, { mode: "mogok", wet: 100 });
+    let t = 0;
+    while (b.mode === "mogok" && t < 60) { run(b, "motor", 1, STILL); t++; }
+    expect(t).toBeLessThan(25);
+  });
+  it("kresek knalpot menahan air selama kebalnya ada", () => {
+    const b = at(DEEP.s, DEEP.d);
+    b.shield = SHIELD.kresek;
+    run(b, "motor", SHIELD.kresek - 1, STILL);
+    expect(b.wet).toBe(0);
+  });
+});
+
+describe("lubang", () => {
+  const hole = toWorld(50, 0);
+  it("menahan sebentar lalu melemparkan keluar", () => {
+    const b = at(44, 0);
+    const seen = run(b, "motor", 5, GAS, calm({ holes: [hole] }));
+    expect(seen.filter((e) => e === "lubang")).toHaveLength(1);
+    expect(seen).toContain("lepas");
+    expect(toRoute(b.x, b.z).s).toBeGreaterThan(51);
+  });
+  it("bisa dilompati", () => {
+    const b = at(42, 0);
+    const seen = run(b, "motor", 4, () => ({ throttle: 1, steer: 0, jump: toRoute(b.x, b.z).s > 47.4 && toRoute(b.x, b.z).s < 50 }), calm({ holes: [hole] }));
+    expect(seen).toContain("lompat");
+    expect(seen).not.toContain("lubang");
+  });
+  it("tidak menjebak yang diam di atasnya", () => {
+    const b = at(50, 0);
+    run(b, "motor", HOLES.seconds + 1, STILL, calm({ holes: [hole] }));
+    run(b, "motor", 3, GAS, calm({ holes: [hole] }));
+    expect(toRoute(b.x, b.z).s).toBeGreaterThan(52);
+  });
+});
+
+describe("papan dan atap", () => {
+  const roofRamp = RAMPS[1];
+  const queue = OBSTACLES.filter((o) => o.macet && Math.abs(o.d - roofRamp.d) < 0.5 && o.s > roofRamp.s && o.s < roofRamp.s + 30);
+  it.each(["motor", "suv", "gerobak"] as const)("%s bisa naik ke atap antrean mobil lewat papan", (type) => {
+    const b = at(roofRamp.s - 14, roofRamp.d);
+    let top = 0;
+    let over = 0;
+    for (let i = 0; i < 30 * 9; i++) {
+      stepRide(b, type, { throttle: 1, steer: 0, jump: rampAt(toRoute(b.x, b.z).s + 0.5, roofRamp.d) === 0 && b.y > 1.1 }, calm());
+      top = Math.max(top, b.y);
+      if (queue.some((o) => Math.abs(toRoute(b.x, b.z).s - o.s) < o.halfL) && b.y >= queue[0].h - 0.05) over++;
+    }
+    expect(top).toBeGreaterThan(queue[0].h);
+    expect(over).toBeGreaterThan(6);
+  });
+  it("menabrak mobil dari jalan tidak menembusnya", () => {
+    const o = OBSTACLES.find((x) => x.kind === "mobil" && !x.macet)!;
+    const b = at(o.s - 9, o.d);
+    const seen = run(b, "suv", 4);
+    expect(seen).toContain("tabrak");
+    expect(toRoute(b.x, b.z).s).toBeLessThan(o.s - o.halfL);
+  });
+  it("yang jatuh di antara dua mobil digeser ke samping, tidak terjepit", () => {
+    const [front, back] = queue;
+    for (const type of ["motor", "suv", "gerobak"] as const) for (const off of [-0.6, 0.1, 0.6]) {
+      const b = at((front.s + back.s) / 2, front.d + off);
+      b.y = 1.5;
+      run(b, type, 2, STILL);
+      expect(b.y).toBeLessThan(0.05);
+      expect(Math.abs(toRoute(b.x, b.z).d - front.d), `${type} ${off}`).toBeGreaterThan(front.halfW + VEHICLES[type].halfW - 0.3);
+      run(b, type, 12);
+      expect(toRoute(b.x, b.z).s, `${type} ${off}`).toBeGreaterThan(front.s + front.halfL);
+    }
+  });
+  it("polisi tidur melontarkan sedikit", () => {
+    const b = at(BUMPS[1] - 10, 1.5);
+    const seen = run(b, "motor", 3);
+    expect(seen).toContain("polisiTidur");
+  });
+});
+
+describe("pemain lain", () => {
+  it("tidak bisa ditembus dan tidak mengunci", () => {
+    const b = at(30, 0);
+    const other = { ...at(34, 0), pick: "suv" as const };
+    run(b, "motor", 3, GAS, calm({ others: [other] }));
+    const gap = Math.hypot(b.x - other.x, b.z - other.z);
+    expect(gap).toBeGreaterThan(0.9);
+    run(b, "motor", 3, { throttle: 1, steer: 0.5, jump: false }, calm({ others: [other] }));
+    expect(toRoute(b.x, b.z).s).toBeGreaterThan(36);
+  });
+});
+
+describe("nilai", () => {
+  it("memberi bintang untuk sampai dan untuk titipan", () => {
+    expect(starsFor("evakuasi", 150, 150)).toBe(0);
+    expect(starsFor("menang", 0, 150)).toBe(1);
+    expect(starsFor("menang", 60, 150)).toBe(2);
+    expect(starsFor("menang", 105, 150)).toBe(3);
+  });
+  it("menghitung titipan, bantuan, dan sisa waktu", () => {
+    expect(pointsFor("menang", 10, 2, 400_000)).toBe(10 * POINTS.item + 2 * POINTS.help + 80 * POINTS.second);
+    expect(pointsFor("evakuasi", 10, 0, 100_000)).toBe(10 * POINTS.item);
+    expect(pointsFor("menang", 0, 0, 900_000)).toBe(0);
+  });
+  it("rupa yang tidak ada kembali ke rupa pertama", () => {
+    expect(styleFor("perahu", 3)).toBe(0);
+    expect(styleFor("suv", STYLES.suv.length - 1)).toBe(STYLES.suv.length - 1);
+    expect(ITEMS.kresek.value).toBe(0);
   });
 });

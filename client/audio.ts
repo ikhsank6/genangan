@@ -337,7 +337,6 @@ interface CueSpec { length: number; peak: number; wander?: number; draw: (k: Kit
 /** Lama, puncak akhir, dan bentuk tiap isyarat. Puncak menentukan keras relatifnya. */
 export const CUES: Record<Cue, CueSpec> = {
   klik: { length: 0.08, peak: 0.25, draw: (k) => { k.tone(1500, 0, 0.04, 0.6, { to: 900 }); k.noise(3200, 0, 0.015, 0.4); } },
-  siap: { length: 0.55, peak: 0.4, draw: (k) => { k.metal(0, 659, 0.3); k.metal(0.12, 880, 0.42); } },
   berangkat: {
     length: 1.5, peak: 0.6, draw: (k) => {
       for (const [t, f, g] of [[0, 520, 0.8], [0.16, 520, 0.7], [0.32, 520, 0.8], [0.56, 700, 1], [0.68, 700, 0.9], [0.8, 700, 1], [1.04, 520, 1], [1.16, 700, 1]] as const) k.wood(t, f, g);
@@ -378,7 +377,18 @@ export const CUES: Record<Cue, CueSpec> = {
   antar: { length: 1.1, peak: 0.6, draw: (k) => { k.noise(2600, 0, 0.05, 0.6, { q: 2 }); k.thump(0.02, 210, 0.4); k.coin(0.1); k.coin(0.2, 0.9); k.coin(0.27, 0.8); k.metal(0.42, 1568, 0.6, 0.6); } },
   terbalik: { length: 1.7, peak: 0.85, draw: (k) => { k.tone(210, 0, 0.42, 0.6, { type: "sawtooth", filter: 800, to: 380, vibrato: [13, 30], attack: 0.05 }); k.thump(0.4, 95); k.splash(0.42, 2.4); k.splash(0.72, 1.4, 0.5); } },
   tergelincir: { length: 0.95, peak: 0.6, draw: (k) => { k.noise(1250, 0, 0.55, 1, { to: 760, q: 11, attack: 0.02, hold: 0.25 }); k.tone(1120, 0, 0.5, 0.16, { to: 720, type: "sawtooth", vibrato: [31, 60], hold: 0.2 }); k.splash(0.4, 0.9, 0.7); } },
-  sektor: { length: 2.3, peak: 0.5, draw: (k) => { k.metal(0, 294, 1.8); k.metal(0.28, 440, 1.7, 0.8); k.metal(0.56, 392, 1.7, 0.8); } },
+  // Tiang listrik diketuk batu tiga kali, tanda bahaya banjir di kampung: pipa berongga yang nadanya sedikit beradu.
+  sektor: {
+    length: 2.4, peak: 0.6, draw: (k) => {
+      for (const [t, g] of [[0, 0.85], [0.42, 0.9], [0.84, 1]] as const) {
+        k.noise(5200, t, 0.018, 0.9, { q: 0.7 });
+        k.thump(t, 240, 0.35);
+        k.metal(t, 698, 1.1, g);
+        k.tone(709, t, 0.9, g * 0.55);
+        k.tone(3080, t, 0.3, g * 0.22);
+      }
+    }
+  },
   menang: { length: 2.7, peak: 0.6, draw: (k) => { [392, 440, 523, 587, 659, 784].forEach((f, i) => { k.metal(i * 0.15, f, 0.6, 0.8); k.metal(i * 0.15 + 0.045, f * 1.004, 0.5, 0.4); }); for (const f of [523, 659, 784, 1047]) k.metal(1.0, f, 1.6, 0.6); } },
   kalah: { length: 2.5, peak: 0.55, draw: (k) => { [523, 466, 392, 349].forEach((f, i) => k.metal(i * 0.3, f, 0.8, 0.8)); k.tone(131, 1.2, 1.25, 0.7, { type: "triangle", to: 87, attack: 0.06, hold: 0.3 }); } },
   frasa: { length: 0.32, peak: 0.4, draw: (k) => { k.tone(2350, 0, 0.2, 1, { vibrato: [34, 210], hold: 0.12, attack: 0.012 }); k.noise(2500, 0, 0.19, 0.3, { q: 5, hold: 0.1, attack: 0.012 }); } },

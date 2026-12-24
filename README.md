@@ -1,6 +1,6 @@
 # Banjir Jakarta: Survival Armada
 
-Game co-op di browser untuk 2 sampai 4 orang. Satu armada membawa motor, mobil, dan perahu karet menyeberangi underpass yang terendam sebelum airnya terlalu tinggi. Kedalaman air tidak terlihat dari atas, jadi pemain harus berjalan di depan, menusuk jalan dengan tongkat, dan memberi tahu pengemudi.
+Game survival di browser. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu armada membawa motor, mobil, dan perahu karet menyeberangi underpass yang terendam sebelum airnya terlalu tinggi. Kedalaman air tidak terlihat dari atas, jadi pemain harus berjalan di depan, menusuk jalan dengan tongkat, dan memberi tahu pengemudi.
 
 Klien memakai Three.js. Server memakai Node.js dan Colyseus, dan semua hasil permainan diputuskan di server.
 
@@ -79,7 +79,6 @@ Contoh lengkapnya ada di [deploy/env.example](deploy/env.example).
 | `DB_PATH` | `armada.db` | Berkas SQLite untuk sesi dan hasil |
 | `MAX_ROOMS` | `10` | Jumlah ruang sekaligus |
 | `ROOMS_PER_IP` | `4` | Ruang per alamat |
-| `ARMADA_MIN_PLAYERS` | `2` | Pemain minimal untuk berangkat |
 | `CLIENT_IP_HEADER` | kosong | Header alamat pemain. Isi hanya jika proxy menimpanya |
 | `TURN_URL`, `TURN_SECRET` | kosong | Relay suara, lihat di bawah |
 

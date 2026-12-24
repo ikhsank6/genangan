@@ -3,7 +3,7 @@ import { FINISH_S, SAFE_POSTS, S_MAX, S_MIN, sectorAt, SECTORS, toWorld, TUNNEL 
 import type { HudModel } from "../contracts.ts";
 import type { Dialog, Dialogs } from "./dialog.ts";
 import { h, s, text } from "./dom.ts";
-import { CITIES, COAST, FICTION, MONAS, RING_ROAD, RIVERS, type Geo } from "./map-data.ts";
+import { CITIES, COAST, MONAS, OUR_ROUTE, RING_ROAD, RIVERS, type Geo } from "./map-data.ts";
 
 type Mark = HudModel["marks"][number];
 const REFRESH_MS = 250;
@@ -33,14 +33,10 @@ function city(): SVGSVGElement {
     label("peta-teluk", [828, 82], "Teluk Jakarta"),
     ...RIVERS.map((r) => label("peta-nama-sungai", r.at, r.name, r.turn)),
     ...CITIES.map((c) => label("peta-nama-kota", c.at, c.name)),
-    s("g", { class: "peta-fiksi", transform: `translate(${gx(FICTION[0])} ${gy(FICTION[1])})` }, s("rect", { x: -9, y: -20, width: 18, height: 40 }), s("text", { x: -15, y: 5, "text-anchor": "end" }, "Rute kita")));
+    ...["peta-kita-tepi", "peta-kita"].map((name) => s("path", { class: name, d: `M${line(OUR_ROUTE)}` })), s("text", { class: "peta-nama-kota", x: gx(819) - 12, y: gy(247) + 6, "text-anchor": "end" }, "Rute kita"));
 }
 
-function shapeOf(kind: Mark["kind"]): SVGElement {
-  if (kind === "kendaraan") return s("rect", { x: -13, y: -13, width: 26, height: 26 });
-  if (kind === "titipan") return s("path", { d: "M0 -17L17 0 0 17 -17 0Z" });
-  return s("circle", { r: kind === "saya" ? 17 : 12 });
-}
+const shapeOf = (kind: Mark["kind"]): SVGElement => s("circle", { r: kind === "saya" ? 17 : 12 });
 
 /** Rute digambar dari toWorld(). Tegak di layar sempit, mendatar di layar lebar. */
 class RouteMap {
@@ -70,7 +66,7 @@ class RouteMap {
       return s("g", { class: "rute-pos", transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` }, s("rect", { x: -16, y: -16, width: 32, height: 32, rx: 4 }), s("text", { y: 9, "text-anchor": "middle" }, String(p.id + 1)));
     });
     const whole = road(S_MIN, S_MAX - 5);
-    this.el = s("svg", { class: `peta-rute ${vertical ? "tegak" : "datar"}`, viewBox: vertical ? "-190 -1050 700 1110" : "-70 -400 1180 500", role: "img", "aria-label": "Rute dari Pos Siaga lewat Komplek, Underpass, dan Protokol sampai Flyover." },
+    this.el = s("svg", { class: `peta-rute ${vertical ? "tegak" : "datar"}`, viewBox: vertical ? "-190 -1050 700 1110" : "-70 -400 1180 500", role: "img", "aria-label": `Rute lewat ${SECTORS.map((q) => q.name).join(", ")}, sampai Flyover Kuningan.` },
       s("path", { class: "rute-tepi", d: whole }), s("path", { class: "rute-aspal", d: whole }), s("path", { class: "rute-bawah", d: road(TUNNEL.from, TUNNEL.to) }), ...borders, ...names, ...posts, this.live);
   }
 
@@ -82,9 +78,8 @@ class RouteMap {
 
   draw(marks: readonly Mark[]): void {
     const taken: { x: number; y: number; w: number }[] = [];
-    const rank = { saya: 0, teman: 1, kendaraan: 2, titipan: 3 };
     const gap = this.font + 6;
-    const drawn = [...marks].sort((a, b) => rank[a.kind] - rank[b.kind]).map((m) => {
+    const drawn = [...marks].sort((a, b) => Number(b.kind === "saya") - Number(a.kind === "saya")).map((m) => {
       const [x, y] = this.at(m.s, m.d);
       const name = m.kind === "saya" ? "Kamu" : m.name;
       const w = name.length * this.font * 0.6 + 12;
@@ -118,10 +113,10 @@ export class JakartaMap {
     this.dialog = dialogs.make({ title: "Peta Jakarta", className: "dialog-peta", onOpen: () => this.build() },
       h("div", { class: "peta" },
         h("section", { class: "peta-kanan" }, h("h3", {}, "Rute permainan"), this.where, this.slot,
-          h("ul", { class: "peta-kunci" }, key("saya", "Kamu"), key("teman", "Teman"), key("kendaraan", "Kendaraan"), key("titipan", "Titipan")),
-          h("h4", {}, "Tempat aman"), h("ol", { class: "peta-pos" }, ...SAFE_POSTS.map((p) => h("li", {}, p.name)))),
+          h("ul", { class: "peta-kunci" }, key("saya", "Kamu"), key("teman", "Teman")),
+          h("h4", {}, "Nomor di rute"), h("ol", { class: "peta-pos" }, ...SAFE_POSTS.map((p) => h("li", {}, p.name)))),
         h("section", { class: "peta-kiri" }, h("h3", {}, "Kota"), city(),
-          h("p", { class: "catatan" }, "Skema, bukan untuk navigasi. Rute, nama tempat, dan letaknya di kota ini karangan."))));
+          h("p", { class: "catatan" }, "Skema, bukan untuk navigasi. Rutenya dipadatkan dari jalan asli."))));
     this.narrow.addEventListener("change", () => { if (this.dialog.isOpen) this.build(); });
   }
 

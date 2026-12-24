@@ -91,29 +91,6 @@ export async function busy(btn: HTMLButtonElement, waiting: string, error: HTMLE
   }
 }
 
-/** Kain spanduk dengan lendutan, lipatan, garis cat, dan tali di sudutnya. Digambar ulang saat ukurannya berubah. */
-export function kain(props: Props, ...children: Child[]): HTMLElement {
-  const dasar = s("path", { class: "kain-dasar" });
-  const lipat = s("path", { class: "kain-lipat" });
-  const garis = s("path", { class: "kain-garis" });
-  const alas = s("svg", { class: "kain-alas", "aria-hidden": "true" }, dasar, lipat, garis);
-  const el = h("section", { ...props, class: `kain ${typeof props.class === "string" ? props.class : ""}`.trim() },
-    h("span", { class: "tali tali-kiri", "aria-hidden": "true" }), h("span", { class: "tali tali-kanan", "aria-hidden": "true" }), alas,
-    h("div", { class: "kain-isi" }, ...children));
-  new ResizeObserver(() => {
-    const w = el.clientWidth;
-    const t = el.clientHeight;
-    if (!w || !t) return;
-    alas.setAttribute("viewBox", `0 0 ${w} ${t}`);
-    // Titik kendali kurva dua kali lendutannya: tengah kain turun 12 px di atas dan 16 px di bawah.
-    dasar.setAttribute("d", `M0 0 Q${w / 2} 24 ${w} 0 L${w - 5} ${t - 16} Q${w / 2} ${t + 16} 5 ${t - 16} Z`);
-    garis.setAttribute("d", `M10 12 Q${w / 2} 35 ${w - 10} 12 M14 ${t - 27} Q${w / 2} ${t + 4} ${w - 14} ${t - 27}`);
-    const n = Math.max(1, Math.round(w / 230) - 1);
-    lipat.setAttribute("d", Array.from({ length: n }, (_, i) => `M${((i + 1) * w) / (n + 1)} 20 V${t - 14}`).join(" "));
-  }).observe(el);
-  return el;
-}
-
 /** Jas hujan pemain. Warnanya data identitas, jadi selalu ditemani nama. */
 export function ponco(color: string, className = "ponco"): SVGSVGElement {
   return s("svg", { class: className, viewBox: "0 0 24 24", "aria-hidden": "true" },

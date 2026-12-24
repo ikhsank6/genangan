@@ -1,134 +1,146 @@
-# Arah desain: komik hujan
+# Arah desain: pilih warga, langsung jalan
 
-Dipilih pemilik proyek pada 24 Desember 2026. Awalnya "spanduk warung tenda", lalu tata letaknya diganti menjadi gaya game anime Jepang. Cat, warna, dan bahasa spanduk tetap. Kartu kain putih di tengah layar tidak dipakai lagi.
+Dipilih pemilik proyek pada 24 Desember 2026, malam, dengan contoh layar pilih tokoh dari sebuah game balap: "seperti ini karakter designnya", "layout game nya juga", "simple dan playfull, jangan ribet2". Ini menggantikan arah "layar ikut kebanjiran" (garis air, jadwal ronda, dan papan duga di menu).
 
-**Pembacaan desain:** game co-op browser untuk kelompok teman 15–35 tahun, ditata seperti layar game anime: tokoh dan kendaraan 3D besar di layar, bidang teks dipotong miring, dan garis air yang naik.
-Dial: ENERGY 3 / RHYTHM 3 / MOTION 2. Khusus HUD saat bermain: ENERGY 2, karena pemain sedang membaca kedalaman air.
+**Pembacaan desain:** game survival santai di browser untuk usia 15–35 tahun, bergaya layar pilih tokoh: satu tokoh besar yang ekspresif, satu nama raksasa miring, dan sedikit sekali pilihan.
+Dial: ENERGY 3 / RHYTHM 1 / MOTION 2. RHYTHM 1 disengaja: semua layar memakai susunan yang sama supaya sekali belajar langsung paham.
 
-## Dua motif
+Yang diambil dari contoh hanya cara menyusunnya. Tokoh, nama, warna, dan hurufnya milik kita sendiri.
 
-1. **Potongan searah hujan.** Semua bidang miring dipotong 10° dari tegak, condong ke kanan atas (`/`), sama dengan arah jatuh hujan di adegan. Hanya satu sudut di seluruh game. Bidang bisa menjorok keluar tepi layar.
-2. **Garis air.** Garis bergelombang yang memotong gambar atau huruf. Bagian di bawahnya terendam: warnanya berubah menjadi air dan bergeser sedikit. Selalu berarti jumlah: kedalaman di pengukur, persen di layar muat, kemajuan di aksi tahan. Satu-satunya pemakaian tanpa angka adalah nama game di beranda.
+## Aturan paling penting: simpel
 
-Yang membuatnya milik Jakarta: umbul-umbul (spanduk tegak di tiang bambu) menggantikan teks tegak huruf Jepang, dan kata bunyi memakai kata kita sendiri: Mogok, Bruk, Byur, Gubrak.
-Tidak meniru game tertentu. Hindari kombinasi merah-hitam-putih dengan huruf guntingan, dan hindari tulisan Jepang sebagai hiasan.
+1. Satu layar menjawab satu pertanyaan. Beranda: siapa kamu. Lobi: naik apa. Bermain: seberapa dalam. Hasil: sampai atau tidak.
+2. Paling banyak satu kalimat penjelasan di tiap layar.
+3. Satu tombol kuning di tiap layar.
+4. Hal yang jarang dipakai (kode, pengaturan, bengkel, peta) cukup tombol kecil di kanan atas.
+5. Kalau ragu sesuatu perlu tampil, jangan ditampilkan.
+
+## Susunan tunggal
+
+```text
+Banjir Jakarta                                             Ikut teman   Pengaturan
+
+                                                      (tokoh 3D besar, seluruh badan,
+Pilih warga            <- kuning, miring               bergaya, dengan kendaraannya.
+SARI                   <- raksasa, putih, miring       Jalanan di belakangnya cerah dan
+Kurir malam. Belum pernah telat.                       terlihat utuh)
+┌strip─────────────────────────────────/
+│ Laju 9     Tahan air 3   Muatan 2   /   <- hanya di lobi
+└────────────────────────────────────/
+/wajah/ /wajah/ /WAJAH/ /wajah/ /wajah/ /wajah/   <- petak; terpilih = kuning
+Nama kamu [________]   /▓▓ Main ▓▓/
+```
+
+- Semua isi rata kiri dalam satu kolom selebar paling banyak 46% layar. Tokoh memakai sisanya dan boleh setinggi layar.
+- Di belakang kolom kiri ada gradasi biru tua yang memudar ke kanan. Tugasnya satu: membuat teks putih terbaca di atas adegan. Tidak ada kotak, kartu, atau garis tepi di belakang teks.
+- **Kata kecil di atas nama** (kuning, miring) berisi perintah layar itu: "Pilih warga", "Pilih kendaraan". Bukan hiasan.
+- **Nama raksasa**: 800, huruf besar semua, miring 10°, putih, tanpa garis tepi. Di 1280 px tingginya kira-kira 110 px.
+- **Strip nilai**: satu bilah biru tua dengan ujung kanan miring. Tiap nilai: kata, angka, dan 10 ruas. Angkanya dari `specFor()`, tidak pernah karangan. Nilai terbaiknya kuning.
+- **Petak pilihan**: persegi miring 6° berisi potret 3D dan nama di bawahnya. Terpilih: latar kuning, teks biru tua, sedikit lebih besar. Yang lain biru tua.
+- Setiap memilih: nama berganti dengan hentakan 160 ms, tokoh bergaya (melambai, mengepal, berkacak pinggang). Itu saja geraknya.
+
+| Layar | Kata kecil | Nama raksasa | Kalimat | Strip | Petak | Tombol kuning |
+|---|---|---|---|---|---|---|
+| Beranda | Pilih warga | nama tokoh | satu kalimat tentangnya | tidak ada | 6 tokoh | Main |
+| Lobi | Pilih kendaraan | MOTOR | "Lincah, tapi gampang mogok." | Laju, Tahan air, Muatan, Ringan | 4 kendaraan + Menumpang | Berangkat |
+| Hasil | 14 menit 12 detik | SAMPAI | satu kalimat kejadian asli terpenting | Titipan, Uang, Jarak, Bintang | wajah regu dan gelarnya | Main lagi |
+| Muat, galat | tidak ada | MUAT / PUTUS | satu kalimat | persen muat | tidak ada | hanya saat galat |
+
+- Beranda: isian nama dan tombol "Main" sebaris di bawah petak. "Ikut teman" membuka satu isian kode. Datang lewat tautan: tombolnya "Ikut".
+- Lobi: rupa kendaraan dipilih dengan petak kecil di sebelah nama, tanpa judul. Alat sudah terisi bawaan. Kanan atas: wajah regu, "Ajak teman", "Bawaan" (alat dan bengkel dalam satu laci), "Menu".
+- Semua warga sama kuat. Karena itu beranda tidak punya strip nilai.
+
+## Bermain
+
+```text
+UNDERPASS MAMPANG                                              07:42   Peta  Menu
+Halte Patra Kuningan 85 m lagi
+
+                                  (jalan)
+
+/wajah/ /wajah/                E  Keringkan mesin                       30 cm
+                               1 Tongkat   2 Penanda            ▰▰▰▰▰▰▱▱▱▱ mogok 45
+                                                                       33 km/jam
+```
+
+- Empat sudut, tidak ada panel. Teks putih dengan bayangan keras biru tua supaya terbaca di atas adegan.
+- **Kedalaman** adalah angka terbesar. Ruasnya terisi sampai batas mogok. Mendekati batas menjadi kuning, lewat batas menjadi merah dan ditulis "Mogok".
+- Regu memakai petak yang sama dengan beranda, lebih kecil. Keadaannya ditulis satu kata di bawah wajah: mogok, hanyut, tersangkut.
+- Uang dan titipan hanya muncul 4 detik saat berubah, dan ada di menu.
+- Potongan kejadian dan kartu babak tetap ada, memakai huruf raksasa yang sama, paling lama 1,5 detik.
+
+## HP
+
+- Tegak 390 px: tokoh di setengah atas, kolom teks di setengah bawah dengan gradasi dari bawah. Petak digeser ke samping. Tombol kuning selebar layar dan selalu terlihat.
+- Saat bermain: nama tempat dan kedalaman di atas, dua ibu jari bebas.
+- Mendatar 844 × 390: susunan desktop, tanpa kalimat penjelasan.
 
 ## Warna
 
-| Nama | Hex | Peran | Alasan |
-|---|---|---|---|
-| Kain | `#f1f4ee` | Teks di atas biru, bidang terang | Kain putih yang terkena cahaya hujan, bukan krem |
-| Biru cat | `#17357a` | Bidang, teks di atas kain | Cat huruf paling umum di spanduk, kontras tinggi di kain |
-| Biru tua | `#0e2352` | Bayangan keras, bidang di atas adegan terang | Turunan biru cat |
-| Merah cat | `#bf1f1c` | Nama game, bahaya | Cat huruf utama nama warung |
-| Kuning lampu | `#ffc52e` | Aksen tunggal | Lampu petromaks. Hanya untuk aksi utama dan nilai yang harus dilihat sekarang |
+| Nama | Hex | Peran |
+|---|---|---|
+| Putih kain | `#f1f4ee` | Teks |
+| Biru tua | `#0e2352` | Gradasi, strip, petak, teks di atas kuning |
+| Biru cat | `#17357a` | Petak saat disentuh, laci |
+| Kuning lampu | `#ffc52e` | Yang sedang dipilih dan tombol utama. Tidak untuk hal lain |
+| Merah cat | `#bf1f1c` | Bahaya, selalu bersama kata |
 
-Air di pengukur memakai `#7fa3e0`. Tema tetap, tanpa pilihan terang/gelap. Warna jas hujan pemain adalah data identitas: dipakai di bingkai wajah dan pelat nama, bukan bagian palet.
+Warna jas hujan tokoh adalah penanda pemain: dipakai di pakaiannya, pelat nama di atas kepala, dan garis bawah petaknya. Tema tetap, tanpa pilihan terang/gelap, karena latarnya adegan senja yang sama.
 
 ## Huruf
 
-- **Plus Jakarta Sans** untuk semua teks, dipilih pemilik proyek. Dibuat untuk identitas kota Jakarta, jadi cocok dengan tempat ceritanya.
-- Satu keluarga, dibedakan lewat bobot dan ukuran yang berjauhan: 800 berukuran sangat besar untuk satu kata utama di tiap layar, 600 untuk tombol dan nilai, 500 untuk teks biasa.
-- Kata utama boleh dimiringkan 10° bersama bidangnya. Teks yang dibaca dan isian tetap tegak.
-- Angka memakai `tabular-nums`. Font disimpan di proyek (lisensi OFL).
+**Plus Jakarta Sans** untuk semua teks, dipilih pemilik proyek. Dua peran saja: 800 miring untuk nama raksasa, kata kecil, angka, dan tombol; 500 tegak untuk kalimat dan isian. Angka memakai `tabular-nums`. Huruf besar semua hanya untuk nama raksasa.
 
-## Tata letak
+## Bentuk
 
-Adegan 3D selalu memenuhi layar dan terlihat minimal 55% di layar 1280 × 720. Tidak ada panel di tengah layar, tidak ada kisi kartu yang ukurannya sama, dan tidak ada kotak berisi kotak.
+Miring searah hujan untuk yang bisa dipilih dan nama raksasa. Kalimat dan isian tegak. Tanpa pil, tanpa kaca buram, tanpa pendar, tanpa bayangan lembut.
 
-### Beranda
+## Cerita di layar
 
-```text
-Banjir                                   (tokoh pemain memakai ponco
-   Jakarta   ~~garis air~~                warna pilihan, berdiri di air
-Survival Armada                           di samping motor, menghadap kamera)
+Kalimat fakta hanya dari `docs/riset-cerita.md`. Kartu babak: nama jalan raksasa dan satu kalimat.
 
-/ Nama kamu ______________ /
-/ ◆ ◆ ◆ ◆ ◆ ◆  Biru /
-/▓▓▓▓ Buat armada ▓▓▓▓▓▓▓▓▓/        <- menjorok dari tepi kiri, paling besar
-  /▓ Kode K7RM2X ▓▓ Masuk /
-    / Pengaturan /
-Ini hanya permainan. ...
-```
+| Saat | Kalimat |
+|---|---|
+| Babak 1, PONDOK KARYA | Ada yang ke kantor naik perahu karet. Kita coba dulu yang ada. |
+| Babak 2, UNDERPASS MAMPANG | Pompanya menyala, airnya belum habis. |
+| Babak 3, RASUNA SAID | Cuma satu lajur yang dangkal. Gantian. |
+| SAMPAI | Flyover Kuningan, kering. Tinggal absen. |
+| DIJEMPUT | Tim penolong datang duluan. Kantor sudah dikabari. |
+| MOGOK SEMUA | Naik ke tempat kering dulu. |
 
-- Nama game dua baris sangat besar di kiri atas, baris kedua masuk ke kanan mengikuti kemiringan. Separuh bawah "Jakarta" terendam garis air.
-- Menu berupa bilah yang keluar dari tepi kiri, bertangga mengikuti kemiringan, makin ke bawah makin kecil sesuai kepentingan.
-- Mengganti warna jas hujan langsung mengganti ponco tokoh 3D di kanan. Daftar empat kendaraan pindah ke lobi.
+Peringatan "Ini hanya permainan, bukan info banjir. Di dunia nyata, jangan diterobos." tetap ada, kecil, di bawah beranda.
 
-### Lobi
+## Yang wajib
 
-```text
-Kode MQL96X  Salin  Bagikan                              Peta  Menu  Keluar
-/ Kendaraan / Alat / Bengkel /
-/▓ Motor ▓▓/                                        Motor        <- sangat besar,
- / Mobil /             (tokoh dan kendaraan          Bebek lawas    di belakang model
-  / Gerobak /           pilihan, 3D, besar)          Batas air ▰▰▰▱▱ 0,30 m
-   / Perahu karet /                                  Laju      ▰▰▰▰▱
-    / Menumpang /                                    Kelebihan. Kekurangan.
-                 / gaya / gaya / gaya / gaya /
-[/wajah Uji Satu, siap/][/wajah/][/Ajak teman/][/Ajak teman/]   /▓ Siap ▓/ Berangkat /
-```
+Kontras WCAG AA, target sentuh 44 px, bisa dipakai dengan papan ketik (panah berpindah petak, Enter memilih), garis fokus mengikuti bentuk petak, `prefers-reduced-motion` mematikan hentakan, bahaya selalu disertai kata.
 
-- Layar pilih kendaraan, bukan formulir: nama kendaraan sangat besar di belakang model 3D-nya, dan angka asli dari `VEHICLES`.
-- Regu di bawah selalu empat bingkai miring berisi wajah 3D. Bingkai kosong adalah tombol "Ajak teman" yang menyalin tautan.
-- "Jalan-jalan" menyembunyikan semua pilihan dan mengembalikan kamera ke belakang pemain.
+## Warga (tokoh pemain)
 
-### Bermain
+Enam orang, satu warna satu orang. Memilih tokoh sama dengan memilih warna, jadi server tidak berubah. Badannya dilebih-lebihkan: kepala besar, tangan dan sepatu besar, siluet yang berbeda-beda. Rambut berupa gumpalan tebal, alis tebal, senyum lebar.
 
-```text
-/ 1  Komplek Tirta Asri /  Titipan 0/7, Rp0          00:04  Air +1 cm/mnt  Peta  Menu
-                                                                                |umbul|
-                                                                                | rute|
-                        (potongan kejadian, sebentar)                           |     |
+| Warna | Nama | Siapa | Siluet |
+|---|---|---|---|
+| Merah | Sari | Kurir malam. Belum pernah telat. | Tegap, rambut ikal pirang kecokelatan sebahu, jas hujan diikat di pinggang, sepatu bot |
+| Kuning | Jaja | Tukang parkir. Hafal semua lubang. | Pendek gempal, topi rimba, kumis, peluit |
+| Biru | Rojak | Ojek pangkalan. Tahu jalan tikus. | Jangkung kurus, jambul, jaket digulung |
+| Hijau | Bu Tini | Tukang sayur. Banjir tetap jualan. | Berkerudung, badan bulat, sepatu bot |
+| Ungu | Dewa | Anak band. Gitarnya sudah diungsikan. | Kurus, rambut berduri, tanpa lengan |
+| Oranye | Pak Gino | Relawan RT. Pensiun cuma di kertas. | Besar, janggut putih, rompi pelampung |
 
-
-/wajah/ Uji Satu                 / E  Naik dan menyetir /          (kendaraan tampak samping,
-/wajah/ Rani, mogok              / 1 Tongkat / 2 Penanda /          garis air naik ke knalpot)
-                                                                    33 km/jam   Gas ▰▰▰▱
-```
-
-- **Pengukur air = gambar kendaraan dari samping** dengan garis air pada tinggi yang benar dan tanda di knalpot. Saat berjalan kaki, gambarnya tubuh pemain. Ini yang paling besar di HUD. Laju, gas, dan basah menempel di sini, tidak di panel lain.
-- Rute berupa umbul-umbul tegak di tepi kanan: bawah = Pos Siaga, atas = flyover, dengan tanda tiap pemain.
-- Regu berupa wajah dalam bingkai miring di kiri bawah. Wajahnya ikut panik saat pemiliknya mogok, tersangkut, atau hanyut, dan selalu ditemani kata.
-- Aksi muncul di bawah tokoh, bukan di sudut.
-- **Potongan kejadian:** bidang miring menyapu dari kanan berisi wajah dan satu kata bunyi (Mogok, Bruk, Byur, Gubrak) serta nama. Tinggi paling banyak 120 px, di antara 14% dan 34% tinggi layar, 1,4 detik, satu setiap kali, tidak menghalangi klik, dan tidak pernah menutup tokoh. Jenis yang sama paling cepat muncul lagi setelah 8 detik.
-- **Kartu babak** saat masuk sektor baru: angka babak sangat besar di belakang nama sektor, 2 detik, di sepertiga atas.
-- Hitung mundur: angka memenuhi tinggi layar, dipotong garis air yang turun.
-
-### Hasil
-
-- Kata utama sangat besar menurut hasilnya, regu berdiri 3D di depan kamera, dan tiap pemain mendapat bidang miring dengan satu gelar dari catatan aslinya (paling banyak mendorong, menemukan lubang, mengantar, membantu mogok). Tanpa catatan, tanpa gelar.
-- Rincian skor, titipan, dan tabel kerja tim ada di bawahnya dan bisa digulir.
-
-### HP
-
-- Tegak 390 px: nama game di atas, tokoh di tengah, bilah menu menempel di bawah selebar layar. Lobi: model di atas, jenis kendaraan menjadi baris yang bisa digeser, rincian di bawahnya, tombol siap selalu terlihat.
-- Saat bermain, pengukur air pindah ke tengah atas dan regu tinggal wajahnya, supaya dua ibu jari bebas.
-
-## Bentuk dan gerak
-
-- Bidang miring bersudut tajam. Isian teks tegak bersudut 4 px supaya jelas bisa diisi. Tidak ada bentuk pil.
-- Bayangan hanya berupa potongan keras biru tua yang digeser, tanpa blur, dan hanya di bawah aksi utama serta kata utama. Tanpa kaca buram dan tanpa pendar.
-- Garis fokus mengikuti bentuk miringnya, bukan terpotong olehnya.
-- Pembuka layar: bilah masuk bergiliran sepanjang arah hujan, seluruhnya selesai dalam 450 ms. Selain itu gerak hanya jawaban atas tindakan atau kejadian. Garis air bergerak pelan. Semua gerak diganti tampil langsung pada `prefers-reduced-motion`.
-
-## Yang tetap berlaku di HUD
-
-- Teks selalu di atas bidang pekat, tidak langsung di atas adegan. Pengecualian: kata sangat besar dengan garis tepi.
-- Kuning hanya untuk nilai yang butuh tindakan sekarang. Bahaya selalu disertai kata, tidak hanya warna.
-- Ikon hanya untuk status yang harus terbaca dari jauh. Sisanya kata.
+Semuanya karangan. Tanpa seragam instansi, tanpa logo.
 
 ## Dunia 3D: anime cel-shading
 
 - Cahaya bertingkat tiga (`client/world/toon.ts`), garis tepi biru tinta `#1a1838`, warna jenuh. Hujan tidak berarti abu-abu: senja biru, merah muda, dan jingga, lalu malam nila.
-- Sumber warna di jalan: etalase minimarket, papan neon, spanduk pecel lele, dan lampu rem. Semuanya memantul memanjang di air. Nama toko fiktif.
-- Karakter bertubuh ramping dengan tangan dan kaki besar: ponco plastik tembus pandang sewarna pilihan pemain, celana digulung, sandal jepit, sebagian memakai helm ojek tanpa merek.
+- Sumber warna di jalan: etalase minimarket, papan neon, spanduk pecel lele, dan lampu rem. Semuanya memantul memanjang di air. Nama toko karangan, nama jalan dan halte asli.
+- Warga di pinggir jalan dan mobil macet membuat jalannya hidup: orang lewat berpayung, yang main gaple, memancing, nongkrong di minimarket, dan sopir yang menunggu di atap mobilnya. Antrean mobil adalah rintangan sungguhan (`OBSTACLES`, `macet`), dan selalu menyisakan celah selebar mobil.
 - Bahasa komikal: asap hitam berbentuk simbol saat mogok, garis biru di dahi saat panik, garis kecepatan saat perahu terbawa arus. Semua efek punya arti di permainan. Garis kecepatan mati pada `prefers-reduced-motion`.
+- Babak pertama punya warung mie ayam yang tetap buka dengan pembeli di atas kursi, warga yang memancing dari teras, dan papan ongkos ojek gerobak. Semuanya dari kejadian nyata.
 - Model motor dan mobil mengikuti bentuk yang umum di Jakarta, tanpa logo dan nama produk.
 
 ## Gambar
 
-Semua gambar di menu dan HUD berasal dari model 3D di dalam game: potret kendaraan, tampak samping untuk pengukur air, dan wajah pemain. Tidak ada logo: nama game ditulis sebagai teks.
+Semua gambar di menu dan HUD berasal dari model 3D di dalam game: potret warga, potret kendaraan, dan wajah regu. Tidak ada logo: nama game ditulis sebagai teks.
 
 ## Bahasa
 

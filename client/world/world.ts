@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { clamp, headingAt, lerp, smoothstep, toRoute, TUNNEL } from "../../shared/map.ts";
+import { clamp, headingAt, lerp, smoothstep, toRoute, toWorld, TUNNEL } from "../../shared/map.ts";
 import { mulberry } from "./builder.ts";
-import { Decor, type Lamp } from "./decor.ts";
+import { Decor, type Lamp, type Porch } from "./decor.ts";
 import { signTexture, windowTexture } from "./signs.ts";
 import { haloTexture, outlineFar, smoothNormals, toon, wetLine, wetUniform } from "./toon.ts";
 import { asphaltTexture, chunkCount, chunkRange, roadGeometry, waterGeometry } from "./terrain.ts";
@@ -14,7 +14,7 @@ export const QUALITY: Record<Quality, { pixelRatio: number; rain: number; detail
   tinggi: { pixelRatio: 2, rain: 3200, detail: 1, lamps: 5, mirror: 8, clouds: 1, antialias: true }
 };
 
-/** Arah pusat kota di cakrawala, searah Jalan Protokol. */
+/** Arah pusat kota di cakrawala, searah Jalan Rasuna Said. */
 const SKYLINE_AT = headingAt(820);
 
 /** Suasana dari senja (0) ke malam deras (1). */
@@ -22,8 +22,18 @@ const DUSK = { top: "#2f5fc4", mid: "#c98bd0", horizon: "#ffb27a", fog: "#d7a3bd
 const NIGHT = { top: "#101a5c", mid: "#3a2f86", horizon: "#a34f9a", fog: "#39357e", hemi: "#8f9bff", ground: "#4b3f7c", sun: "#a9c0ff", light: 1.75, sunLight: 1.1, water: "#a9a2dc", sky: "#5a58c0", density: 0.0135 };
 export const NIGHT_MINUTES = 11;
 
+/** Lebih jauh dari ini garis tepi tidak lagi terbaca. */
+const INK_DISTANCE = 45;
+/** Kabut di jarak ini menyisakan sekitar 6% warna benda. */
+const FOGGED = 1.7;
+
+/** Satu potong rute. `far` = menara, yang siluetnya tetap terbaca di dalam kabut. */
+interface Slab { x: number; z: number; reach: number; near: THREE.Mesh[]; far: THREE.Mesh[]; inks: THREE.Mesh[] }
+
 const mixColor = (out: THREE.Color, a: string, b: string, t: number): THREE.Color => out.set(a).lerp(scratch.set(b), t);
 const scratch = new THREE.Color();
+const view = new THREE.Frustum();
+const matrix = new THREE.Matrix4();
 
 export class World {
   readonly scene = new THREE.Scene();
@@ -35,11 +45,12 @@ export class World {
   night = 0;
   private readonly hemi = new THREE.HemisphereLight(0xffffff, 0x555555, 1.5);
   private readonly sun = new THREE.DirectionalLight(0xffffff, 1.2);
-  private readonly inks: THREE.Mesh[] = [];
+  private readonly slabs: Slab[] = [];
   /** Lampu bergerak, misalnya lampu depan dan lampu rem kendaraan pemain. */
   readonly moving: Lamp[] = [];
   private readonly lampLights: THREE.PointLight[] = [];
   private readonly lamps: Lamp[];
+  readonly porches: readonly Porch[];
   private readonly glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   private readonly tower = toon({ emissive: 0xffffff, emissiveMap: windowTexture(mulberry(5)) });
   private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
@@ -139,26 +150,35 @@ export class World {
     const halo = new THREE.MeshBasicMaterial({ vertexColors: true, map: haloTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const decor = new Decor(chunkCount);
     this.lamps = decor.lamps;
+    this.porches = decor.porches;
     for (let i = 0; i < chunkCount; i++) {
       const [from, to] = chunkRange(i);
-      this.scene.add(new THREE.Mesh(roadGeometry(from, to), road));
+      const a = toWorld(from, 0);
+      const b = toWorld(to, 0);
+      const slab: Slab = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, reach: Math.hypot(a.x - b.x, a.z - b.z) / 2, near: [], far: [], inks: [] };
+      this.slabs.push(slab);
       const water = new THREE.Mesh(waterGeometry(from, to), this.water);
       water.renderOrder = 2;
-      this.scene.add(water);
+      slab.near.push(new THREE.Mesh(roadGeometry(from, to), road), water);
       const c = decor.chunks[i];
       for (const [part, material] of [[c.solid, solid], [c.glow, this.glow], [c.tower, this.tower], [c.sign, sign], [c.neon, neon], [c.halo, halo]] as const) {
         if (part.empty) continue;
         const mesh = new THREE.Mesh(part.geometry(), material);
         mesh.matrixAutoUpdate = false;
         if (part === c.halo) mesh.renderOrder = 4;
-        this.scene.add(mesh);
+        (part === c.tower ? slab.far : slab.near).push(mesh);
         if (part !== c.solid && part !== c.tower) continue;
         smoothNormals(mesh.geometry);
         const ink = new THREE.Mesh(mesh.geometry, outlineFar);
         ink.matrixAutoUpdate = false;
-        this.inks.push(ink);
-        this.scene.add(ink);
+        slab.inks.push(ink);
       }
+      for (const o of [...slab.near, ...slab.far]) {
+        o.geometry.computeBoundingBox();
+        // Muka air naik di shader, bukan di geometrinya.
+        o.geometry.boundingBox!.expandByScalar(1);
+      }
+      this.scene.add(...slab.near, ...slab.far, ...slab.inks);
     }
     for (let i = 0; i < 5; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 26, 1.6);
@@ -186,7 +206,6 @@ export class World {
     const q = QUALITY[this.quality];
     this.water.uniforms.uDetail.value = q.detail;
     this.sky.material.uniforms.uClouds.value = q.clouds;
-    for (const ink of this.inks) ink.visible = this.quality !== "rendah";
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
     this.resize();
   }
@@ -260,10 +279,28 @@ export class World {
   }
   readonly focus = new THREE.Vector3();
 
+  /**
+   * Potongan rute yang sudah larut dalam kabut tidak digambar, dan garis tepi hanya untuk yang dekat.
+   * Kotak dipakai karena bola pembungkus satu potong rute hampir selalu menyentuh layar, juga yang di belakang kamera.
+   */
+  private cull(eye: THREE.Vector3): void {
+    view.setFromProjectionMatrix(matrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
+    const seen = (o: THREE.Mesh): boolean => view.intersectsBox(o.geometry.boundingBox!);
+    const sight = FOGGED / this.fog.density;
+    const inked = this.quality === "rendah" ? -1 : INK_DISTANCE;
+    for (const q of this.slabs) {
+      const away = Math.max(0, Math.hypot(q.x - eye.x, q.z - eye.z) - q.reach);
+      for (const o of q.near) o.visible = away < sight && seen(o);
+      for (const o of q.far) o.visible = seen(o);
+      for (const o of q.inks) o.visible = away < inked && seen(o);
+    }
+  }
+
   render(dt: number): void {
     this.time += dt;
     this.updateLamps(this.focus);
     const eye = this.camera.position;
+    this.cull(eye);
     this.sky.position.copy(eye);
     this.sun.target.position.copy(eye);
     this.sun.position.set(eye.x - 40, 60, eye.z + 30);

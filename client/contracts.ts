@@ -1,7 +1,7 @@
 // Batas antarbagian klien. Tiap modul memakai tipe di sini, bukan isi modul lain.
-import type { Group, Object3D, PerspectiveCamera, Scene, Vector3 } from "three";
-import type { ItemKind, ToolId, UpgradeId, VehicleType } from "../shared/config.ts";
-import type { Anim, ArmadaView, MatchResult, ServerEvents } from "../shared/state.ts";
+import type { Group, Object3D, PerspectiveCamera, Scene } from "three";
+import type { ItemKind, VehicleType } from "../shared/config.ts";
+import type { ArmadaView, MatchResult, RideMode, ServerEvents } from "../shared/state.ts";
 
 export type Quality = "rendah" | "sedang" | "tinggi";
 
@@ -16,8 +16,6 @@ export interface Settings {
   look: number;
   /** "tekan" = tahan V untuk bicara, "terbuka" = mikrofon terus aktif setelah dinyalakan. */
   voiceMode: "tekan" | "terbuka";
-  /** Tekan sekali untuk mulai dan sekali untuk berhenti, pengganti menahan E. */
-  toggleHold: boolean;
   reducedShake: boolean;
 }
 export interface SettingsStore {
@@ -69,22 +67,15 @@ export interface AppActions {
   createArmada(): Promise<void>;
   joinArmada(code: string): Promise<void>;
   leave(): void;
-  pickVehicle(type: VehicleType | "", style: number): void;
-  pickTools(a: ToolId, b: ToolId): void;
-  setReady(ready: boolean): void;
+  pickVehicle(type: VehicleType, style: number): void;
+  /** Siapa pun di ruang boleh memulai dan mengulang. */
   start(): void;
   again(): void;
+  /** Hanya tuan rumah. */
   kick(id: string): void;
   mute(id: string, muted: boolean): void;
-  buyUpgrade(id: UpgradeId): void;
   chat(text: string): void;
   phrase(index: number): void;
-  startEngine(): void;
-  horn(): void;
-  useTool(): void;
-  switchTool(slot: 0 | 1): void;
-  /** Tombol konteks. Ketuk pendek = naik/ambil, tahan = dorong/keringkan. */
-  context(down: boolean): void;
   talk(on: boolean): void;
   readonly touch: TouchSink;
   readonly stage: Stage;
@@ -93,24 +84,25 @@ export interface AppActions {
 }
 /** Adegan 3D di belakang menu. UI memberi tahu apa yang sedang dipilih, game yang menata kamera dan modelnya. */
 export interface Stage {
-  /** Bagian layar yang bebas dari menu, 0..1 dari kiri atas. Tokoh dan kendaraan dibingkai di sini. */
+  /** Bagian layar yang bebas dari menu, 0..1 dari kiri atas. Tokoh setinggi area ini, kendaraannya di kanan belakangnya. */
   frame(area: { x: number; y: number; w: number; h: number }): void;
   /** Beranda: warna jas hujan tokoh. */
   color(hex: string): void;
-  /** Lobi: kendaraan yang sedang dilihat. Kosong = tokoh saja. */
+  /** Lobi: kendaraan yang sedang dilihat. Kosong = tokoh saja, untuk beranda. */
   vehicle(type: VehicleType | "", style: number): void;
-  /** Lobi: true = kamera menghadap tokoh, false = pemain berjalan bebas dengan kamera di belakangnya. */
-  posing(on: boolean): void;
 }
+/** Tombol di layar sentuh. Nilainya bertahan sampai diganti. */
 export interface TouchSink {
-  /** Joystick, −1..1. moveY positif = maju. */
-  move(x: number, y: number): void;
+  /** −1 kiri .. 1 kanan. */
+  steer(v: number): void;
+  /** 1 gas, −1 rem dan mundur, 0 lepas. */
   gas(v: number): void;
-  /** Geseran layar dalam piksel. */
-  look(dx: number, dy: number): void;
+  jump(): void;
+  /** Tombol E: true saat ditekan, false saat dilepas. Menahannya sama dengan mengetuk berulang. */
+  assist(down: boolean): void;
 }
 
-export type TagMark = "" | "mogok" | "terperosok" | "tolong" | "terbalik" | "bicara";
+export type TagMark = "" | "mogok" | "nyangkut" | "sampai" | "bicara";
 export interface HudTag {
   id: string;
   name: string;
@@ -129,77 +121,84 @@ export interface HudTeam {
   id: string;
   name: string;
   color: string;
-  /** Kalimat pendek: "menyetir motor", "mendorong", "menyambung ulang 48 dtk". */
+  /** Kalimat pendek: "di depan 40 m", "mogok", "sudah sampai", "menyambung ulang 48 dtk". */
   doing: string;
   ping: number;
   lost: boolean;
   speaking: boolean;
   muted: boolean;
   me: boolean;
-  helmet: boolean;
   mood: Expression;
 }
-export interface HudVehicle {
-  type: VehicleType;
-  style: number;
-  label: string;
-  engine: "tanpa" | "hidup" | "batuk" | "mogok" | "mati";
-  wet: number;
-  damage: number;
-  throttle: number;
-  /** km/jam */
-  speed: number;
-  /** Tinggi lubang knalpot, null untuk kendaraan tanpa mesin. */
-  exhaust: number | null;
-  driver: boolean;
-  tilt: number | null;
-}
+/** Yang bisa dilakukan tombol E sekarang. */
+export type HudPrompt = null | { kind: "hidupkan" } | { kind: "bantu"; name: string };
 export interface HudModel {
-  sectorName: string;
+  /** Nama jalan di posisi pemain. */
+  place: string;
+  /** Tempat bernama berikutnya di depan, null sesudah yang terakhir. */
+  next: { name: string; meters: number } | null;
   /** 0..1 sepanjang seluruh rute. */
   progress: number;
-  risePerMin: number;
   elapsedMs: number;
   countdownMs: number;
-  /** Kedalaman air di kaki atau kendaraan pemain, meter. */
+  /** Sisa waktu sesudah orang pertama sampai, 0 = belum ada. */
+  lastCallMs: number;
+  vehicle: VehicleType;
+  /** Air di roda, meter, sudah dikurangi tinggi lompatan. */
   depth: number;
-  vehicle: HudVehicle | null;
-  tools: readonly { id: ToolId; left: number | null; active: boolean }[];
-  tap: string;
-  hold: string;
-  /** 0..1 untuk aksi tahan yang sedang berjalan, atau -1. */
-  effort: number;
-  /** Peringatan mendesak satu baris, misalnya "Tersangkut di lubang, 12 dtk". */
-  alert: string;
-  carrying: string;
-  /** Titipan yang sudah di posko dan jumlah semuanya. */
-  delivered: number;
-  items: number;
-  money: number;
+  /** Batas aman mesin, meter. null = tidak bisa mogok, bar Basah tidak ditampilkan. */
+  limit: number | null;
+  /** 0..100 */
+  wet: number;
+  /** km/jam */
+  speed: number;
+  mode: RideMode;
+  /** Detik kebal tersisa, untuk kresek knalpot. */
+  shield: number;
+  prompt: HudPrompt;
+  /** Titipan yang terkumpul bersama dan jumlah semuanya. */
+  score: number;
+  total: number;
+  /** 0 = belum sampai. */
+  arrivedMs: number;
   team: readonly HudTeam[];
   tags: readonly HudTag[];
   mic: "mati" | "siap" | "bicara" | "gagal" | "tidak-ada";
   link: "tersambung" | "menyambung";
   /** Posisi untuk peta: jarak rute s dan geser d. */
-  marks: readonly { id: string; kind: "saya" | "teman" | "kendaraan" | "titipan"; s: number; d: number; color: string; name: string }[];
+  marks: readonly { id: string; kind: "saya" | "teman"; s: number; d: number; color: string; name: string }[];
 }
 
 /** Potongan kejadian: wajah dan satu kata bunyi menyapu dari kanan. Aturan ukuran dan jedanya di DESIGN.md. */
 export interface CutIn {
   /** Kunci jeda, misalnya "mogok". */
   kind: string;
-  /** "Mogok", "Bruk", "Byur", "Gubrak" */
+  /** "Mogok", "Bruk", "Byur", "Sampai" */
   word: string;
   /** Kalimat pendek dengan nama, misalnya "Motor Rani kemasukan air". */
   text: string;
   color: string;
-  helmet: boolean;
   mood: Expression;
   tone: "bahaya" | "kabar";
 }
 
+export type MomentKind = "mogok" | "lubang" | "bantu" | "kucing" | "sampai";
+/** Kejadian asli di perjalanan ini, untuk layar hasil. Paling banyak lima, berurutan waktu. */
+export interface Moment {
+  atMs: number;
+  /** Jarak di rute, untuk letaknya di peta jalur. */
+  s: number;
+  kind: MomentKind;
+  playerId: string;
+  /** Nama saat kejadian, karena pemainnya bisa sudah keluar. */
+  name: string;
+  /** Satu kalimat tanpa titik, misalnya "Rani mogok di Underpass Mampang". */
+  text: string;
+}
+
 export interface Ui {
-  show(screen: Screen, data?: { result?: MatchResult; error?: { title: string; text: string; retry?: string; onRetry?: () => void } }): void;
+  /** `moments` dikirim bersama `result`. */
+  show(screen: Screen, data?: { result?: MatchResult; moments?: readonly Moment[]; error?: { title: string; text: string; retry?: string; onRetry?: () => void } }): void;
   /** Dipanggil saat state lobi berubah. */
   lobby(state: ArmadaView, myId: string, inviteUrl: string): void;
   /** Dipanggil tiap frame saat bermain. UI mengatur sendiri seberapa sering DOM diperbarui. */
@@ -222,36 +221,40 @@ export interface Ui {
 // ---------- Karakter dan efek: client/world/avatar.ts, props.ts, fx.ts ----------
 
 export type Expression = "biasa" | "panik" | "senang" | "capek";
+/** diam = berdiri, naik = di kendaraan, dorong = berjalan mendorong kendaraan yang mogok, senang dan sedih = layar hasil. */
+export type AvatarAct = "diam" | "naik" | "dorong" | "senang" | "sedih";
 export interface AvatarPose {
-  anim: Anim;
+  act: AvatarAct;
+  /** Menentukan pose naik dan mendorong. */
+  riding: VehicleType;
   /** m/s di tanah. */
   speed: number;
+  /** −1..1, positif = kanan. Badan ikut miring. */
+  steer: number;
+  /** Tinggi roda di atas permukaan saat di udara, meter. 0 = menapak. */
+  air: number;
   /** Kedalaman air di kaki. */
   depth: number;
   expression: Expression;
-  tool: ToolId | "";
-  carry: ItemKind | "";
-  light: boolean;
-  /** Kekuatan angin 0..1, mengibarkan ponco. */
+  talking: boolean;
+  /** Sisa detik bergaya setelah tokoh atau kendaraannya baru dipilih, mulai 1,2. 0 = tidak bergaya. */
+  flair: number;
+  /** Sisa detik gerakan tangan untuk frasa. */
+  wave: number;
+  /** Kekuatan angin 0..1 untuk rambut dan baju. */
   wind: number;
   /** 0 = penuh, 1 = setengah transparan (menyambung ulang), 2 = siluet (memuat). */
   ghost: 0 | 1 | 2;
-  /** Sisa detik gerakan tangan untuk frasa. */
-  wave: number;
-  talking: boolean;
-  /** Jenis kendaraan yang diduduki, menentukan pose duduk. */
-  riding: VehicleType | "";
-  driving: boolean;
 }
 export interface AvatarView {
-  /** Titik nol di telapak kaki (atau di dudukan saat duduk), wajah menghadap +z. */
+  /** Titik nol di telapak kaki, atau di dudukan saat `act` "naik". Wajah menghadap +z. */
   readonly root: Group;
   update(p: AvatarPose, dt: number, time: number): void;
   dispose(): void;
 }
-/** makeAvatar(colorHex, helmet) */
-export type MakeAvatar = (color: string, helmet: boolean) => AvatarView;
-/** makeItem(kind, seed), makeDebris(kind), makeMarker() */
+/** makeAvatar(colorHex): satu warna di COLORS = satu tokoh. */
+export type MakeAvatar = (color: string) => AvatarView;
+/** makeItem(kind, seed) */
 export type MakeItem = (kind: ItemKind, seed: number) => Object3D;
 
 export type Symbol3 = "panik" | "marah" | "pusing" | "kaget" | "keringat" | "hati" | "uang";
@@ -262,8 +265,6 @@ export interface Fx {
   splash(x: number, y: number, z: number, strength: number): void;
   /** Garis kecepatan di tepi layar, 0..1. */
   speed(amount: number): void;
-  /** Tali yang digambar frame ini. */
-  ropes(list: readonly { from: Vector3; to: Vector3 }[]): void;
   ping(x: number, y: number, z: number, seconds: number): void;
   update(dt: number, camera: PerspectiveCamera): void;
   setQuality(q: Quality): void;
@@ -274,8 +275,8 @@ export type CreateFx = (scene: Scene, quality: Quality) => Fx;
 // ---------- Suara: client/audio.ts, client/voice.ts ----------
 
 export type Cue =
-  | "klik" | "siap" | "berangkat" | "mogok" | "starterGagal" | "starter" | "mati" | "terperosok" | "bebas" | "bocor" | "guncang" | "klakson"
-  | "cebur" | "hanyut" | "tertolong" | "lubang" | "tusuk" | "ambil" | "antar" | "terbalik" | "tergelincir" | "sektor" | "menang" | "kalah" | "frasa" | "pesan" | "beli" | "meong";
+  | "klik" | "berangkat" | "mogok" | "starterGagal" | "starter" | "terperosok" | "bebas" | "guncang" | "klakson" | "lompat" | "cebur"
+  | "ambil" | "ambilBesar" | "kresek" | "sampai" | "sektor" | "menang" | "kalah" | "frasa" | "pesan" | "meong";
 export interface AudioFrame {
   /** Posisi kamera dan arah pandangnya. */
   x: number; y: number; z: number; yaw: number;

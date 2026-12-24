@@ -3,13 +3,17 @@ import "@fontsource-variable/plus-jakarta-sans";
 import * as THREE from "three";
 import { CAR_STYLES, MOTOR_STYLES, type VehicleType } from "../shared/config.ts";
 import { groundY, headingAt, toWorld } from "../shared/map.ts";
+import { loadModels } from "../client/world/models.ts";
 import { makeVehicle } from "../client/world/vehicles.ts";
+import { createWarga } from "../client/world/warga.ts";
 import { World, type Quality } from "../client/world/world.ts";
 
 const q = new URLSearchParams(location.search);
 const num = (k: string, fallback: number): number => Number(q.get(k) ?? fallback);
+await loadModels();
 const world = new World(document.querySelector<HTMLCanvasElement>("#scene")!, (q.get("q") as Quality) ?? "sedang");
 window.addEventListener("resize", () => world.resize());
+const warga = createWarga(world.scene, world.porches ?? [], (q.get("q") as Quality) ?? "sedang");
 
 let s = num("s", 0);
 const show = q.has("motor");
@@ -42,6 +46,7 @@ world.renderer.setAnimationLoop((now) => {
   world.camera.position.set(eye.x, Math.max(0, groundY(s, 0)) + num("y", show ? 1.7 : 2.6), eye.z);
   world.camera.lookAt(aim.x, Math.max(0, groundY(s + look, 0)) + (show ? 0.6 : 0.9), aim.z);
   world.focus.set(aim.x, 0, aim.z);
+  warga.update(dt, world.camera.position, q.has("dekat") ? [world.camera.position] : []);
   world.render(dt);
   Object.assign(window, { info: world.renderer.info.render });
 });

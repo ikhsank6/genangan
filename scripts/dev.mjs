@@ -15,7 +15,6 @@ const env = {
   ...process.env,
   PUBLIC_BASE_URL: process.env.PUBLIC_BASE_URL ?? url,
   ALLOWED_ORIGINS: process.env.ALLOWED_ORIGINS ?? "http://localhost:5173,http://127.0.0.1:5173",
-  ARMADA_MIN_PLAYERS: process.env.ARMADA_MIN_PLAYERS ?? "1",
   ROOMS_PER_IP: process.env.ROOMS_PER_IP ?? "10"
 };
 

@@ -225,6 +225,17 @@ export class Builder {
     return this;
   }
 
+  /** Menyalin geometri jadi, misalnya kendaraan dari Blender, ke kerangka saat ini. */
+  add(g: THREE.BufferGeometry): this {
+    const pos = g.getAttribute("position");
+    const nor = g.getAttribute("normal");
+    const col = g.getAttribute("color");
+    const base = this.pos.length / 3;
+    for (let i = 0; i < pos.count; i++) this.vertex(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), tmp.fromBufferAttribute(col as THREE.BufferAttribute, i));
+    for (const i of g.getIndex()!.array) this.idx.push(base + i);
+    return this;
+  }
+
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));

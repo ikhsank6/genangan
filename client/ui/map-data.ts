@@ -33,5 +33,5 @@ export const RIVERS: readonly River[] = [
 /** Tol lingkar dalam. */
 export const RING_ROAD: Geo = [[872, 243], [850, 240], [830, 236], [815, 221], [799, 205], [797, 185], [793, 168], [788, 150], [793, 128], [812, 128], [835, 129], [860, 124], [880, 118], [884, 140], [877, 165], [875, 185], [874, 205], [873, 225]];
 export const MONAS = [827, 176] as const;
-/** Kotak penanda rute di peta kota. Tempatnya karangan. */
-export const FICTION = [822, 262] as const;
+/** Rute kita: Pondok Karya, Underpass Mampang, Jalan Rasuna Said, Flyover Kuningan. */
+export const OUR_ROUTE: Geo = [[819, 247], [826, 243], [829, 238], [831, 224], [829, 208]];

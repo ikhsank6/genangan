@@ -2,7 +2,7 @@
 
 Panduan untuk agen AI dan pengembang yang mengubah repo ini.
 
-**Banjir Jakarta: Survival Armada** adalah game co-op browser untuk 2 sampai 4 orang. Klien Three.js, server Node.js + Colyseus, simulasi resmi di server.
+**Banjir Jakarta: Survival Armada** adalah game survival di browser. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja, juga di tengah jalan. Klien Three.js, server Node.js + Colyseus, simulasi resmi di server.
 
 ## Baca dulu
 
@@ -10,6 +10,7 @@ Panduan untuk agen AI dan pengembang yang mengubah repo ini.
 |---|---|
 | `docs/PRD.md` | Aturan permainan. Milik pemilik proyek, jangan diubah tanpa diminta |
 | `docs/superpowers/plans/2026-12-24-survival-armada-p0.md` | Rencana, keputusan, dan bagian "Tambahan" yang mengubah PRD |
+| `docs/riset-cerita.md` | Rute asli dan cerita warga beserta sumbernya. Kalimat fakta di game hanya boleh dari sini |
 | `DESIGN.md` | Arah visual, warna, huruf, dan bahasa. Wajib sebelum menyentuh tampilan |
 | `client/contracts.ts` | Batas antarmodul klien |
 
@@ -26,7 +27,7 @@ npm run loadtest -w server -- 10 20   # 10 ruang, 20 detik
 ```
 
 Node.js 22.13 atau lebih baru. Satu berkas tes: `npm test -w server -- test/rules.test.ts`.
-Dalam mode dev, satu pemain sudah bisa berangkat (`ARMADA_MIN_PLAYERS=1`). Di produksi minimalnya 2.
+Satu pemain sudah bisa berangkat. Jangan menambah syarat jumlah pemain atau menutup ruang saat bermain.
 
 ## Struktur
 
@@ -43,7 +44,7 @@ client/   Three.js. world/ = adegan 3D, ui/ = DOM, game.ts = loop dan prediksi.
 3. **Aturan yang dipakai server dan klien ditaruh di `shared/`**, bukan disalin. Klien memakainya untuk prediksi.
 4. **Semua angka gameplay ada di `shared/config.ts`.** Angka kendaraan dibaca lewat `specFor(type, upgrades)`.
 5. **Teks dari pemain ditulis dengan `textContent`**, tidak pernah `innerHTML`.
-6. **Tidak ada merek, logo instansi, atau tokoh nyata** di model, papan nama, maupun teks. Nama lokasi rute fiktif.
+6. **Tidak ada merek, logo instansi, atau tokoh nyata** di model, papan nama, maupun teks. Nama jalan, underpass, halte, dan flyover memakai nama asli dari `docs/riset-cerita.md`. Nama usaha, warga, dan nomor RT karangan. Jangan menampilkan apa pun seolah info banjir hari ini.
 7. **Tidak ada permintaan ke server pihak ketiga** dari klien. Font dan aset disimpan di repo dan dicatat di `ASSETS.md`.
 8. **Korban banjir bukan bahan lelucon.** Humor datang dari situasi.
 
@@ -64,7 +65,7 @@ Depan = `(sin yaw, cos yaw)`. Model menghadap `+z`, dan `+x` lokal adalah **kiri
 
 - Adegan 3D memakai cel-shading: `toon()`, `outline`, dan `smoothNormals()` dari `client/world/toon.ts`. Jangan memakai `MeshStandardMaterial`.
 - Bentuk dibuat dengan `Builder` dan digabung per potong rute. Anggarannya 150 draw call dan 300 ribu segitiga pada kualitas sedang.
-- Menu, lobi, HUD, dan hasil ditata seperti game anime: adegan 3D memenuhi layar, bidang dipotong miring 10° searah hujan, garis air sebagai motif. Tanpa kartu di tengah layar. Kuning hanya untuk aksi utama atau nilai yang butuh tindakan sekarang.
+- Menu, lobi, HUD, dan hasil mengikuti `DESIGN.md`: adegan 3D memenuhi layar dan layar ikut kebanjiran, dengan garis air yang tingginya selalu berarti angka. Papan duga air untuk kedalaman, peta jalur halte untuk kemajuan, jadwal ronda untuk regu, kotak narasi untuk cerita. Miring 10° hanya untuk kata utama, aksi utama, sekat panel, dan potongan kejadian. Tanpa kartu di tengah layar. Kuning hanya untuk aksi utama atau nilai yang butuh tindakan sekarang.
 - Wajib: kontras WCAG AA, target sentuh 44 px, bisa dipakai dengan papan ketik, `prefers-reduced-motion`, dan bahaya selalu disertai kata.
 
 ## Sebelum selesai

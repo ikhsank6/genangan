@@ -1,6 +1,7 @@
 import type { AppActions, SettingsStore } from "../contracts.ts";
 import type { Dialog, Dialogs } from "./dialog.ts";
-import { button, h, keepKeys, ponco, text, type Child } from "./dom.ts";
+import { button, h, keepKeys, ponco, show, text } from "./dom.ts";
+import { copyInvite, shareInvite, type Invite } from "./invite.ts";
 
 const persen = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -25,7 +26,7 @@ function settingsForm(store: SettingsStore): HTMLElement {
     });
     return h("label", { class: "atur atur-geser" }, h("span", {}, label), out, input);
   };
-  const check = (key: "toggleHold" | "reducedShake", label: string, note: string): HTMLElement => {
+  const check = (key: "reducedShake", label: string, note: string): HTMLElement => {
     const input = h("input", { type: "checkbox", checked: now[key], onchange: () => store.set({ [key]: input.checked }) });
     sync.push(() => { input.checked = store.get()[key]; });
     return h("label", { class: "atur atur-centang" }, input, h("span", {}, label, h("small", {}, note)));
@@ -37,67 +38,74 @@ function settingsForm(store: SettingsStore): HTMLElement {
     slider("voiceVolume", "Volume suara teman", 0, 1),
     radios("voiceMode", "Mikrofon", "Mikrofon baru diminta saat pertama kali dipakai.", [["tekan", "Tahan untuk bicara"], ["terbuka", "Terus menyala"]]),
     slider("look", "Kecepatan pandangan", 0.3, 2),
-    check("toggleHold", "Tekan sekali untuk aksi tahan", "Tekan E sekali untuk mulai mendorong, sekali lagi untuk berhenti."),
     check("reducedShake", "Kurangi guncangan kamera", "Kamera tetap tenang saat menabrak atau terperosok."));
   store.subscribe(() => sync.forEach((f) => f()));
   return el;
 }
 
 const KEYS: readonly (readonly [string, string, string])[] = [
-  ["Jalan dan setir", "W A S D", "Joystick kiri"],
-  ["Gas", "W, tahan Shift untuk gas halus", "Tuas kanan, nilainya tertahan"],
-  ["Melihat sekitar", "Gerakkan mouse", "Geser layar"],
-  ["Naik, turun, ambil", "E", "Tombol aksi"],
-  ["Dorong, angkat, keringkan", "Tahan E", "Tahan tombol aksi"],
-  ["Pakai alat", "Klik kiri", "Tombol alat"],
-  ["Ganti alat", "1 dan 2", "Tombol ganti alat"],
-  ["Starter mesin", "R", "Tombol starter"],
-  ["Roda perintah", "Tahan Q, lalu 1 sampai 8", "Tombol perintah"],
-  ["Klakson", "H", "Tombol klakson"],
-  ["Obrolan", "Enter", "Tombol obrolan"],
-  ["Bicara", "Tahan V", "Tahan tombol mik"],
-  ["Peta", "M", "Tombol peta"],
-  ["Menu", "Esc", "Tombol menu"]
+  ["Gas", "W", "Tahan Gas"],
+  ["Rem dan mundur", "S", "Tahan Rem"],
+  ["Belok", "A dan D", "Panah kiri dan kanan"],
+  ["Lompat", "Spasi", "Lompat, atau geser jempol dari Gas"],
+  ["Hidupkan mesin, bantu teman", "E, tekan berulang atau tahan", "Tombol yang menyala kuning"],
+  ["Klakson", "E", "Klakson"],
+  ["Roda perintah", "Tahan Q, lalu 1 sampai 8", "Perintah"],
+  ["Bicara", "Tahan V", "Tahan Bicara"],
+  ["Obrolan", "Enter", "Menu, lalu Tulis pesan"],
+  ["Peta", "M", "Menu, lalu Peta Jakarta"],
+  ["Menu", "Esc", "Menu"]
 ];
 
-export interface VoiceRow { id: string; name: string; color: string; muted: boolean }
+export interface FriendRow { id: string; name: string; color: string; muted: boolean }
 export interface MenuDeps {
   actions: AppActions;
   settings: SettingsStore;
   dialogs: Dialogs;
   touch(): boolean;
   playing(): boolean;
-  voices(): VoiceRow[];
+  friends(): FriendRow[];
+  /** null = kodenya belum diketahui. */
+  invite(): Invite | null;
+  isHost(): boolean;
+  toast(text: string): void;
   setMuted(id: string, muted: boolean): void;
   openMap(): void;
+  openChat(): void;
 }
 
 export class Menu {
   readonly main: Dialog;
   readonly settings: Dialog;
   private readonly controls: Dialog;
-  private readonly voices: Dialog;
+  readonly friends: Dialog;
   private readonly note = h("p", { class: "catatan" });
+  /** Di papan ketik cukup menekan Enter. */
+  private readonly write = button("Tulis pesan", () => { this.main.close(); this.deps.openChat(); });
 
   constructor(private readonly deps: MenuDeps) {
     const { dialogs } = deps;
     this.settings = dialogs.make({ title: "Pengaturan" }, settingsForm(deps.settings));
     this.controls = dialogs.make({ title: "Kontrol", onOpen: () => this.controls.body.replaceChildren(this.table()) });
-    this.voices = dialogs.make({ title: "Suara teman", onOpen: () => this.drawVoices() });
-    this.main = dialogs.make({ title: "Menu", className: "dialog-kecil", onOpen: () => text(this.note, deps.playing() ? "Permainan tetap berjalan. Air juga tetap naik." : "") },
+    this.friends = dialogs.make({ title: "Ajak teman", onOpen: () => this.drawFriends() });
+    this.main = dialogs.make({ title: "Menu", className: "dialog-kecil", onOpen: () => {
+      text(this.note, deps.playing() ? "Permainan tetap berjalan. Air juga tetap naik." : "");
+      show(this.write, deps.touch() && deps.friends().length > 0);
+    } },
       this.note,
       h("div", { class: "tumpuk" },
         button("Lanjut", () => this.main.close(), "utama", { "data-fokus": true }),
+        button("Ajak teman", () => this.friends.open()),
+        this.write,
         button("Peta Jakarta", () => { this.main.close(); deps.openMap(); }),
         button("Pengaturan", () => this.settings.open()),
         button("Kontrol", () => this.controls.open()),
-        button("Suara teman", () => this.voices.open()),
         button("Keluar dari armada", () => this.askLeave(), "bahaya")));
-    for (const d of [this.settings, this.controls, this.voices, this.main]) keepKeys(d.el);
+    for (const d of [this.settings, this.controls, this.friends, this.main]) keepKeys(d.el);
   }
 
   askLeave(): void {
-    this.deps.dialogs.confirm("Keluar dari armada?", this.deps.playing() ? "Temanmu harus melanjutkan perjalanan tanpa kamu." : "Kamu bisa masuk lagi dengan kode yang sama selama masih ada tempat.",
+    this.deps.dialogs.confirm("Keluar dari armada?", this.deps.friends().length === 0 ? "Perjalanan ini berakhir, karena kamu sendirian." : this.deps.playing() ? "Temanmu melanjutkan perjalanan tanpa kamu." : "Kamu bisa masuk lagi dengan kode yang sama selama masih ada tempat.",
       "Keluar", () => { this.deps.dialogs.closeAll(); this.deps.actions.leave(); });
   }
 
@@ -106,25 +114,31 @@ export class Menu {
     return h("table", { class: "kontrol" }, h("tbody", {}, ...KEYS.map(([what, key, tap]) => h("tr", {}, h("th", { scope: "row" }, what), h("td", {}, touch ? tap : key)))));
   }
 
-  private drawVoices(): void {
-    const rows = this.deps.voices();
-    const list: Child[] = rows.map((r) => {
+  private drawFriends(): void {
+    const { invite, friends, isHost, setMuted, dialogs, actions, toast } = this.deps;
+    const now = invite();
+    const host = isHost();
+    const rows = friends().map((r) => {
       const state = h("small", {});
-      const b = button("", () => {
+      const mute = button("", () => {
         r.muted = !r.muted;
-        this.deps.setMuted(r.id, r.muted);
+        setMuted(r.id, r.muted);
         draw();
       });
       const draw = (): void => {
-        text(b, r.muted ? "Bunyikan" : "Bisukan");
-        b.setAttribute("aria-label", `${r.muted ? "Bunyikan" : "Bisukan"} ${r.name}`);
-        text(state, r.muted ? "dibisukan" : "terdengar");
+        text(mute, r.muted ? "Bunyikan" : "Bisukan");
+        mute.setAttribute("aria-label", `${r.muted ? "Bunyikan" : "Bisukan"} ${r.name}`);
+        text(state, r.muted ? "suara dan pesannya dibisukan" : "suaranya terdengar");
       };
       draw();
-      return h("li", {}, ponco(r.color), h("span", {}, r.name, state), b);
+      const kick = button("Keluarkan", () => dialogs.confirm(`Keluarkan ${r.name}?`, "Pemain ini tidak bisa masuk lagi ke armada ini.", "Keluarkan", () => { actions.kick(r.id); row.remove(); }), "bahaya", { "aria-label": `Keluarkan ${r.name}` });
+      const row = h("li", {}, ponco(r.color), h("span", {}, r.name, state), mute, host && kick);
+      return row;
     });
-    this.voices.body.replaceChildren(rows.length
-      ? h("div", {}, h("ul", { class: "suara" }, ...list), h("p", { class: "catatan" }, "Hanya kamu yang tidak mendengar dan tidak melihat pesannya."))
-      : h("p", {}, "Belum ada teman di armada ini."));
+    this.friends.body.replaceChildren(
+      h("p", {}, "Teman bisa menyusul kapan saja, juga di tengah jalan. Maksimal 4 orang."),
+      now ? h("div", { class: "ajak-kode" }, h("span", {}, "Kode"), h("strong", {}, now.code)) : h("p", {}, "Kodenya belum terbaca. Minta dari teman yang mengajakmu."),
+      ...(now ? [h("div", { class: "baris" }, button("Salin tautan", () => void copyInvite(now, toast), "utama", { "data-fokus": true }), button("Bagikan", () => void shareInvite(now, toast)))] : []),
+      ...(rows.length ? [h("h3", {}, "Yang sedang ikut"), h("ul", { class: "suara" }, ...rows)] : []));
   }
 }

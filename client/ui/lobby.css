@@ -1,0 +1,24 @@
+/* Lobi: wajah teman di kanan atas. Susunannya dari choose.css. */
+.lobi.berangkat { visibility: hidden; }
+.regu-lobi { display: flex; gap: 10px; }
+.teman { position: relative; isolation: isolate; display: grid; justify-items: center; width: 64px; padding-bottom: 7px; color: var(--kain); font-size: 13px; line-height: 1.25; text-align: center; }
+.teman::before { content: ""; position: absolute; inset: 0; z-index: -1; border-bottom: 4px solid var(--warna); background: var(--biru-tua); transform: skewX(-6deg); }
+.teman .petak-gambar { height: 44px; }
+.teman :is(b, span:last-child) { max-width: 60px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.teman b { font-size: 14px; font-weight: 800; }
+@media (max-aspect-ratio: 10/11) {
+  .lobi .nama-game { display: none; }
+  .lobi .pojok { grid-area: 1 / 1 / 2 / 3; }
+  .regu-lobi { gap: 7px; }
+  .teman { width: 54px; font-size: 12px; }
+  .teman .petak-gambar { height: 38px; }
+  .teman :is(b, span:last-child) { max-width: 50px; }
+  .teman b { font-size: 13px; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 10/11) {
+  .regu-lobi { gap: 7px; }
+  .teman { width: 54px; padding-bottom: 5px; font-size: 12px; line-height: 1.15; }
+  .teman .petak-gambar { height: 32px; }
+  .teman :is(b, span:last-child) { max-width: 50px; }
+  .teman b { font-size: 13px; }
+}

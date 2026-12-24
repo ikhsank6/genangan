@@ -1,0 +1,37 @@
+/* Hasil: bintang dengan alasannya, lalu satu baris per orang. Susunannya dari choose.css. */
+.hasil-strip { grid-auto-columns: auto; justify-content: space-between; }
+.hasil-strip li { display: grid; gap: 1px; justify-items: start; font-size: 14px; }
+.hasil-strip b { display: flex; align-items: center; height: 26px; font-size: 20px; font-weight: 800; }
+.hasil-strip .ikon { width: 26px; height: 26px; fill: #4a5f93; }
+.hasil-strip .penuh { fill: var(--lampu); }
+.hasil-regu { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; text-align: left; }
+.hasil-regu :is(th, td) { padding: 0 12px 7px 0; font-weight: 600; white-space: nowrap; }
+.hasil-regu thead th { padding-bottom: 3px; font-size: 14px; font-weight: 500; }
+.hasil-regu td:first-child { width: 58px; }
+.hasil-regu tbody th { width: 60%; max-width: 0; font-size: 17px; }
+.hasil-regu tbody th > * { display: block; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+.hasil-regu tbody th b { font-size: 14px; font-weight: 800; }
+.hasil-regu tbody td { font-size: 17px; font-weight: 800; }
+.kisah { display: grid; gap: 14px; }
+.kisah ol { display: grid; gap: 8px; }
+.kisah li { display: flex; gap: 14px; font-variant-numeric: tabular-nums; }
+.kisah h3 { font-size: 18px; }
+@media (max-aspect-ratio: 10/11) {
+  .hasil-strip li, .hasil-regu thead th { font-size: 13px; }
+  .hasil-strip b { font-size: 18px; }
+  .hasil-strip .ikon { width: 23px; height: 23px; }
+  .hasil-regu :is(th, td) { padding: 0 9px 5px 0; }
+  .hasil-regu td:first-child { width: 51px; }
+  .hasil-regu tbody :is(th, td) { font-size: 16px; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 10/11) {
+  .hasil-strip b { height: 20px; font-size: 16px; }
+  .hasil-strip .ikon { width: 20px; height: 20px; }
+  .hasil-strip li, .hasil-regu thead th { font-size: 13px; line-height: 1.2; }
+  .hasil-regu :is(th, td) { padding: 0 9px 2px 0; }
+  .hasil-regu .wajah-petak { width: 32px; height: 32px; }
+  .hasil-regu td:first-child { width: 44px; }
+  .hasil-regu tbody :is(th, td) { font-size: 14px; }
+  .hasil-regu tbody th > * { display: inline-block; max-width: 100%; vertical-align: middle; }
+  .hasil-regu tbody th b { margin-left: 8px; font-size: 13px; }
+}

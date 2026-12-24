@@ -10,7 +10,6 @@ export class StageLink {
   private hex = "";
   private type: VehicleType | "" = "";
   private style = 0;
-  private pose = false;
   constructor(private readonly actions: AppActions) {}
 
   /** Kotak kosong dalam piksel, dari kiri atas layar. */
@@ -28,10 +27,6 @@ export class StageLink {
     this.style = style;
     if (!this.sync()) this.target?.vehicle(type, style);
   }
-  posing(on: boolean): void {
-    this.pose = on;
-    if (!this.sync()) this.target?.posing(on);
-  }
   /** true = panggungnya baru dan semua permintaan sudah dikirim. */
   sync(): boolean {
     const now = this.actions.stage;
@@ -40,7 +35,6 @@ export class StageLink {
     now.frame(this.area);
     if (this.hex) now.color(this.hex);
     now.vehicle(this.type, this.style);
-    now.posing(this.pose);
     return true;
   }
 }

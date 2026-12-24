@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createEndpoint, createRouter, matchMaker } from "@colyseus/core";
 import { z } from "zod";
-import { CODE_ALPHABET, CODE_LENGTH, COLORS, MAP_ID, MAX_PLAYERS, PROTOCOL_VERSION, TOOLS, VEHICLES } from "../../shared/config.ts";
+import { CODE_ALPHABET, CODE_LENGTH, COLORS, MAP_ID, MAX_PLAYERS, PROTOCOL_VERSION, VEHICLES } from "../../shared/config.ts";
 import type { SeatAuth } from "./ArmadaRoom.ts";
 import type { PlayerRow } from "./db.ts";
 import { RateLimiter } from "./limits.ts";
@@ -117,14 +117,13 @@ export function createApi(reg: Registry) {
       if (entry.isBanned(me.id)) throw new ApiError(409, "ROOM_CLOSED", "Tuan rumah mengeluarkan kamu dari armada ini.");
       const full = new ApiError(409, "ROOM_FULL", "Armada sudah penuh");
       if (entry.players >= MAX_PLAYERS) throw full;
-      if (entry.phase !== "lobby") throw new ApiError(409, "ROOM_CLOSED", "Armada ini sudah berangkat. Tunggu sampai mereka kembali.");
       const [room] = await matchMaker.query({ roomId: entry.roomId });
       if (!room) throw new ApiError(404, "ROOM_NOT_FOUND", "Armada sudah bubar.");
       const reservation = await matchMaker.reserveSeatFor(room, {}, seat(me)).catch(() => { throw full; });
       return reply({ code, inviteUrl: `${reg.env.publicBaseUrl}/?armada=${code}`, reservation });
     })),
     config: createEndpoint(`${BASE}/config`, { method: "GET" }, handle(() =>
-      reply({ protocol: PROTOCOL_VERSION, mapId: MAP_ID, maxPlayers: MAX_PLAYERS, vehicles: VEHICLES, tools: TOOLS }))),
+      reply({ protocol: PROTOCOL_VERSION, mapId: MAP_ID, maxPlayers: MAX_PLAYERS, vehicles: VEHICLES }))),
     run: createEndpoint(`${BASE}/runs/:id`, { method: "GET" }, handle((call) => {
       const run = reg.db.run(call.ctx.params?.id ?? "");
       if (!run) throw new ApiError(404, "RUN_NOT_FOUND", "Hasil permainan tidak ditemukan.");

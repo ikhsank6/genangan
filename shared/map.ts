@@ -1,4 +1,5 @@
-// Rute sepanjang ±1.030 m dalam koordinat jalan: s = jarak dari awal, d = ke kanan dari as jalan.
+// Rute Mampang ke Kuningan, dipadatkan menjadi ±1.030 m. Nama tempatnya asli, ukurannya dibuat untuk permainan (docs/riset-cerita.md).
+// Koordinat jalan: s = jarak dari awal, d = ke kanan dari as jalan.
 // Permukaan air pada menit 0 ada di y = 0, jadi tinggi tanah = −kedalaman awal.
 
 export interface RoutePoint { s: number; d: number }
@@ -10,14 +11,14 @@ export const FINISH_S = 1030;
 
 export interface Sector { id: number; name: string; short: string; from: number; to: number; riseCmPerMin: number }
 export const SECTORS: readonly Sector[] = [
-  { id: 1, name: "Komplek Tirta Asri", short: "Komplek", from: 0, to: 350, riseCmPerMin: 1 },
-  { id: 2, name: "Underpass Kali Mati", short: "Underpass", from: 350, to: 530, riseCmPerMin: 2 },
-  { id: 3, name: "Jalan Protokol Raya", short: "Protokol", from: 530, to: FINISH_S, riseCmPerMin: 1.5 }
+  { id: 1, name: "Jalan Pondok Karya", short: "Pondok Karya", from: 0, to: 350, riseCmPerMin: 1 },
+  { id: 2, name: "Underpass Mampang", short: "Underpass", from: 350, to: 530, riseCmPerMin: 2 },
+  { id: 3, name: "Jalan H.R. Rasuna Said", short: "Rasuna Said", from: 530, to: FINISH_S, riseCmPerMin: 1.5 }
 ];
 
 /** Atap underpass. */
 export const TUNNEL = { from: 372, to: 508, height: 4.6 } as const;
-/** Saluran terbuka di kanan Jalan Protokol, hanya bisa dimasuki pejalan kaki. */
+/** Saluran terbuka di kanan Jalan Rasuna Said. Kendaraan tertahan tiang di tepinya. */
 export const CANAL = { from: 565, to: 1005, width: 2.6, depth: 1.5 } as const;
 export const BUMPS: readonly number[] = [92, 208, 304];
 
@@ -26,27 +27,57 @@ export interface SafePost { id: number; name: string; s: number; d: number; from
 export const SAFE_POSTS: readonly SafePost[] = [
   { id: 0, name: "Pos Siaga", s: -10, d: 0, from: S_MIN, to: 2, side: 0, extra: 0 },
   { id: 1, name: "Teras pos ronda", s: 175, d: -6, from: 164, to: 186, side: -1, extra: 4 },
-  { id: 2, name: "Bahu jalan sebelum underpass", s: 335, d: 6.4, from: 324, to: 346, side: 1, extra: 4 },
-  { id: 3, name: "Bahu jalan setelah underpass", s: 562, d: -10.8, from: 548, to: 576, side: -1, extra: 4 },
-  { id: 4, name: "Halte Kali Mati", s: 690, d: -9.5, from: 676, to: 704, side: -1, extra: 3 },
-  { id: 5, name: "Halte Protokol", s: 885, d: -9.5, from: 871, to: 899, side: -1, extra: 3 },
-  { id: 6, name: "Flyover", s: 1042, d: 0, from: FINISH_S, to: S_MAX, side: 0, extra: 0 }
+  { id: 2, name: "Bahu Jalan Mampang Prapatan", s: 335, d: 6.4, from: 324, to: 346, side: 1, extra: 4 },
+  { id: 3, name: "Bahu Jalan Rasuna Said", s: 562, d: -10.8, from: 548, to: 576, side: -1, extra: 4 },
+  { id: 4, name: "Halte Patra Kuningan", s: 690, d: -9.5, from: 676, to: 704, side: -1, extra: 3 },
+  { id: 5, name: "Halte Karet Kuningan", s: 885, d: -9.5, from: 871, to: 899, side: -1, extra: 3 },
+  { id: 6, name: "Flyover Kuningan", s: 1042, d: 0, from: FINISH_S, to: S_MAX, side: 0, extra: 0 }
 ];
 
-export interface Obstacle { kind: "mobil" | "bus" | "beton" | "bak"; s: number; d: number; halfW: number; halfL: number; h: number; turn: number }
+/** `gaya` = nomor CAR_STYLES. `macet` = mobil yang masih menyala dan mengantre, bukan yang mogok. */
+export interface Obstacle { kind: "mobil" | "bus" | "beton" | "bak"; s: number; d: number; halfW: number; halfL: number; h: number; turn: number; gaya?: number; macet?: boolean }
+
+/** Atap mobil bisa dilewati kendaraan yang melompat dari papan. */
+const CAR_TOP = 1.7;
+/** Antrean mobil macet, disusun ke belakang dari mobil terdepan di `s`. */
+const antre = (s: number, d: number, gaya: readonly number[]): Obstacle[] =>
+  gaya.map((g, i) => ({
+    kind: "mobil", s: s - i * 6.3, d: d + ((i * 7) % 3 - 1) * 0.12, halfW: 0.9, halfL: 2.1, h: CAR_TOP, turn: ((i * 5) % 3 - 1) * 0.035, gaya: g, macet: true
+  }));
+
 export const OBSTACLES: readonly Obstacle[] = [
-  { kind: "mobil", s: 66, d: 3.0, halfW: 0.9, halfL: 2.1, h: 1.45, turn: 0.06 },
+  { kind: "mobil", s: 66, d: 3.0, halfW: 0.9, halfL: 2.1, h: CAR_TOP, turn: 0.06, gaya: 1 },
   { kind: "bak", s: 128, d: -3.4, halfW: 0.5, halfL: 0.8, h: 1.0, turn: 0.2 },
-  { kind: "mobil", s: 236, d: -3.0, halfW: 0.9, halfL: 2.1, h: 1.45, turn: -0.1 },
+  { kind: "mobil", s: 236, d: -3.0, halfW: 0.9, halfL: 2.1, h: CAR_TOP, turn: -0.1, gaya: 4 },
   { kind: "bak", s: 281, d: 3.3, halfW: 0.5, halfL: 0.8, h: 1.0, turn: 0 },
   { kind: "beton", s: 420, d: 0, halfW: 0.25, halfL: 5, h: 0.95, turn: 0 },
   { kind: "beton", s: 462, d: 0, halfW: 0.25, halfL: 5, h: 0.95, turn: 0 },
   { kind: "bus", s: 634, d: 3.6, halfW: 1.25, halfL: 5.4, h: 3.1, turn: 0.12 },
-  { kind: "mobil", s: 742, d: -5.4, halfW: 0.9, halfL: 2.1, h: 1.45, turn: 0.5 },
+  { kind: "mobil", s: 742, d: -5.4, halfW: 0.9, halfL: 2.1, h: CAR_TOP, turn: 0.5, gaya: 2 },
   { kind: "beton", s: 800, d: -0.8, halfW: 0.25, halfL: 7, h: 0.95, turn: 0 },
-  { kind: "mobil", s: 838, d: -4.6, halfW: 0.9, halfL: 2.1, h: 1.45, turn: -0.3 },
-  { kind: "mobil", s: 948, d: 3.4, halfW: 0.9, halfL: 2.1, h: 1.45, turn: 0.2 },
-  { kind: "beton", s: 975, d: 1.2, halfW: 0.25, halfL: 7, h: 0.95, turn: 0 }
+  { kind: "mobil", s: 838, d: -4.6, halfW: 0.9, halfL: 2.1, h: CAR_TOP, turn: -0.3, gaya: 3 },
+  { kind: "mobil", s: 948, d: 3.4, halfW: 0.9, halfL: 2.1, h: CAR_TOP, turn: 0.2, gaya: 4 },
+  { kind: "beton", s: 975, d: 1.2, halfW: 0.25, halfL: 7, h: 0.95, turn: 0 },
+  // Mobil yang ragu turun ke underpass.
+  ...antre(331.5, -2.7, [2, 1, 4, 3]),
+  // Tertahan di belakang bus mogok. Lajur kiri dan celah di antara dua baris tetap bisa dilewati.
+  ...antre(624, 3.7, [1, 3, 2, 1]),
+  ...antre(627, 0.1, [4, 0, 1]),
+  // Tertahan di belakang mobil mogok di Rasuna Said.
+  ...antre(830.5, -4.7, [3, 1, 2, 4]),
+  // Warga menyelamatkan mobilnya ke atas flyover.
+  ...antre(1065, -4.3, [0, 2, 1])
+];
+
+/** Papan kayu untuk melompat, menanjak ke arah flyover. `s` = pangkalnya. */
+export interface Ramp { s: number; d: number; halfW: number; len: number; h: number }
+export const RAMPS: readonly Ramp[] = [
+  { s: 148, d: 1.4, halfW: 1.3, len: 3.4, h: 1.1 },
+  // Ke atap antrean di belakang bus mogok.
+  { s: 606.6, d: 0.1, halfW: 1.3, len: 3.6, h: 1.5 },
+  // Ke atap antrean di belakang mobil mogok.
+  { s: 803.8, d: -4.7, halfW: 1.3, len: 3.6, h: 1.5 },
+  { s: 958, d: -2.2, halfW: 1.3, len: 3.4, h: 1.1 }
 ];
 
 export const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > hi ? hi : v);
@@ -149,9 +180,9 @@ export function walkEdge(s: number, side: -1 | 1): number {
 // ---------- Kedalaman ----------
 
 const LANE_KEYS: readonly (readonly [number, number])[] = [
-  [545, 0], [598, -5], [716, -5], [776, 4], [846, 4], [902, -5], [982, -5], [1022, 0]
+  [352, 0], [382, -2.7], [428, -2.7], [462, 2.7], [504, 2.7], [545, 0], [598, -5], [716, -5], [776, 4], [846, 4], [902, -5], [982, -5], [1022, 0]
 ];
-/** Tengah jalur dangkal di Jalan Protokol. */
+/** Tengah jalur dangkal di underpass dan di Jalan Rasuna Said. Sebelum underpass seluruh jalan dangkal. */
 export function shallowLane(s: number): number {
   if (s <= LANE_KEYS[0][0]) return LANE_KEYS[0][1];
   for (let i = 1; i < LANE_KEYS.length; i++) {
@@ -162,16 +193,19 @@ export function shallowLane(s: number): number {
 }
 export const SHALLOW_HALF_WIDTH = 1.25;
 
-function komplekDepth(s: number, d: number): number {
-  return 0.25 + 0.1 * Math.sin(s * 0.055 + 0.6) * Math.cos(d * 0.22);
+function kampungDepth(s: number, d: number): number {
+  return 0.21 + 0.06 * Math.sin(s * 0.055 + 0.6) * Math.cos(d * 0.22);
 }
-function underpassDepth(s: number): number {
-  return lerp(0.25, 0.55, smoothstep(352, 404, s) * (1 - smoothstep(478, 528, s)));
+/** 0 di jalur dangkal, 1 di luarnya. */
+const offLane = (s: number, d: number): number => smoothstep(SHALLOW_HALF_WIDTH, SHALLOW_HALF_WIDTH + 0.9, Math.abs(d - shallowLane(s)));
+function underpassDepth(s: number, d: number): number {
+  const inside = smoothstep(352, 392, s) * (1 - smoothstep(490, 528, s));
+  return lerp(0.25, lerp(0.24, 0.58, offLane(s, d)), inside);
 }
-function protokolDepth(s: number, d: number): number {
-  const shallow = 0.25 + 0.07 * Math.sin(s * 0.045 + 1);
+function rasunaDepth(s: number, d: number): number {
+  const shallow = 0.22 + 0.04 * Math.sin(s * 0.045 + 1);
   const main = 0.55 + 0.1 * Math.sin(s * 0.031 + d * 0.3);
-  return lerp(shallow, main, smoothstep(SHALLOW_HALF_WIDTH, SHALLOW_HALF_WIDTH + 0.9, Math.abs(d - shallowLane(s))));
+  return lerp(shallow, main, offLane(s, d));
 }
 
 /** Seberapa penuh titik ini berada di petak aman, 0..1. */
@@ -189,9 +223,9 @@ export function safeBlend(s: number, d: number): number {
 
 /** Kedalaman pada menit 0. Negatif berarti kering. */
 export function baseDepth(s: number, d: number): number {
-  let v = komplekDepth(s, d);
-  if (s > 340) v = lerp(v, underpassDepth(s), smoothstep(340, 358, s));
-  if (s > 520) v = lerp(v, protokolDepth(s, d), smoothstep(520, 546, s));
+  let v = kampungDepth(s, d);
+  if (s > 340) v = lerp(v, underpassDepth(s, d), smoothstep(340, 358, s));
+  if (s > 520) v = lerp(v, rasunaDepth(s, d), smoothstep(520, 546, s));
   v = lerp(-0.3, v, smoothstep(0, 22, s));
   if (s > 1008) v = lerp(v, -3.4, smoothstep(1008, 1072, s) ** 0.8);
   const edge = roadEdge(s, 1);
@@ -206,12 +240,16 @@ export function riseRate(s: number): number {
 export const waterRise = (s: number, elapsedMs: number): number => (riseRate(s) * elapsedMs) / 60_000;
 export const depthAt = (s: number, d: number, elapsedMs: number): number => baseDepth(s, d) + waterRise(s, elapsedMs);
 export const groundY = (s: number, d: number): number => -baseDepth(s, d);
+export const groundAtWorld = (x: number, z: number): number => {
+  const { s, d } = toRoute(x, z);
+  return groundY(s, d);
+};
 
 export function sectorAt(s: number): Sector {
   return SECTORS.find((q) => s < q.to) ?? SECTORS[SECTORS.length - 1];
 }
 
-/** Arus sebagai kecepatan dunia, m/s. Hanya di Jalan Protokol. */
+/** Arus sebagai kecepatan dunia, m/s. Hanya di Jalan Rasuna Said. */
 export function currentAt(s: number, d: number, elapsedMs: number): Vec2 {
   const zone = smoothstep(562, 582, s) * (1 - smoothstep(996, 1012, s));
   if (zone === 0) return { x: 0, z: 0 };
@@ -234,6 +272,12 @@ export const OBSTACLE_BOXES: readonly Box[] = OBSTACLES.map((o) => {
   return { x: p.x, z: p.z, yaw: headingAt(o.s) + o.turn, halfW: o.halfW, halfL: o.halfL };
 });
 
+/** Tinggi papan di atas jalan pada titik ini, 0 kalau tidak ada papan. */
+export function rampAt(s: number, d: number): number {
+  for (const r of RAMPS) if (s >= r.s && s <= r.s + r.len && Math.abs(d - r.d) <= r.halfW) return (r.h * (s - r.s)) / r.len;
+  return 0;
+}
+
 /** Titik lokal (kanan-kiri, depan-belakang) ke dunia. */
 export function localToWorld(b: { x: number; z: number; yaw: number }, lx: number, lz: number): Vec2 {
   const sin = Math.sin(b.yaw);
@@ -254,9 +298,7 @@ export function distanceToBox(b: Box, x: number, z: number): number {
 
 export const wrapAngle = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
 
-/** Pos aman terakhir yang sudah dilewati. */
-export function lastSafePost(maxS: number): SafePost {
-  let post = SAFE_POSTS[0];
-  for (const p of SAFE_POSTS) if (maxS >= p.from) post = p;
-  return post;
+/** Tempat kering berikutnya di depan jarak `s`. Di ujung rute hasilnya flyover. */
+export function nextSafePost(s: number): SafePost {
+  return SAFE_POSTS.find((p) => p.from > s) ?? SAFE_POSTS[SAFE_POSTS.length - 1];
 }

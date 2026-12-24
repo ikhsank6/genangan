@@ -49,6 +49,7 @@ export class Input {
   private pressTimer = 0;
   private holding = false;
   private pressed = false;
+  private pressedAt = 0;
   private drag: { id: number; moved: number; at: number } | null = null;
   private ownUnlock = false;
   private unlockedAt = 0;
@@ -119,11 +120,12 @@ export class Input {
   }
 
   /** Tombol konteks dari papan ketik maupun layar sentuh. */
-  context(down: boolean): void {
+  context(down: boolean, at = performance.now()): void {
     if (down) {
       if (this.pressed) return;
       if (this.holding) return this.stopHold();
       this.pressed = true;
+      this.pressedAt = at;
       this.pressTimer = window.setTimeout(() => {
         this.pressTimer = 0;
         this.holding = this.hooks.hold(true);
@@ -138,6 +140,11 @@ export class Input {
       if (this.settings.get().toggleHold && !this.hooks.canTap()) this.holding = this.hooks.hold(true);
       else this.hooks.tap();
       return;
+    }
+    // Saat halaman tersendat, waktu tahan bisa habis sebelum lepasnya tombol sempat dibaca. Itu tetap ketukan.
+    if (at - this.pressedAt < TAP_MS && this.hooks.canTap()) {
+      if (this.holding) this.stopHold();
+      return this.hooks.tap();
     }
     if (this.holding && !this.settings.get().toggleHold) this.stopHold();
   }
@@ -209,13 +216,13 @@ export class Input {
       return this.hooks.phrase(Number(digit) - 1);
     }
     if (!play) return;
-    if (e.code === "KeyE") this.context(true);
+    if (e.code === "KeyE") this.context(true, e.timeStamp);
     else if (e.code === "KeyR") this.hooks.starter();
     else if (digit === "1" || digit === "2") this.hooks.slot(digit === "1" ? 0 : 1);
   };
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
-    if (e.code === "KeyE") this.context(false);
+    if (e.code === "KeyE") this.context(false, e.timeStamp);
     else if (e.code === "KeyV") this.hooks.talk(false);
     else if (e.code === "KeyQ") this.closeWheel(true);
   };

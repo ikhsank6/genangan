@@ -1,4 +1,3 @@
-import { MAX_PLAYERS } from "../../shared/config.ts";
 
 const int = (name: string, fallback: number, min: number, max: number): number => {
   const v = Number(process.env[name]);
@@ -13,7 +12,6 @@ export interface Env {
   dbPath: string;
   maxRooms: number;
   roomsPerIp: number;
-  minPlayers: number;
   /** Header alamat klien yang DITIMPA oleh reverse proxy, misalnya "x-real-ip". Kosong = alamat soket. */
   clientIpHeader: string;
   turnUrl: string;
@@ -31,7 +29,6 @@ export function readEnv(): Env {
     dbPath: process.env.DB_PATH ?? "armada.db",
     maxRooms: int("MAX_ROOMS", 10, 1, 500),
     roomsPerIp: int("ROOMS_PER_IP", 4, 1, 500),
-    minPlayers: int("ARMADA_MIN_PLAYERS", 2, 1, MAX_PLAYERS),
     clientIpHeader: (process.env.CLIENT_IP_HEADER ?? "").toLowerCase(),
     turnUrl: process.env.TURN_URL ?? "",
     turnSecret: process.env.TURN_SECRET ?? ""

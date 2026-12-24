@@ -7,6 +7,7 @@ import type { AvatarPose, AvatarView, Quality, Symbol3 } from "../client/contrac
 import { makeAvatar } from "../client/world/avatar.ts";
 import { createFx } from "../client/world/fx.ts";
 import { makeDebris, makeItem, makeMarker } from "../client/world/props.ts";
+import { loadModels } from "../client/world/models.ts";
 import { makeVehicle } from "../client/world/vehicles.ts";
 
 const q = new URLSearchParams(location.search);
@@ -29,7 +30,7 @@ floor.position.y = -0.002;
 scene.add(floor);
 const camera = new THREE.PerspectiveCamera(num("fov", 34), 1, 0.1, 200);
 
-const base: AvatarPose = { anim: "diam", speed: 0, depth: 0, expression: "biasa", tool: "", carry: "", light: false, wind: 0.35, ghost: 0, wave: 0, talking: false, riding: "", driving: false };
+const base: AvatarPose = { anim: "diam", speed: 0, depth: 0, expression: "biasa", tool: "", carry: "", light: false, wind: 0.35, ghost: 0, wave: 0, flair: 0, talking: false, riding: "", driving: false };
 const actors: { view: AvatarView; pose: AvatarPose }[] = [];
 const tags: { el: HTMLElement; at: THREE.Vector3 }[] = [];
 const water = new THREE.MeshBasicMaterial({ color: "#6f8fe8", transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
@@ -79,6 +80,7 @@ function row(list: [string, Partial<AvatarPose>][], per: number, gap = 1.75): vo
   }
 }
 
+await loadModels();
 const fx = createFx(scene, (q.get("q") as Quality) ?? "sedang");
 let tick: (t: number) => void = () => {};
 
