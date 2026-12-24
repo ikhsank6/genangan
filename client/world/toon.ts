@@ -5,6 +5,16 @@ const steps = new THREE.DataTexture(new Uint8Array([96, 96, 168, 168, 255, 255, 
 steps.minFilter = steps.magFilter = THREE.NearestFilter;
 steps.needsUpdate = true;
 
+/** Undakan yang sama dengan pergantian lembut, untuk kulit, rambut, dan kain tokoh. */
+const ramp = new Uint8Array(64);
+for (let i = 0; i < 64; i++) {
+  const v = i / 63;
+  ramp[i] = Math.round(255 * (0.4 + 0.32 * THREE.MathUtils.smoothstep(v, 0.4, 0.6) + 0.28 * THREE.MathUtils.smoothstep(v, 0.62, 0.9)));
+}
+export const softSteps = new THREE.DataTexture(ramp, 64, 1, THREE.RedFormat);
+softSteps.minFilter = softSteps.magFilter = THREE.LinearFilter;
+softSteps.needsUpdate = true;
+
 export const toon = (o: THREE.MeshToonMaterialParameters = {}): THREE.MeshToonMaterial => new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: steps, ...o });
 
 /** Menggelapkan bagian benda yang baru saja terkena air. Dipakai dinding dan bodi kendaraan. */

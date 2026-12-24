@@ -27,7 +27,8 @@ Jika rekaman harus dilepas, hapus berkasnya dari `client/sounds/`. Permainan oto
 
 | Aset | Letak |
 |---|---|
-| Model kendaraan, orang, jalan, bangunan, dan efek | `client/world/` |
+| Bentuk dasar kendaraan dan orang, dihaluskan di Blender lewat `npm run model` | `art/`, hasilnya di `client/models/` |
+| Jalan, bangunan, warga, benda, dan efek | `client/world/` |
 | Ikon dan gambar kendaraan di menu | `client/ui/icons.ts`, `client/ui/portraits.ts` |
 | Skema peta Jakarta, bentuk perkiraan dan bukan data survei | `client/ui/map-data.ts` |
 | Suara sintesis | `client/audio.ts` |

@@ -40,7 +40,8 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
   const toasts = h("div", { class: "kabar", role: "status", "aria-live": "polite" });
   const alarms = h("div", { class: "kabar", role: "alert" });
   root.classList.add("ui");
-  root.replaceChildren(back, front, h("div", { class: "kabar-lapis" }, alarms, toasts));
+  const notes = h("div", { class: "kabar-lapis" }, alarms, toasts);
+  root.replaceChildren(back, front, notes);
 
   // Perangkat berlayar sentuh, atau laptop hibrida yang baru saja disentuh.
   let touching = root.dataset.sentuh === "1" || matchMedia("(pointer: coarse)").matches;
@@ -124,12 +125,14 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     style(hud.tags.el, "clip-path", "none");
     if (screen !== "main") return;
     const sides = { left: [0, t] as [number, number], right: [0, t] as [number, number] };
-    for (const el of [...hud.corners, chat.el, ...touch.groups]) {
+    // Di layar tegak kabar singkat hampir selebar layar, jadi menghalangi kedua sisi.
+    const narrow = w <= 700 && t > w;
+    for (const el of [...hud.corners, chat.el, ...touch.groups, ...(narrow ? [notes] : [])]) {
       const r = el.getBoundingClientRect();
       if (!r.width) continue;
       for (const key of ["left", "right"] as const) {
         // Hanya sudut di sisi itu yang menghalangi label di tepinya.
-        if (key === "left" ? r.left > w * 0.25 : r.right < w * 0.75) continue;
+        if (el !== notes && (key === "left" ? r.left > w * 0.25 : r.right < w * 0.75)) continue;
         if (r.top + r.height / 2 < t / 2) sides[key][0] = Math.max(sides[key][0], r.bottom);
         else sides[key][1] = Math.min(sides[key][1], r.top);
       }
@@ -140,7 +143,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     style(root, "--atas-kiri", `${(t - under.getBoundingClientRect().top).toFixed(0)}px`);
   }
   const watch = new ResizeObserver(() => measure());
-  for (const el of [root, ...[home, lobby, results].flatMap((x) => [x.screen.corner, x.screen.column]), ...hud.corners, chat.el, ...touch.groups]) watch.observe(el);
+  for (const el of [root, ...[home, lobby, results].flatMap((x) => [x.screen.corner, x.screen.column]), ...hud.corners, chat.el, ...touch.groups, notes]) watch.observe(el);
 
   /** Menyamakan apa yang tampil dan siapa yang memegang papan ketik dengan keadaan sekarang. */
   function sync(): void {

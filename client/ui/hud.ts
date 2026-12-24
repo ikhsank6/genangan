@@ -1,5 +1,6 @@
 import type { HudModel, HudTeam } from "../contracts.ts";
 import { button, clock, cls, h, show, style, text } from "./dom.ts";
+import { icon } from "./icons.ts";
 import { faceImage, setFace } from "./portraits.ts";
 import { Tags } from "./tags.ts";
 
@@ -13,6 +14,13 @@ const KEYS: readonly (readonly [string, string])[] = [["W A S D", "jalan"], ["Sp
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** "0:42", tanpa nol di depan. */
 const short = (ms: number): string => clock(ms).replace(/^0/, "");
+
+/** Tulisan di layar lebar, ikon di layar sentuh. */
+const corner = (label: string, name: "peta" | "menu", open: () => void, key: string): HTMLButtonElement => {
+  const el = button("", open, "gelap", { "aria-label": label, "aria-keyshortcuts": key });
+  el.append(icon(name), h("span", {}, label));
+  return el;
+};
 
 interface MateRow { el: HTMLElement; face: HTMLImageElement; name: HTMLElement; doing: HTMLElement }
 
@@ -30,10 +38,10 @@ export class Hud {
   private readonly time = h("span", {});
   private readonly lastCall = h("b", { class: "sisa" });
 
-  private readonly depth = h("strong", {});
+  private readonly depth = h("strong", { class: "dalam" });
   private readonly word = h("span", { class: "kata" });
   private readonly wet = h("i", { class: "ruas" });
-  private readonly wetRow = h("p", { class: "basah" }, h("span", {}, "Basah"), this.wet);
+  private readonly wetRow = h("p", { class: "basah" }, h("span", {}, "Basah"), this.wet, this.word);
   private readonly speed = h("p", { class: "laju" });
 
   private readonly mates = new Map<string, MateRow>();
@@ -42,7 +50,7 @@ export class Hud {
 
   private readonly promptText = h("span", {});
   private readonly prompt = h("p", { class: "ajakan", hidden: true }, h("kbd", {}, "E"), this.promptText);
-  private readonly hint = h("p", { class: "petunjuk", hidden: true }, ...KEYS.flatMap(([key, what]) => [h("kbd", {}, key), h("span", {}, what)]));
+  private readonly hint = h("p", { class: "petunjuk", hidden: true }, ...KEYS.map(([key, what]) => h("span", {}, h("kbd", {}, key), what)));
   private readonly link = h("p", { class: "sambung", role: "status", hidden: true });
   /** Dibacakan pembaca layar saat berubah. */
   private readonly voice = h("p", { class: "hanya-pembaca", role: "alert" });
@@ -53,11 +61,11 @@ export class Hud {
 
   constructor(openMap: () => void, openMenu: () => void) {
     const road = h("header", { class: "jalan" }, this.place, this.next, this.track, h("p", {}, this.cargo, this.time, this.lastCall));
-    this.water = h("section", { class: "air", "aria-label": "Air" }, h("p", { class: "dalam" }, this.depth, this.word), this.wetRow, this.speed);
+    this.water = h("section", { class: "air", "aria-label": "Air" }, this.depth, this.wetRow, this.speed);
     const crew = h("section", { class: "kanan" }, h("nav", { "aria-label": "Menu" },
-      button("Peta", openMap, "gelap", { class: "tombol-peta", "aria-keyshortcuts": "M" }), button("Menu", openMenu, "gelap", { "aria-keyshortcuts": "Escape" })), this.team, this.mic);
+      corner("Peta", "peta", openMap, "M"), corner("Menu", "menu", openMenu, "Escape")), this.team, this.mic);
     this.corners = [road, this.water, crew];
-    this.el = h("div", { class: "hud", hidden: true }, road, crew, this.water, h("div", { class: "bawah" }, this.link, this.hint, this.prompt), this.voice);
+    this.el = h("div", { class: "hud", hidden: true }, road, crew, this.water, h("div", { class: "bawah" }, this.link, this.prompt), this.hint, this.voice);
     // Tiap ketukan E terasa di layar. Menahan tombolnya mengirim ulang kejadian ini.
     addEventListener("keydown", (e) => { if (e.code === "KeyE") this.tap(); });
   }
@@ -86,6 +94,8 @@ export class Hud {
     text(this.cargo, `Titipan ${m.score}/${m.total}`);
     show(this.cargo, m.total > 0);
     text(this.time, clock(m.elapsedMs));
+    // Setelah orang pertama sampai, yang penting tinggal sisa waktunya.
+    show(this.time, m.lastCallMs <= 0);
     show(this.lastCall, m.lastCallMs > 0);
     text(this.lastCall, m.lastCallMs > 0 ? `Sisa ${short(m.lastCallMs)}` : "");
   }
@@ -99,7 +109,9 @@ export class Hud {
     text(this.word, m.mode === "mogok" ? "mogok" : m.mode === "nyangkut" ? "nyangkut" : limit === null ? "" : over ? (m.shield > 0 ? `terlindung ${Math.ceil(m.shield)} dtk` : "kemasukan air") : "aman");
     cls(this.word, "bahaya", danger && !(m.mode === "jalan" && m.shield > 0));
     cls(this.depth, "dekat", limit !== null && depth >= limit * NEAR);
-    show(this.wetRow, limit !== null);
+    // Gerobak dan perahu tidak punya mesin, jadi tidak punya bar. Barisnya hanya muncul saat ada kata.
+    cls(this.wetRow, "tanpa-mesin", limit === null);
+    show(this.wetRow, limit !== null || this.word.textContent !== "");
     style(this.wet, "--isi", String(Math.min(10, Math.max(0, Math.ceil(m.wet / 10)))));
     cls(this.wetRow, "naik", over || m.mode === "mogok");
     text(this.speed, `${Math.round(Math.abs(m.speed))} km/jam`);

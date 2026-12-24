@@ -74,7 +74,7 @@ export class Results {
     const cell = (head: Node | string, label: string, note = ""): HTMLElement => h("li", {}, h("b", {}, head), h("span", {}, note && h("span", { class: "hanya-pembaca" }, note), label));
     const star = (label: string, i: number): HTMLElement => cell(icon("bintang", i < r.stars ? "ikon penuh" : "ikon"), label, i < r.stars ? "Bintang didapat: " : "Bintang belum didapat: ");
     this.strip.replaceChildren(...["sampai", ...STARS.map((part) => `${Math.round(part * 100)}% titipan`)].map(star),
-      cell(`${r.score}/${r.total}`, "titipan"), cell(r.points.toLocaleString("id-ID"), "poin"));
+      cell(`${r.score}/${r.total}`, "titipan"), cell(r.points.toLocaleString("id-ID"), "nilai"));
 
     const honors = honorsFor(r.players);
     this.rows.replaceChildren(...r.players.map((p) => {
@@ -84,7 +84,7 @@ export class Results {
       const honor = honors.get(p.id);
       return h("tr", { style: `--warna:${color}` }, h("td", {}, h("span", { class: "wajah-petak" }, face)),
         h("th", { scope: "row" }, h("span", {}, p.id === myId ? `${p.name} (kamu)` : p.name), honor && h("b", {}, honor)),
-        h("td", {}, p.arrivedMs > 0 ? clock(p.arrivedMs) : `${Math.round(p.reached)} m`), h("td", {}, String(p.items)), h("td", {}, String(p.helped)));
+        h("td", {}, p.arrivedMs > 0 ? clock(p.arrivedMs) : `${Math.round(p.reached).toLocaleString("id-ID")} m`), h("td", {}, String(p.items)), h("td", {}, String(p.helped)));
     }));
 
     this.story.replaceChildren(

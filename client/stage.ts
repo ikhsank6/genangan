@@ -1,16 +1,12 @@
 import * as THREE from "three";
 import { COLORS, styleFor, VEHICLES, type VehicleType } from "../shared/config.ts";
-import { clamp, headingAt, localToWorld, toRoute, toWorld, waterRise } from "../shared/map.ts";
-import { groundAtWorld } from "../shared/walker.ts";
-import type { AvatarPose, AvatarView, MakeAvatar, Stage } from "./contracts.ts";
+import { clamp, groundAtWorld, headingAt, localToWorld, toRoute, toWorld, waterRise } from "../shared/map.ts";
+import type { AvatarAct, AvatarPose, AvatarView, MakeAvatar, Stage } from "./contracts.ts";
 import { makeVehicle, type VehicleModel } from "./world/vehicles.ts";
 
 const SWITCH_SECONDS = 0.4;
 /** Lebih jauh dari ini kamera dipotong langsung, karena terbang melewati rumah hanya membingungkan. */
 const CUT_DISTANCE = 25;
-const LENS = 30;
-const LOOK_DOWN = 0.07;
-const FILL = 0.94;
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Vector3();
 
@@ -35,20 +31,14 @@ export interface Pose { x: number; z: number; yaw: number }
 /** Titik panggung di rute. `look` 1 = kamera memandang ke arah flyover, −1 = ke arah Pos Siaga. `pan` memutar kamera ke kanan. */
 export interface Mark { s: number; d: number; look: 1 | -1; pan?: number }
 type Area = Parameters<Stage["frame"]>[0];
-export type StageMode = "" | "beranda" | "lobi" | "hasil";
 
 /**
- * Panggung beranda dan lobi. Sesudah gapura airnya baru setebal sol, jadi sepatunya terlihat dan jalan yang tergenang mengisi latar.
+ * Panggung beranda, lobi, dan hasil. Sesudah gapura airnya baru setebal sol, jadi sepatunya terlihat dan jalan yang tergenang mengisi latar.
  * Kamera sedikit menoleh supaya ujung jalan tidak tertutup tokohnya.
  */
 export const HOME: Mark = { s: 11.6, d: -1.2, look: 1, pan: 0.12 };
-/** Tempat regu berfoto kalau tidak ada tempat lapang di jalan. */
-export const YARD: Mark = { s: -23.5, d: 1, look: 1 };
-/** Dinding belakang Pos Siaga ada sedikit di belakang jarak ini. */
-export const FARTHEST = 11;
-
-export const STANDING: AvatarPose = {
-  anim: "diam", speed: 0, depth: 0, expression: "biasa", tool: "", carry: "", light: false, wind: 0.35, ghost: 0, wave: 0, flair: 0, talking: false, riding: "", driving: false
+const STANDING: AvatarPose = {
+  act: "diam", riding: "motor", speed: 0, steer: 0, air: 0, depth: 0, expression: "biasa", talking: false, flair: 0, wave: 0, wind: 0.35, ghost: 0
 };
 
 /** Titik panggung di dunia, menghadap kamera. Di ruang lokalnya +x berada di kanan layar. */
@@ -113,39 +103,6 @@ export class Rig {
     return { across: tan * (window.innerWidth / window.innerHeight), shift: goal.x };
   }
 
-  /** Mengisi `goal` dengan kamera yang memuat semua titik di `area`, dilihat dari arah `yaw`. */
-  fit(points: readonly THREE.Vector3[], yaw: number, area: Area, farthest: number): void {
-    const { goal } = this;
-    const mid = new THREE.Box3().setFromPoints(points as THREE.Vector3[]).getCenter(new THREE.Vector3());
-    const back = new THREE.Vector3(Math.sin(yaw) * Math.cos(LOOK_DOWN), Math.sin(LOOK_DOWN), Math.cos(yaw) * Math.cos(LOOK_DOWN));
-    goal.turn.setFromRotationMatrix(new THREE.Matrix4().lookAt(back, ZERO, UP));
-    const inverse = goal.turn.clone().invert();
-    const local = points.map((p) => p.clone().sub(mid).applyQuaternion(inverse));
-    const nearest = Math.max(...local.map((p) => p.z)) + 0.7;
-    const aspect = window.innerWidth / window.innerHeight;
-    let tan = Math.tan(THREE.MathUtils.degToRad(LENS / 2));
-    let far = farthest;
-    let [x0, x1, y0, y1] = [0, 0, 0, 0];
-    // Ukuran di layar berubah bersama jaraknya, jadi jaraknya dicari berulang. Kalau tempatnya sempit, lensanya yang dilebarkan.
-    for (let i = 0; i < 9; i++) {
-      [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
-      for (const p of local) {
-        const depth = Math.max(0.1, far - p.z) * tan;
-        const x = p.x / (depth * aspect);
-        const y = p.y / depth;
-        [x0, x1, y0, y1] = [Math.min(x0, x), Math.max(x1, x), Math.min(y0, y), Math.max(y1, y)];
-      }
-      const want = far * Math.max((x1 - x0) / (2 * area.w * FILL), (y1 - y0) / (2 * area.h * FILL));
-      if (i === 8) break;
-      if (want > farthest) tan *= want / farthest;
-      far = clamp(want, nearest, farthest);
-    }
-    goal.at.copy(mid).addScaledVector(back, far);
-    goal.fov = THREE.MathUtils.radToDeg(Math.atan(tan)) * 2;
-    goal.x = (area.x + area.w / 2) * 2 - 1 - (x0 + x1) / 2;
-    goal.y = 1 - (area.y + area.h / 2) * 2 - (y0 + y1) / 2;
-  }
-
   apply(dt: number, calm: boolean): void {
     const { camera, now, from, goal } = this;
     this.t = calm || from.at.distanceTo(goal.at) > CUT_DISTANCE ? 1 : Math.min(1, this.t + dt / SWITCH_SECONDS);
@@ -165,8 +122,6 @@ export class Rig {
 export class StageSet implements Stage {
   readonly root = new THREE.Group();
   area: Area = { x: 0.46, y: 0, w: 0.54, h: 1 };
-  /** Diminta UI di lobi. Pemanggil yang memutuskan kapan ini berlaku. */
-  wantsPose = false;
   /** Sisa detik tokoh bergaya. */
   flair = 0;
   private hex: string = COLORS[0].hex;
@@ -194,39 +149,29 @@ export class StageSet implements Stage {
     this.pick = { type, style };
     this.flair = FLAIR_SECONDS;
   }
-  posing(on: boolean): void {
-    if (on === this.wantsPose) return;
-    this.wantsPose = on;
-    this.onMove();
-  }
 
-  /** Beranda: tokoh pilihan dengan motor pertama. */
-  home(base: Pose, lens: Lens, time: number, dt: number): void {
+  /** Tokoh dan kendaraan yang sedang dilihat. Di layar hasil ia senang atau sedih, dengan air setinggi akhir perjalanan. */
+  show(base: Pose, lens: Lens, act: AvatarAct, elapsedMs: number, time: number, dt: number): void {
+    this.root.visible = true;
+    this.flair = Math.max(0, this.flair - dt);
     if (!this.hero) {
-      this.hero = this.makeAvatar(this.hex, false);
+      this.hero = this.makeAvatar(this.hex);
       this.root.add(this.hero.root);
     }
-    this.stand(this.hero.root, base);
-    this.hero.update({ ...STANDING, flair: this.flair }, dt, time);
-    this.showVehicle("motor", 0);
-    this.park(base, lens, dt);
-  }
-  /** Lobi: tokohnya milik pemain sendiri, jadi di sini hanya kendaraannya. */
-  lobby(base: Pose, lens: Lens, dt: number): void {
-    this.dropHero();
+    const ground = groundAtWorld(base.x, base.z);
+    this.hero.root.position.set(base.x, ground, base.z);
+    // Sedikit menyerong ke arah kendaraannya.
+    this.hero.root.rotation.set(0, base.yaw + 0.16, 0);
+    this.hero.update({
+      ...STANDING, act, riding: this.pick.type || "motor", flair: this.flair, depth: Math.max(0, waterRise(toRoute(base.x, base.z).s, elapsedMs) - ground),
+      expression: act === "senang" ? "senang" : act === "sedih" ? "capek" : "biasa"
+    }, dt, time);
     this.showVehicle(this.pick.type, this.pick.style);
-    this.park(base, lens, dt);
+    this.park(base, lens, elapsedMs);
   }
-
-  clear(): void {
-    this.dropHero();
-    this.showVehicle("", 0);
-  }
-
-  /** Tokoh berdiri di titik panggung, sedikit menyerong ke arah kendaraannya. */
-  stand(root: THREE.Object3D, base: Pose): void {
-    root.position.set(base.x, groundAtWorld(base.x, base.z), base.z);
-    root.rotation.set(0, base.yaw + 0.16, 0);
+  /** Disembunyikan, bukan dibuang: bahannya masih dipakai kompilasi shader yang berjalan di latar. */
+  hide(): void {
+    this.root.visible = false;
   }
 
   get headlight(): THREE.Vector3 | null {
@@ -253,8 +198,7 @@ export class StageSet implements Stage {
   }
 
   /** Kendaraan di kanan belakang tokoh, sedekat mungkin selama seluruhnya masuk area. Semua titiknya di belakang tokoh, jadi tidak pernah menutupinya. */
-  private park(base: Pose, lens: Lens, dt: number): void {
-    this.flair = Math.max(0, this.flair - dt);
+  private park(base: Pose, lens: Lens, elapsedMs: number): void {
     const v = this.shown;
     if (!v) return;
     const turn = TURN[v.type];
@@ -276,7 +220,7 @@ export class StageSet implements Stage {
     const rest = (z: number): number => {
       const p = localToWorld({ ...at, yaw }, 0, z);
       const ground = groundAtWorld(p.x, p.z);
-      return v.type === "perahu" ? Math.max(ground, waterRise(toRoute(p.x, p.z).s, 0) - BOAT_DRAFT) : ground;
+      return v.type === "perahu" ? Math.max(ground, waterRise(toRoute(p.x, p.z).s, elapsedMs) - BOAT_DRAFT) : ground;
     };
     const [front, rear] = [rest(halfL), rest(-halfL)];
     const { root } = v.model;
@@ -284,15 +228,4 @@ export class StageSet implements Stage {
     root.rotation.set(-Math.atan2(front - rear, halfL * 2), yaw, LEAN[v.type] ?? 0, "YXZ");
     root.updateMatrixWorld(true);
   }
-}
-
-/** Kotak seukuran badan pada titik lokal panggung. */
-export function body(base: Pose, lx: number, lz: number): THREE.Vector3[] {
-  const out: THREE.Vector3[] = [];
-  for (const x of [-0.36, 0.36]) for (const z of [-0.25, 0.25]) {
-    const p = localToWorld(base, lx + x, lz + z);
-    const y = groundAtWorld(p.x, p.z);
-    out.push(new THREE.Vector3(p.x, y, p.z), new THREE.Vector3(p.x, y + 1.8, p.z));
-  }
-  return out;
 }

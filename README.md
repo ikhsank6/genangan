@@ -1,6 +1,8 @@
 # Banjir Jakarta: Survival Armada
 
-Game survival di browser. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu armada membawa motor, mobil, dan perahu karet menyeberangi underpass yang terendam sebelum airnya terlalu tinggi. Kedalaman air tidak terlihat dari atas, jadi pemain harus berjalan di depan, menusuk jalan dengan tongkat, dan memberi tahu pengemudi.
+Game arcade santai di browser. Pilih satu warga dan satu kendaraan, lalu terobos banjir dari Pondok Karya sampai ke Flyover Kuningan: cari jalur dangkal, selip di antara mobil macet, lompat ke atap, dan sambar titipan di jalan. Kalau motormu mogok, tekan `E` sampai hidup lagi. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu permainan sekitar 3 sampai 6 menit.
+
+Ini hanya permainan, bukan info banjir. Di dunia nyata, jangan menerobos banjir.
 
 Klien memakai Three.js. Server memakai Node.js dan Colyseus, dan semua hasil permainan diputuskan di server.
 
@@ -37,15 +39,11 @@ Lalu buka `http://localhost:5173` di HP.
 
 | Aksi | Komputer | HP |
 |---|---|---|
-| Jalan atau setir | `W` `A` `S` `D` | Joystick kiri |
-| Gas | `W`, tahan `Shift` untuk gas halus 45% | Tuas kanan |
-| Melihat sekitar | Mouse | Geser layar |
-| Naik, turun, ambil | `E` | Tombol aksi |
-| Dorong, angkat, keringkan | Tahan `E` | Tahan tombol aksi |
-| Pakai alat, ganti alat | Klik kiri, `1` atau `2` | Tombol alat, ganti alat |
-| Starter mesin | `R` | Tombol starter |
+| Gas, rem | `W`, `S` atau panah | Tombol kanan |
+| Belok | `A`, `D` atau panah | Tombol kiri |
+| Lompat | `Spasi` | Tombol Lompat |
+| Hidupkan mesin, bantu teman | `E`, berulang atau ditahan. Kalau tidak ada yang mogok: klakson | Tombol yang sama |
 | Roda perintah | Tahan `Q`, lalu arahkan atau tekan `1` sampai `8` | Tombol perintah |
-| Klakson | `H` | Tombol klakson |
 | Obrolan teks | `Enter` | Tombol obrolan |
 | Bicara | Tahan `V` | Tahan tombol mik |
 | Peta | `M` | Tombol peta |
@@ -55,7 +53,7 @@ Lalu buka `http://localhost:5173` di HP.
 
 Rekaman ada di `client/sounds/` dan baru diunduh setelah ketukan pertama. Jika ada yang gagal dimuat, suara sintesis menggantikannya. Asal rekaman dan catatan lisensinya ada di [ASSETS.md](ASSETS.md).
 
-Obrolan suara hanya ada di ruang privat. Suara dikirim langsung antar browser dan server hanya memperkenalkan mereka. Suara teman mengecil menurut jarak, teredam saat berenang, dan bergema di underpass.
+Obrolan suara hanya ada di ruang privat. Suara dikirim langsung antar browser dan server hanya memperkenalkan mereka. Suara teman mengecil menurut jarak dan bergema di underpass.
 
 Halaman uji suara tersedia di http://localhost:5173/dev/audio.html selama `npm run dev`.
 
@@ -63,9 +61,11 @@ Halaman uji suara tersedia di http://localhost:5173/dev/audio.html selama `npm r
 
 ```bash
 npm run typecheck
-npm test                              # sekitar 1 menit
+npm test                              # sekitar 15 detik
 npm run loadtest -w server -- 10 20   # 10 ruang selama 20 detik
 ```
+
+Model 3D sudah jadi di `client/models/`. Membangunnya ulang butuh Blender 5: `npm run model`.
 
 ## Pengaturan server
 
@@ -183,6 +183,7 @@ Port 3478 (UDP dan TCP) dan 49160 sampai 49260 (UDP) harus bisa dijangkau dari i
 shared/   Aturan permainan yang dipakai server dan klien
 server/   Server game
 client/   Tampilan, suara, dan kontrol
+art/      Bentuk dasar model dan skrip Blender
 deploy/   Contoh konfigurasi dan skrip pengiriman
 dev/      Halaman uji, tidak ikut dibangun
 docs/     PRD dan rencana

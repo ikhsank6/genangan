@@ -73,3 +73,20 @@ Mengubah PRD v0.3: tujuan bukan lagi sekadar sampai di flyover. `docs/PRD.md` di
 3. **Sesudahnya:** bentuk dihaluskan lewat Blender (5.3, tanpa jendela): bodi mobil melengkung, sudut dibulatkan, detail mengikuti lengkung, hasil `.glb` disimpan di repo beserta skripnya. Batas segitiga tetap 300 ribu.
 
 Batas berkas saat dikerjakan paralel: tipe di `client/contracts.ts`, `shared/state.ts`, dan `shared/config.ts`.
+
+## Perubahan arah 24 Desember 2026, malam (PRD v0.6)
+
+Pemilik proyek meminta tokoh dan tata letak seperti layar pilih tokoh, "simple dan playfull, jangan ribet2", lalu "rombak cara main". Dari pilihan yang ditawarkan, yang dipilih "Terobos santai".
+
+**Bagian "Tambahan" di atas yang tidak berlaku lagi:** titipan yang digendong, bengkel dan kas, keseimbangan, tergelincir, dan seluruh aturan mesin, tenaga dorong, alat, serta jalan kaki di Tugas 1 dan 2. Aturan yang berlaku ada di PRD bagian 4 sampai 6.
+
+| Hal | Keputusan | Alasan |
+|---|---|---|
+| Pemain dan kendaraan | Satu state yang sama | Tidak ada lagi kursi, naik, turun, atau kendaraan tanpa pemilik |
+| Fisika | `shared/ride.ts` buatan sendiri, Rapier dilepas | Prediksi klien dan hasil server memakai fungsi yang sama persis |
+| Lubang | Terlihat sebagai pusaran dalam 34 m | Tidak ada tongkat duga lagi, jadi harus bisa dihindari dengan mata |
+| Mogok | Mengering sendiri 3 per detik | Pemain sendirian yang tidak tahu tombolnya tetap bisa lanjut |
+| Riwayat | Tabel baru `run_riders` | Kolom lama tidak punya arti lagi. Tabel lama tidak dihapus dari database yang sudah ada |
+| Warga dan macet | Warga hiasan, mobil macet rintangan | Permintaan pemilik proyek supaya jalannya hidup |
+
+Durasi diukur dengan bot: 2 menit 45 detik (motor, rapi) sampai sekitar 5 menit (ceroboh). Belum diukur dengan orang.

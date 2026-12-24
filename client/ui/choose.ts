@@ -108,7 +108,8 @@ export class Tiles<T extends string> {
   }
 
   /** Di layar tegak petaknya digeser ke samping, jadi yang terpilih dibawa ke dalam layar. */
-  private reveal(input: HTMLElement): void {
+  reveal(input = [...this.inputs.values()].find((x) => x.checked)): void {
+    if (!input) return;
     const tile = input.parentElement!;
     const over = tile.offsetLeft + tile.offsetWidth - this.el.clientWidth + 24;
     this.el.scrollLeft = Math.max(Math.min(this.el.scrollLeft, tile.offsetLeft - 24), over);

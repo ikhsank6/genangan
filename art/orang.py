@@ -175,22 +175,24 @@ def field(shapes, xs, ys, zs, start=None):
     d = start if start is not None else np.full((len(xs), len(ys), len(zs)), FAR, np.float32)
     for o in shapes:
         k = o.get("k", 0)
-        for side in (1, -1) if o.get("dua") else (1,):
-            ax = xs * side
-            if o["op"] == "x" or o["t"] == "bidang":
-                part = slice(None), slice(None), slice(None)
-            else:
-                lo, hi = bounds(o)
-                pad = k + 0.02
-                pick = []
-                for axis, a, b in zip((ax, ys, zs), lo, hi):
-                    inside = np.nonzero((axis > a - pad) & (axis < b + pad))[0]
-                    pick.append(slice(inside[0], inside[-1] + 1) if len(inside) else slice(0, 0))
-                part = tuple(pick)
+        sides = (1, -1) if o.get("dua") else (1,)
+        if o["op"] == "x":
+            # Yang disisakan adalah gabungan kedua sisi.
+            keep = np.minimum.reduce([value(o, xs * s, ys, zs) for s in sides]).astype(np.float32)
+            d = smax(d, keep, k)
+            continue
+        lo, hi = bounds(o)
+        pad = k + 0.02
+        for side in sides:
+            pick = []
+            for axis, a, b in zip((xs * side, ys, zs), lo, hi):
+                inside = np.nonzero((axis > a - pad) & (axis < b + pad))[0]
+                pick.append(slice(inside[0], inside[-1] + 1) if len(inside) else slice(0, 0))
+            part = tuple(pick)
             if d[part].size == 0:
                 continue
-            v = value(o, ax[part[0]], ys[part[1]], zs[part[2]]).astype(np.float32)
-            d[part] = smin(d[part], v, k) if o["op"] == "+" else smax(d[part], -v if o["op"] == "-" else v, k)
+            v = value(o, xs[part[0]] * side, ys[part[1]], zs[part[2]]).astype(np.float32)
+            d[part] = smin(d[part], v, k) if o["op"] == "+" else smax(d[part], -v, k)
     return d
 
 

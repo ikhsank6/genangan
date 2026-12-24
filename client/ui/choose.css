@@ -3,7 +3,7 @@
 /* Gradasinya hanya selebar kolom supaya jalanan di belakang tokoh tetap cerah. */
 .layar::before { content: ""; position: fixed; inset: 0; z-index: -1; background: linear-gradient(90deg, rgb(14 35 82 / .8) 0, rgb(14 35 82 / .74) 30%, rgb(14 35 82 / .56) 45%, rgb(14 35 82 / 0) 62%); }
 .nama-game { padding: calc(var(--tepi-atas) + 7px) 0 0 var(--sisi); font-size: 24px; font-weight: 800; letter-spacing: -.02em; white-space: nowrap; transform: var(--miring); transform-origin: 0 100%; }
-.pojok { justify-self: end; display: flex; align-items: flex-start; gap: 10px; padding: var(--tepi-atas) calc(var(--tepi-kanan) + 6px) 0 0; }
+.pojok { place-self: start end; display: flex; align-items: flex-start; gap: 10px; padding: var(--tepi-atas) calc(var(--tepi-kanan) + 6px) 0 0; }
 .pojok .tombol { white-space: nowrap; }
 .kolom { grid-area: 2 / 1; align-self: end; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; width: var(--kolom); padding: 12px 0 calc(var(--tepi-bawah) + 12px) var(--sisi); }
 .layar .tombol { --fokus: var(--kain); }
@@ -11,7 +11,7 @@
 /* Muat dan galat: kata utamanya boleh satu kalimat pendek. */
 .muat { background: var(--biru-tua); }
 .muat .strip { width: min(320px, 100%); margin-left: 0; padding-left: 0; }
-.pesan .raksasa { font-size: min(7.6vw, 13vh, 72px); line-height: 1.02; text-transform: none; white-space: normal; text-wrap: balance; }
+.pesan .raksasa { flex: 0 1 auto; font-size: min(7.6vw, 13vh, 72px); line-height: 1.02; text-transform: none; white-space: normal; text-wrap: balance; }
 
 /* Kata kecil, nama raksasa, kalimat */
 .perintah { color: var(--lampu); font-size: 26px; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; transform: var(--miring); transform-origin: 0 100%; }
@@ -72,7 +72,7 @@
 @media (max-aspect-ratio: 10/11) {
   .layar { --kolom: 100vw; --sisi: max(16px, env(safe-area-inset-left)); --ruang: calc(100vw - 2 * var(--sisi)); --tinggi-nama: min(17.5vw, 9vh); }
   .layar::before { background: linear-gradient(0deg, rgb(14 35 82 / .82) 0, rgb(14 35 82 / .78) 42%, rgb(14 35 82 / .6) 52%, rgb(14 35 82 / 0) 64%); }
-  .nama-game { font-size: 19px; }
+  .nama-game { font-size: min(19px, 4.5vw); }
   .pojok { gap: 7px; padding-right: calc(var(--tepi-kanan) + 2px); }
   .pojok .tombol { padding-inline: 12px; font-size: 15px; }
   .kolom { grid-area: 2 / 1 / 3 / 3; gap: 11px; padding-right: var(--sisi); padding-bottom: calc(var(--tepi-bawah) + 4px); }

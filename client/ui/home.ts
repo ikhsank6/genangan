@@ -61,6 +61,8 @@ export class Home {
   }
 
   shown(): void {
+    // Pilihan pertama dibuat sebelum layarnya punya ukuran.
+    this.tiles.reveal();
     this.onColor(colorHex(this.picked));
   }
 

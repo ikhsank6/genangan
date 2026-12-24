@@ -68,16 +68,15 @@ async function sit(joined: Session): Promise<void> {
 }
 
 const send = (type: string, payload?: object): void => session?.send(type, payload);
-/** UI sudah melepas joystick sebelum adegannya selesai dibuat. */
-const noTouch: TouchSink = { move: () => undefined, gas: () => undefined, look: () => undefined };
+/** UI memegang tombol sentuh sebelum adegannya selesai dibuat. */
+const noTouch: TouchSink = { steer: () => undefined, gas: () => undefined, jump: () => undefined, assist: () => undefined };
 
 /** UI menata panggung sejak layar pertama. Permintaan terakhirnya disimpan sampai adegannya siap. */
 const waiting = new Map<keyof Stage, (stage: Stage) => void>();
 const noStage: Stage = {
   frame: (area) => { waiting.set("frame", (s) => s.frame(area)); },
   color: (hex) => { waiting.set("color", (s) => s.color(hex)); },
-  vehicle: (type, style) => { waiting.set("vehicle", (s) => s.vehicle(type, style)); },
-  posing: (on) => { waiting.set("posing", (s) => s.posing(on)); }
+  vehicle: (type, style) => { waiting.set("vehicle", (s) => s.vehicle(type, style)); }
 };
 
 const actions: AppActions = {
@@ -87,21 +86,13 @@ const actions: AppActions = {
   createArmada: async () => sit(await net.create()),
   joinArmada: async (code) => sit(await net.join(code)),
   leave: () => { void session?.leave(); },
-  pickVehicle: (type, style) => send("selectVehicle", { type, style }),
-  pickTools: (a, b) => send("selectTools", { a, b }),
-  setReady: (on) => send("ready", { ready: on }),
+  pickVehicle: (type, style) => send("pick", { type, style }),
   start: () => send("start"),
   again: () => send("again"),
   kick: (id) => send("kick", { id }),
   mute: (id, muted) => game?.mute(id, muted),
-  buyUpgrade: (id) => send("buyUpgrade", { id }),
   chat: (text) => send("chat", { text }),
   phrase: (index) => game?.phrase(index),
-  startEngine: () => send("startEngine"),
-  horn: () => send("horn"),
-  useTool: () => send("useTool"),
-  switchTool: (slot) => game?.switchTool(slot),
-  context: (down) => game?.input.context(down),
   talk: (on) => game?.talk(on),
   get touch() { return game?.input.touch ?? noTouch; },
   get stage() { return game?.stage ?? noStage; },

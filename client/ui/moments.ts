@@ -5,8 +5,7 @@ import { faceImage, setFace } from "./portraits.ts";
 
 const CUT_MS = 1400;
 const COOLDOWN_MS = 8000;
-/** Cukup untuk membaca satu kalimat pendek. */
-const CHAPTER_MS = 2600;
+const CHAPTER_MS = 1500;
 
 /** Kejadian besar yang lewat sebentar: potongan kejadian, kartu babak, dan hitung mundur. Tidak ada yang menghalangi klik. */
 export class Moments {

@@ -3,8 +3,9 @@ import type { AudioEngine, AudioFrame, Cue, CreateAudio, SettingsStore } from ".
 // Suara rekaman ada di ./sounds. Setiap suara juga punya sintesis dari osilator dan derau, yang dipakai
 // selama rekamannya belum selesai diunduh atau gagal dimuat.
 
-const SOUNDS = new Map(Object.entries(import.meta.glob<string>("./sounds/*.mp3", { eager: true, query: "?url", import: "default" }))
+const SOUNDS = new Map(Object.entries(import.meta.glob<string>(["./sounds/*.mp3", "!./sounds/{antar,bocor,terbalik,tergelincir,tusuk}.mp3"], { eager: true, query: "?url", import: "default" }))
   .map(([path, url]) => [path.slice("./sounds/".length, -".mp3".length), url]));
+// Yang dikecualikan berasal dari cara main lama dan tidak ikut diunduh.
 /** Yang langsung terdengar begitu permainan dimulai diunduh lebih dulu. */
 const FIRST = ["hujan", "motor", "mobil", "langkah", "pusaran", "arus"];
 
@@ -17,6 +18,8 @@ const SWIRL_RANGE = 14;
 const MAX_WITH_SPEECH = MAX_CUES + 4;
 /** Jeda memperbarui parameter. Tiap frame terlalu rapat untuk antrean otomasi. */
 const PARAM_STEP = 1 / 30;
+/** Ambilan beruntun menaiki tangga nada pentatonik, dalam setengah nada. Terputus kalau jedanya lebih lama dari ini. */
+const STREAK = { seconds: 1.3, climb: [0, 2, 4, 7, 9, 12, 14, 16] };
 
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
@@ -327,9 +330,6 @@ class Kit {
     this.tone(freq, at, 0.08, gain, { to: freq * 0.6 });
     this.noise(420, at, 0.06, gain * 0.7, { q: 0.7 });
   }
-  coin(at: number, gain = 1): void {
-    for (const [f, k] of [[2093, 1], [3136, 0.8], [5274, 0.4]] as const) this.tone(f, at, 0.32, gain * k);
-  }
 }
 
 interface CueSpec { length: number; peak: number; wander?: number; draw: (k: Kit) => void }
@@ -358,25 +358,27 @@ export const CUES: Record<Cue, CueSpec> = {
       for (let i = 0; i < 16; i++) { k.fire(t, 0.55 + Math.min(0.45, i * 0.05), 100 + i * 4); t += 0.085 - i * 0.0035; }
     }
   },
-  mati: { length: 1.7, peak: 0.8, draw: (k) => { k.thump(0, 130); k.tone(233, 0, 0.9, 0.5, { type: "square", filter: 900, to: 196 }); k.tone(311, 0.02, 0.7, 0.3, { type: "square", filter: 1200 }); k.tone(98, 0.35, 1.2, 0.8, { to: 36, type: "sawtooth", filter: 380 }); } },
   terperosok: { length: 0.95, peak: 0.9, draw: (k) => { k.tone(340, 0, 0.3, 0.8, { to: 70, type: "triangle", hold: 0.08 }); k.thump(0.2, 88, 0.8); k.splash(0.22, 1.6, 1.3); } },
   bebas: { length: 0.9, peak: 0.6, draw: (k) => { k.tone(130, 0, 0.16, 1, { to: 560 }); k.splash(0.14, 0.9, 0.7); k.metal(0.3, 587, 0.3, 0.5); k.metal(0.42, 784, 0.4, 0.5); } },
-  bocor: { length: 1.4, peak: 0.55, draw: (k) => { k.noise(5200, 0, 1.25, 0.7, { to: 1900, q: 3, attack: 0.01, hold: 0.3 }); for (let i = 0; i < 6; i++) k.tone(300 + i * 40, 0.3 + i * 0.15, 0.09, 0.4, { to: 760 }); } },
   guncang: { length: 0.45, peak: 0.6, draw: (k) => { k.thump(0, 150, 0.6); k.thump(0.13, 125, 0.5); for (const [t, f] of [[0.015, 1450], [0.07, 1900], [0.145, 1300], [0.2, 1750]] as const) { k.noise(f, t, 0.05, 1.2, { q: 5 }); k.tone(f, t, 0.05, 0.35, { type: "triangle" }); } } },
   klakson: {
     length: 0.62, peak: 0.6, draw: (k) => {
       for (const [t, d] of [[0, 0.16], [0.24, 0.34]] as const) for (const f of [415, 523]) k.tone(f, t, d, 0.6, { type: "sawtooth", filter: 2600, attack: 0.008, hold: d - 0.05 });
     }
   },
+  lompat: { length: 0.42, peak: 0.42, wander: 0.06, draw: (k) => { k.tone(190, 0, 0.26, 1, { to: 620, type: "triangle" }); k.noise(700, 0, 0.2, 0.45, { to: 2600, q: 0.8, attack: 0.02 }); } },
   cebur: { length: 0.8, peak: 0.65, wander: 0.08, draw: (k) => { k.thump(0, 140, 0.4); k.splash(0, 1.4); } },
-  hanyut: { length: 2.1, peak: 0.7, draw: (k) => { k.noise(300, 0, 1.9, 1, { to: 1300, q: 0.6, attack: 0.35, hold: 0.7 }); k.tone(620, 0.1, 1.7, 0.4, { to: 170, vibrato: [7, 26], attack: 0.05, hold: 0.8 }); } },
-  tertolong: { length: 1.05, peak: 0.5, draw: (k) => { [523, 659, 784, 1047].forEach((f, i) => k.metal(i * 0.11, f, 0.55, 0.7)); } },
-  lubang: { length: 0.8, peak: 0.65, draw: (k) => { for (let i = 0; i < 3; i++) { k.wood(i * 0.17, 940, 1); k.wood(i * 0.17 + 0.08, 700, 0.8); } } },
-  tusuk: { length: 0.3, peak: 0.35, wander: 0.12, draw: (k) => { k.tone(260, 0, 0.09, 0.9, { to: 720 }); k.noise(1500, 0.01, 0.12, 0.5, { q: 0.9 }); } },
-  ambil: { length: 0.3, peak: 0.42, wander: 0.05, draw: (k) => { k.tone(420, 0, 0.12, 1, { to: 980, type: "triangle" }); k.tone(1240, 0.09, 0.14, 0.5); } },
-  antar: { length: 1.1, peak: 0.6, draw: (k) => { k.noise(2600, 0, 0.05, 0.6, { q: 2 }); k.thump(0.02, 210, 0.4); k.coin(0.1); k.coin(0.2, 0.9); k.coin(0.27, 0.8); k.metal(0.42, 1568, 0.6, 0.6); } },
-  terbalik: { length: 1.7, peak: 0.85, draw: (k) => { k.tone(210, 0, 0.42, 0.6, { type: "sawtooth", filter: 800, to: 380, vibrato: [13, 30], attack: 0.05 }); k.thump(0.4, 95); k.splash(0.42, 2.4); k.splash(0.72, 1.4, 0.5); } },
-  tergelincir: { length: 0.95, peak: 0.6, draw: (k) => { k.noise(1250, 0, 0.55, 1, { to: 760, q: 11, attack: 0.02, hold: 0.25 }); k.tone(1120, 0, 0.5, 0.16, { to: 720, type: "sawtooth", vibrato: [31, 60], hold: 0.2 }); k.splash(0.4, 0.9, 0.7); } },
+  ambil: { length: 0.3, peak: 0.42, draw: (k) => { k.tone(420, 0, 0.12, 1, { to: 980, type: "triangle" }); k.tone(1240, 0.09, 0.14, 0.5); } },
+  ambilBesar: { length: 0.9, peak: 0.5, draw: (k) => { [659, 880, 1319].forEach((f, i) => k.metal(i * 0.08, f, 0.5, 0.75)); k.tone(420, 0, 0.14, 0.7, { to: 1100, type: "triangle" }); } },
+  // Plastik diremas, lalu ditiup menggembung.
+  kresek: {
+    length: 0.75, peak: 0.5, draw: (k) => {
+      for (const [t, f] of [[0, 4200], [0.035, 5600], [0.08, 3700], [0.11, 6100], [0.17, 4800], [0.2, 3900]] as const) k.noise(f, t, 0.03, 0.9, { q: 2.2 });
+      k.tone(240, 0.22, 0.34, 0.8, { to: 760, attack: 0.05, vibrato: [18, 24] });
+      k.tone(1180, 0.5, 0.16, 0.35);
+    }
+  },
+  sampai: { length: 1.7, peak: 0.6, draw: (k) => { [523, 659, 784].forEach((f, i) => k.wood(i * 0.11, f, 0.8)); for (const f of [523, 784, 1047]) k.metal(0.36, f, 1.2, 0.6); k.metal(0.52, 1319, 1, 0.4); } },
   // Tiang listrik diketuk batu tiga kali, tanda bahaya banjir di kampung: pipa berongga yang nadanya sedikit beradu.
   sektor: {
     length: 2.4, peak: 0.6, draw: (k) => {
@@ -393,7 +395,6 @@ export const CUES: Record<Cue, CueSpec> = {
   kalah: { length: 2.5, peak: 0.55, draw: (k) => { [523, 466, 392, 349].forEach((f, i) => k.metal(i * 0.3, f, 0.8, 0.8)); k.tone(131, 1.2, 1.25, 0.7, { type: "triangle", to: 87, attack: 0.06, hold: 0.3 }); } },
   frasa: { length: 0.32, peak: 0.4, draw: (k) => { k.tone(2350, 0, 0.2, 1, { vibrato: [34, 210], hold: 0.12, attack: 0.012 }); k.noise(2500, 0, 0.19, 0.3, { q: 5, hold: 0.1, attack: 0.012 }); } },
   pesan: { length: 0.32, peak: 0.32, draw: (k) => { k.tone(740, 0, 0.1, 1); k.tone(988, 0.08, 0.2, 0.9); } },
-  beli: { length: 1.15, peak: 0.55, draw: (k) => { for (let i = 0; i < 7; i++) k.noise(2900 + (i % 2) * 500, i * 0.055, 0.025, 0.9, { q: 4 }); k.metal(0.42, 988, 0.3, 0.6); k.coin(0.52, 0.8); } },
   meong: {
     length: 0.9, peak: 0.55, wander: 0.06, draw: (k) => {
       // Dua forman bergeser dari "mi" ke "ong" di atas satu nada yang naik lalu turun.
@@ -508,6 +509,7 @@ class WebAudioEngine implements AudioEngine {
   private retrying = false;
   private ducking = false;
   private time = 0;
+  private streak = { count: 0, at: -9 };
 
   constructor(settings: SettingsStore) {
     this.settings = settings;
@@ -725,19 +727,27 @@ class WebAudioEngine implements AudioEngine {
 
   play(cue: Cue, at?: Point): void {
     const wander = CUES[cue].wander ?? 0;
+    // Tanpa posisi berarti ambilan pemain sendiri.
+    const rate = (cue === "ambil" && !at ? this.climb() : 1) * (1 + (Math.random() * 2 - 1) * wander);
     const sample = this.samples.get(cue);
-    if (sample) return this.emit(sample, at, wander, MAX_CUES);
+    if (sample) return this.emit(sample, at, rate, MAX_CUES);
     if (!this.audible()) return;
     const asked = this.context!.currentTime;
     void this.cue(cue).then((buffer) => {
       // Isyarat yang belum sempat digambar tidak diputar terlambat.
-      if (this.context!.currentTime - asked < 0.4) this.emit(buffer, at, wander, MAX_CUES);
+      if (this.context!.currentTime - asked < 0.4) this.emit(buffer, at, rate, MAX_CUES);
     }, () => undefined);
+  }
+  private climb(): number {
+    const now = performance.now() / 1000;
+    const { count, at } = this.streak;
+    this.streak = { count: now - at < STREAK.seconds ? count + 1 : 0, at: now };
+    return 2 ** (STREAK.climb[Math.min(this.streak.count, STREAK.climb.length - 1)] / 12);
   }
 
   say(phrase: number, voice: 0 | 1, at?: Point): void {
     const sample = this.samples.get(`frasa${phrase}-${voice}`);
-    if (sample) this.emit(sample, at, 0, MAX_WITH_SPEECH);
+    if (sample) this.emit(sample, at, 1, MAX_WITH_SPEECH);
     else this.play("frasa", at);
   }
 
@@ -745,12 +755,12 @@ class WebAudioEngine implements AudioEngine {
     return this.context?.state === "running" && !this.hidden;
   }
 
-  private emit(buffer: AudioBuffer, at: Point | undefined, wander: number, max: number): void {
+  private emit(buffer: AudioBuffer, at: Point | undefined, rate: number, max: number): void {
     if (!this.audible() || this.active >= max) return;
     this.active++;
     const src = this.context!.createBufferSource();
     src.buffer = buffer;
-    src.playbackRate.value = 1 + (Math.random() * 2 - 1) * wander;
+    src.playbackRate.value = rate;
     const pan = at ? this.panner(5, 0.9, at.x, at.y ?? 0.8, at.z) : null;
     if (pan) src.connect(pan).connect(this.world);
     else src.connect(this.master);
