@@ -1,6 +1,6 @@
 // Pratinjau UI tanpa server. Semua data di sini contoh dan tidak pernah masuk ke permainan.
 // ?layar=beranda|undangan|lobi|main|jalan|perahu|hasil|kalah|galat|versi|dikeluarkan|terputus|muat
-// &panel=menu|pengaturan|kontrol|suara|keluar|peta|roda|obrolan &tab=alat|bengkel &tamu=1 &sendiri=1 &solo=1 &sentuh=1 &lipat=1 &hitung=1 &sambung=1 &gagal=ROOM_FULL
+// &panel=menu|pengaturan|kontrol|suara|keluar|peta|roda|obrolan &tab=alat|bengkel &tamu=1 &sendiri=1 &solo=1 &sentuh=1 &lipat=1 &hitung=1 &potongan=0 &babak=1 &dalam=0.4 &mobil=0 &sambung=1 &gagal=ROOM_FULL
 import "@fontsource-variable/plus-jakarta-sans";
 import { NetError, type AppActions, type HudModel, type Settings, type SettingsStore } from "../client/contracts.ts";
 import { createUi } from "../client/ui/index.ts";
@@ -119,8 +119,11 @@ else if (layar === "hasil" || layar === "kalah") { refresh(); ui.show("hasil", {
 else if (["main", "jalan", "perahu"].includes(layar)) { refresh(); ui.show("main"); }
 else ui.show("beranda");
 if (layar === "muat") ui.loading(38);
-if (q.has("potongan")) ui.cutIn({ kind: "mogok", word: "Mogok", text: "Motor Rani kemasukan air", color: "#4caf6d", helmet: true, mood: "panik", tone: "bahaya" });
-if (q.has("babak")) ui.chapter(2, "Underpass Kali Mati");
+// Diulang terus supaya sempat dilihat.
+const cuts = [["Mogok", "Motor Budi kemasukan air", "bahaya", "panik"], ["Byur", "Budi masuk lubang", "bahaya", "panik"], ["Sampai", "Kucing oren diantar Budi", "kabar", "senang"]] as const;
+const cut = (i: number): void => { const [word, text, tone, mood] = cuts[i % 3]; ui.cutIn({ kind: String(i), word, text, color: "#4caf6d", helmet: true, mood, tone }); };
+if (q.has("potongan")) { let i = Number(q.get("potongan")) || 0; cut(i); setInterval(() => cut(++i), 1450); }
+if (q.has("babak")) { ui.chapter(2, "Underpass Kali Mati"); setInterval(() => ui.chapter(2, "Underpass Kali Mati"), 1500); }
 
 const loop = (): void => { ui.hud(hud()); requestAnimationFrame(loop); };
 loop();

@@ -181,6 +181,11 @@ export class StageSet implements Stage {
     return points;
   }
 
+  clear(): void {
+    this.dropHero();
+    this.showVehicle("", 0);
+  }
+
   /** Tokoh berdiri di titik panggung, sedikit menyerong ke arah kendaraannya. */
   stand(root: THREE.Object3D, base: Pose): void {
     root.position.set(base.x, groundAtWorld(base.x, base.z), base.z);

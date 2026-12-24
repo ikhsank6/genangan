@@ -442,7 +442,11 @@ export class Game {
       this.won = false;
       this.audio.play("berangkat");
       this.ui.chapter(SECTORS[0].id, SECTORS[0].name);
-      this.ui.toast("Berangkat! Bawa minimal satu kendaraan bermesin sampai ke flyover.", "kabar");
+      const session = this.sitting?.session;
+      // Setelah kartu babaknya hilang, karena keduanya tampil di tempat yang sama.
+      setTimeout(() => {
+        if (session && this.sitting?.session === session && this.phase === "playing") this.ui.toast("Bawa minimal satu kendaraan bermesin sampai ke flyover.", "kabar");
+      }, 2100);
     }
   }
 
@@ -695,7 +699,10 @@ export class Game {
     if (!self) return;
     const ride = me.vehicleId ? this.vehicles.get(me.vehicleId) : undefined;
     if (staged) this.poseCamera(staged, s, me, dt);
-    else this.moveCamera(self, ride, elapsed, dt);
+    else {
+      this.stage.clear();
+      this.moveCamera(self, ride, elapsed, dt);
+    }
     this.rig.apply(dt, this.calm);
     this.updateSpeedLines(ride, elapsed);
     this.updateSound(s, me, self, elapsed, dt);

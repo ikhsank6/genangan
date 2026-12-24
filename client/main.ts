@@ -155,8 +155,8 @@ async function rejoin(code: string): Promise<void> {
   } catch (e) {
     if (session) return;
     setAddress("");
-    const closed = e instanceof NetError && (e.code === "ROOM_NOT_FOUND" || e.code === "ROOM_CLOSED");
-    ui.toast(closed ? `Armada ${code} sudah tutup. Buat yang baru atau minta kode dari temanmu.` : `Belum bisa kembali ke armada ${code}. Coba masuk lagi dengan kodenya.`);
+    if (e instanceof NetError && e.code === "ROOM_NOT_FOUND") ui.toast(`Armada ${code} sudah tutup. Buat yang baru atau minta kode dari temanmu.`);
+    else ui.toast(e instanceof NetError ? e.message : `Belum bisa kembali ke armada ${code}. Coba masuk lagi dengan kodenya.`);
   }
 }
 

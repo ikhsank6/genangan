@@ -51,7 +51,7 @@
 .aksi-teks { padding: 7px 22px 7px 16px; }
 .aksi-tahan { transform: var(--miring); }
 .aksi-tahan > span:not(.muka-garis) { display: block; padding: 7px 22px 7px 16px; background: var(--biru); color: var(--kain); }
-.aksi-tahan > .basah { background: var(--air); color: var(--biru-tua); }
+.aksi-tahan > .basah.basah { background: var(--air); color: var(--biru-tua); }
 .aksi-tahan > span > span { display: block; transform: var(--tegak); }
 /* Garis putihnya dilepas di sini: melintang di tengah tulisan, ia terbaca sebagai coretan. */
 .aksi-tahan .muka-garis, .hud-aksi p:not(.berjalan) .basah { visibility: hidden; }
@@ -76,6 +76,7 @@
 .tangki-air > div, .tangki-garis > div { position: absolute; inset: 0; }
 .tangki-air > div { background: rgb(127 163 224 / .6); }
 .tangki-garis > div { background: var(--kain); }
+.benda:not([src]) { visibility: hidden; }
 .benda { position: absolute; right: 22px; bottom: 12px; display: block; }
 .benda-basah { right: 18px; }
 .air-catatan { position: absolute; left: 44px; bottom: 20px; max-width: 170px; padding: 3px 9px 4px; background: var(--biru-tua); font-size: 14px; font-weight: 600; line-height: 1.25; }
@@ -197,6 +198,8 @@
   .pakai-sentuh .umbul { top: calc(var(--tepi-atas) + 82px); right: 8px; bottom: calc(var(--tepi-bawah) + 214px); }
   .pakai-sentuh .hud-tengah { top: calc(var(--tepi-atas) + 290px); }
   .siaga { font-size: 17px; }
+  .label { font-size: 13px; }
+  .label-baris b { max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (min-width: 701px) {
   .pakai-sentuh .ukur-air { top: calc(var(--tepi-atas) + 70px); left: 50%; transform: translateX(-50%); }
@@ -212,10 +215,12 @@
   .pakai-sentuh .tangki { height: 84px; }
   .pakai-sentuh .laju-baris { height: 30px; }
   .pakai-sentuh .regu { top: 92px; }
-  .pakai-sentuh .regu ul { display: flex; gap: 4px; }
-  .pakai-sentuh .regu li { display: block; }
-  .pakai-sentuh .regu .regu-teks { margin: 2px 0 0; padding: 2px 8px; }
-  .pakai-sentuh .regu .regu-teks b { display: none; }
+  .pakai-sentuh .regu ul { position: relative; display: flex; gap: 4px; }
+  .pakai-sentuh .regu li { position: static; align-items: flex-start; }
+  .pakai-sentuh .regu .ikon { position: relative; left: 0; margin: -4px -4px 0 -16px; }
+  /* Satu baris kata di bawah wajah: orang pertama yang butuh perhatian. */
+  .pakai-sentuh .regu .gawat .regu-teks { position: absolute; left: 0; top: calc(100% + 3px); display: flex; gap: 6px; margin: 0; padding: 2px 12px; font-size: 13px; white-space: nowrap; }
+  .pakai-sentuh .regu .gawat ~ .gawat .regu-teks { display: none; }
   .pakai-sentuh .umbul { display: none; }
   .pakai-sentuh .hud-tengah { top: 176px; }
   .stik { width: 116px; height: 116px; }

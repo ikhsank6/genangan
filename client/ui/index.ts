@@ -1,5 +1,6 @@
 import "./styles.css";
 import "./hud.css";
+import "./home.css";
 import "./menu.css";
 import type { ArmadaView } from "../../shared/state.ts";
 import type { AppActions, HudModel, Screen, SettingsStore, Ui } from "../contracts.ts";
@@ -13,6 +14,7 @@ import { JakartaMap } from "./map.ts";
 import { Menu, type VoiceRow } from "./menu.ts";
 import { Moments } from "./moments.ts";
 import { Results } from "./results.ts";
+import { StageLink } from "./stage-link.ts";
 import { Touch } from "./touch.ts";
 import { Wheel } from "./wheel.ts";
 
@@ -79,7 +81,8 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
   const hud = new Hud(toggleMap, toggleMenu, () => settings.get().toggleHold);
   const moments = new Moments();
   const touch = new Touch(actions, () => settings.get().voiceMode === "terbuka", () => wheel.open(true), () => chat.open());
-  const home = new Home(actions, () => menu.settings.open());
+  const stage = new StageLink(actions);
+  const home = new Home(actions, () => menu.settings.open(), (hex) => stage.color(hex));
   const lobby = new Lobby({ actions, dialogs, muted, setMuted, toast: (t) => toast(t), openMap: toggleMap, openMenu: toggleMenu, leave: () => menu.askLeave(), onFold: () => sync() });
   const results = new Results(actions, () => menu.askLeave());
 
@@ -100,6 +103,16 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
   function measure(): void {
     const w = root.clientWidth;
     const t = root.clientHeight;
+    if (screen === "beranda") {
+      const { title, menu: bars } = home;
+      const under = title.offsetTop + title.offsetHeight;
+      const beside = bars.offsetLeft > w * 0.3;
+      // Tegak: di antara judul dan menu. Mendatar rendah: di bawah judul. Selain itu di kanan menu.
+      if (beside) stage.frame(0, under, bars.offsetLeft, t - under - 30, w, t);
+      else if (t > w * 1.25) stage.frame(0, under, w, bars.offsetTop - under, w, t);
+      else stage.frame(bars.offsetLeft + bars.offsetWidth, t * 0.05, w - bars.offsetLeft - bars.offsetWidth, t * 0.88, w, t);
+      return;
+    }
     if (screen === "lobi") {
       const { side, cloth } = lobby;
       const gap = 10;
@@ -142,7 +155,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     style(root, "--atas-regu", `${(t - hud.team.getBoundingClientRect().top).toFixed(0)}px`);
   }
   const watch = new ResizeObserver(() => measure());
-  for (const el of [root, lobby.side, lobby.cloth, ...hud.panels, hud.banner.el, chat.el, ...touch.el.children]) watch.observe(el);
+  for (const el of [root, home.title, home.menu, lobby.side, lobby.cloth, ...hud.panels, hud.banner.el, chat.el, ...touch.el.children]) watch.observe(el);
 
   /** Menyamakan apa yang tampil dan siapa yang memegang papan ketik dengan keadaan sekarang. */
   function sync(): void {
@@ -275,6 +288,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       text(loadText, `${Math.round(pct)}%`);
       attr(loadBar, "aria-valuenow", String(Math.round(pct)));
       home.loading(pct);
+      stage.sync();
       sync();
     },
     wheel(open) {

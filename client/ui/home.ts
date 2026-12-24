@@ -1,7 +1,7 @@
-import { CODE_ALPHABET, CODE_LENGTH, COLORS, NAME, VEHICLES, VEHICLE_TYPES } from "../../shared/config.ts";
+import { CODE_ALPHABET, CODE_LENGTH, COLORS, colorHex, NAME } from "../../shared/config.ts";
 import { NetError, type AppActions } from "../contracts.ts";
-import { busy, button, h, kain, keepKeys, ponco, show, text } from "./dom.ts";
-import { portrait } from "./portraits.ts";
+import { busy, button, h, keepKeys, show, text } from "./dom.ts";
+import { Sunk } from "./water.ts";
 
 /** Menerima kode, atau tautan undangan yang ditempel utuh. */
 function cleanCode(raw: string): string {
@@ -11,25 +11,30 @@ function cleanCode(raw: string): string {
 
 export class Home {
   readonly el: HTMLElement;
+  readonly title: HTMLElement;
+  readonly menu: HTMLElement;
   private readonly name = h("input", { type: "text", class: "isian", id: "nama", autocomplete: "nickname", spellcheck: "false", maxlength: NAME.max, required: true, "aria-describedby": "nama-galat" });
   private readonly nameError = h("p", { class: "galat", id: "nama-galat", role: "alert" });
-  private readonly code = h("input", { type: "text", class: "isian isian-kode", id: "kode", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "kode-galat", placeholder: "K7RM2X" });
+  private readonly code = h("input", { type: "text", class: "isian isian-kode", id: "kode", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "kode-galat", placeholder: "K7RM2X", size: CODE_LENGTH + 2 });
   private readonly codeError = h("p", { class: "galat", id: "kode-galat", role: "alert" });
   private readonly createError = h("p", { class: "galat", role: "alert" });
-  private readonly progress = h("p", { class: "muat-kecil", hidden: true });
+  private readonly progress = h("p", { class: "bilah muat-kecil", hidden: true });
   private readonly colors: HTMLInputElement[];
+  private readonly colorName = h("b", { class: "warna-nama", "aria-hidden": "true" });
+  private readonly invitation: HTMLElement;
   private readonly invited: HTMLElement;
   private readonly normal: HTMLElement;
   private readonly invitedError = h("p", { class: "galat", role: "alert" });
   private readonly reload = button("Muat ulang halaman", () => location.reload(), "biasa", { hidden: true });
   private locked = false;
 
-  constructor(private readonly actions: AppActions, openSettings: () => void) {
+  constructor(private readonly actions: AppActions, openSettings: () => void, private readonly onColor: (hex: string) => void) {
     const me = actions.identity();
     this.name.value = me?.name ?? "";
     const picked = me?.color ?? COLORS[Math.floor(Math.random() * COLORS.length)].id;
     this.colors = COLORS.map((c) => h("input", { type: "radio", name: "warna", value: c.id, checked: c.id === picked || c.hex === picked }));
     if (!this.colors.some((c) => c.checked)) this.colors[0].checked = true;
+    for (const c of this.colors) c.addEventListener("change", () => this.wear());
 
     this.code.addEventListener("input", () => {
       this.code.value = cleanCode(this.code.value);
@@ -37,9 +42,9 @@ export class Home {
     });
     this.name.addEventListener("input", () => text(this.nameError, ""));
 
-    const create = button("Buat armada", () => void this.go(create, "Membuat armada…", this.createError, () => actions.createArmada()), "utama");
-    const join = h("button", { type: "submit", class: "tombol tombol-biasa" }, "Masuk");
-    const joinForm = h("form", { class: "kode-baris", novalidate: true, onsubmit: (e: SubmitEvent) => {
+    const create = button("Buat armada", () => void this.go(create, "Membuat armada…", this.createError, () => actions.createArmada()), "utama", { class: "besar" });
+    const join = h("button", { type: "submit", class: "tombol tombol-gelap" }, "Masuk");
+    const joinForm = h("form", { class: "bilah baris-kode", novalidate: true, onsubmit: (e: SubmitEvent) => {
       e.preventDefault();
       if (this.code.value.length !== CODE_LENGTH) {
         text(this.codeError, `Kode terdiri dari ${CODE_LENGTH} huruf dan angka.`);
@@ -47,34 +52,31 @@ export class Home {
         return;
       }
       void this.go(join, "Masuk…", this.codeError, () => actions.joinArmada(this.code.value));
-    } }, h("label", { for: "kode" }, "Punya kode dari teman?"), this.code, join, this.codeError);
-    this.normal = h("div", { class: "masuk" }, create, this.createError, joinForm);
+    } }, h("label", { for: "kode" }, "Kode teman"), this.code, join);
+    this.normal = h("div", { class: "tangga" }, create, this.createError, joinForm, this.codeError);
 
-    const enter = button("Masuk ke armada", () => void this.go(enter, "Masuk…", this.invitedError, () => actions.joinArmada(actions.invitedCode)), "utama");
-    this.invited = h("div", { class: "masuk" },
-      h("p", {}, "Temanmu mengajak ke armada ", h("b", { class: "kode-kecil" }, actions.invitedCode), "."),
-      enter, this.invitedError, button("Buat armada sendiri", () => this.setInvited(false), "teks"));
+    const enter = button("Masuk ke armada", () => void this.go(enter, "Masuk…", this.invitedError, () => actions.joinArmada(actions.invitedCode)), "utama", { class: "besar" });
+    this.invited = h("div", { class: "tangga" }, enter, this.invitedError, button("Buat armada sendiri", () => this.setInvited(false), "gelap", { class: "anak" }));
+    this.invitation = h("p", { class: "bilah ajakan" }, "Temanmu mengajak ke armada ", h("b", {}, actions.invitedCode));
 
-    const form = h("div", { class: "beranda-isian" },
-      h("label", { for: "nama" }, "Nama kamu"), this.name, this.nameError,
-      h("fieldset", { class: "warna" }, h("legend", {}, "Warna jas hujan"),
-        h("div", { class: "warna-baris" }, ...COLORS.map((c, i) => h("label", {}, this.colors[i], ponco(c.hex), h("span", {}, c.label))))),
-      this.invited, this.normal, this.reload);
+    this.menu = h("div", { class: "menu-bilah" }, this.invitation,
+      h("div", { class: "bilah baris-nama" }, h("label", { for: "nama" }, "Nama kamu"), this.name), this.nameError,
+      h("fieldset", { class: "bilah baris-warna" }, h("legend", { class: "hanya-pembaca" }, "Warna jas hujan"),
+        ...COLORS.map((c, i) => h("label", { class: "warna", style: `--warna:${c.hex}` }, this.colors[i], h("span", { class: "hanya-pembaca" }, c.label))), this.colorName),
+      this.invited, this.normal, this.reload, button("Pengaturan", openSettings, "gelap", { class: "anak pengaturan-buka" }));
+    const sunk = new Sunk("judul-bawah", "Jakarta");
+    sunk.level(0.46);
     this.name.addEventListener("keydown", (e) => {
       if (e.key !== "Enter") return;
       e.preventDefault();
       (this.invited.hidden ? create : enter).click();
     });
 
-    const menu = h("section", { class: "sedia", "aria-labelledby": "sedia" }, h("h2", { id: "sedia" }, "Sedia:"),
-      h("ul", {}, ...VEHICLE_TYPES.map((t) => h("li", {}, portrait(t, 0), h("h3", {}, VEHICLES[t].label), h("p", {}, `${VEHICLES[t].strength}. ${VEHICLES[t].weakness}.`)))));
-
-    this.el = h("main", { class: "beranda", hidden: true },
-      kain({ class: "kain-beranda" },
-        h("header", { class: "beranda-kepala" }, h("h1", { class: "judul" }, "Banjir Jakarta"), h("p", { class: "anak-judul" }, "Survival Armada"),
-          h("p", { class: "ajakan" }, "Bawa armada kecil menembus banjir sampai ke flyover. Untuk 2 sampai 4 orang.")),
-        h("div", { class: "beranda-badan" }, form, menu),
-        h("footer", { class: "beranda-kaki" }, h("p", {}, "Ini hanya permainan. Di dunia nyata, menerobos banjir berbahaya. Jangan dicoba."), this.progress, button("Pengaturan", openSettings, "teks"))));
+    this.title = h("header", { class: "judul-game" },
+      h("h1", {}, h("span", { class: "judul-atas" }, "Banjir"), " ", sunk.el),
+      h("p", { class: "bilah anak-judul" }, h("strong", {}, "Survival Armada"), h("span", {}, "untuk 2 sampai 4 orang")));
+    this.el = h("main", { class: "beranda", hidden: true }, this.title, this.menu,
+      h("footer", { class: "beranda-kaki" }, h("p", { class: "bilah" }, "Ini hanya permainan. Di dunia nyata, menerobos banjir berbahaya. Jangan dicoba."), this.progress));
     keepKeys(this.el);
     this.setInvited(actions.invitedCode !== "");
   }
@@ -82,6 +84,7 @@ export class Home {
   shown(touch: boolean): void {
     const me = this.actions.identity();
     if (me && !this.name.value) this.name.value = me.name;
+    this.wear();
     // Di HP, fokus otomatis memunculkan papan ketik yang menutup setengah layar.
     if (!touch) this.name.focus();
   }
@@ -91,7 +94,15 @@ export class Home {
     text(this.progress, `Menyiapkan jalan ${Math.round(pct)}%`);
   }
 
+  /** Tokoh 3D di samping menu langsung ganti ponco. */
+  private wear(): void {
+    const id = this.colors.find((c) => c.checked)?.value ?? COLORS[0].id;
+    text(this.colorName, COLORS.find((c) => c.id === id)?.label ?? "");
+    this.onColor(colorHex(id));
+  }
+
   private setInvited(on: boolean): void {
+    show(this.invitation, on);
     show(this.invited, on);
     show(this.normal, !on);
   }
