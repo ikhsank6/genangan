@@ -3,7 +3,7 @@ import type { ItemKind } from "../../shared/config.ts";
 import { groundY, toRoute, waterRise } from "../../shared/map.ts";
 import type { DebrisView, ItemView, ReadonlyMapLike } from "../../shared/state.ts";
 import type { MakeItem } from "../contracts.ts";
-import { outline, outlineMaterial, smoothNormals, toon, wetLine } from "./toon.ts";
+import { surface } from "./bahan.ts";
 
 type P3 = readonly [number, number, number];
 export interface ShapeOptions {
@@ -18,7 +18,7 @@ export interface ShapeOptions {
 const color = new THREE.Color();
 const v = new THREE.Vector3();
 
-/** Pengumpul bentuk halus. Builder membuat sisi datar, sedangkan karakter butuh normal membulat supaya undakan cahayanya rapi. */
+/** Pengumpul bentuk halus. Builder membuat sisi datar, sedangkan karakter butuh normal membulat supaya cahayanya mulus. */
 export class Shape {
   private pos: number[] = [];
   private nor: number[] = [];
@@ -26,11 +26,6 @@ export class Shape {
   private skin: number[] = [];
   private weight: number[] = [];
   private idx: number[] = [];
-
-  /** Panjang indeks sejauh ini, untuk membatasi bagian yang mendapat garis tepi. */
-  get drawn(): number {
-    return this.idx.length;
-  }
 
   add(g: THREE.BufferGeometry, m: THREE.Matrix4, tint: THREE.ColorRepresentation, o: ShapeOptions = {}): this {
     const p = g.getAttribute("position");
@@ -110,11 +105,11 @@ export class Shape {
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(this.weight, 4));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
-    return smoothNormals(g);
+    return g;
   }
 }
 
-export const propMaterial = wetLine(toon({ side: THREE.DoubleSide }));
+export const propMaterial = surface({ side: THREE.DoubleSide });
 
 const cache = new Map<string, THREE.BufferGeometry>();
 function build(key: string, make: (s: Shape) => void): THREE.BufferGeometry {
@@ -184,12 +179,7 @@ function airBag(s: Shape): void {
 }
 
 const ITEM_SHAPES: Record<ItemKind, (s: Shape) => void> = { nasi: rice, obat: medicine, kucing: cat, kresek: airBag };
-export const makeItem: MakeItem = (kind) => {
-  const g = build(kind, ITEM_SHAPES[kind]);
-  const m = new THREE.Mesh(g, propMaterial);
-  m.add(new THREE.Mesh(g, outline));
-  return m;
-};
+export const makeItem: MakeItem = (kind) => new THREE.Mesh(build(kind, ITEM_SHAPES[kind]), propMaterial);
 
 /** Kresek bergaris dan kardus. Kantong gelap dengan sandal di dekatnya terbaca seperti orang tertelungkup. */
 function trash(s: Shape): void {
@@ -206,43 +196,28 @@ function trash(s: Shape): void {
 
 // ---------- Banyak benda sejenis dalam satu draw call ----------
 
-/** Garis tepi untuk InstancedMesh. */
-const inkMany = outlineMaterial();
-inkMany.vertexShader = inkMany.vertexShader
-  .replace("vec4(position, 1.0)", "instanceMatrix * vec4(position, 1.0)")
-  .replace("normalMatrix * aSmooth", "normalMatrix * mat3(instanceMatrix) * aSmooth");
-const INK_RANGE = 26;
-
 class Swarm {
   private readonly body: THREE.InstancedMesh;
-  private readonly ink: THREE.InstancedMesh;
-  private near = 0;
 
   constructor(scene: THREE.Scene, geometry: THREE.BufferGeometry, material: THREE.Material, private readonly max: number) {
     this.body = new THREE.InstancedMesh(geometry, material, max);
-    this.ink = new THREE.InstancedMesh(geometry, inkMany, max);
-    for (const m of [this.body, this.ink]) {
-      m.frustumCulled = false;
-      m.count = 0;
-      m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      scene.add(m);
-    }
+    this.body.frustumCulled = false;
+    this.body.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     // Digambar sebelum air supaya bagian yang terendam ikut tertutup.
-    this.body.renderOrder = this.ink.renderOrder = 1;
+    this.body.renderOrder = 1;
+    this.begin();
+    this.end();
+    scene.add(this.body);
   }
   begin(): void {
-    this.body.count = this.near = 0;
+    this.body.count = 0;
   }
-  add(m: THREE.Matrix4, away: number): void {
-    if (this.body.count >= this.max) return;
-    this.body.setMatrixAt(this.body.count++, m);
-    if (away < INK_RANGE) this.ink.setMatrixAt(this.near++, m);
+  add(m: THREE.Matrix4): void {
+    if (this.body.count < this.max) this.body.setMatrixAt(this.body.count++, m);
   }
   end(): void {
-    this.ink.count = this.near;
     this.body.visible = this.body.count > 0;
-    this.ink.visible = this.near > 0;
-    this.body.instanceMatrix.needsUpdate = this.ink.instanceMatrix.needsUpdate = true;
+    this.body.instanceMatrix.needsUpdate = true;
   }
 }
 
@@ -268,8 +243,8 @@ export class ItemField {
   private readonly known = new Map<string, Shown>();
 
   constructor(scene: THREE.Scene) {
-    const solid = toon({ side: THREE.DoubleSide, emissive: 0x2a2018 });
-    const clear = toon({ side: THREE.DoubleSide, emissive: 0x24404a, transparent: true, opacity: 0.82 });
+    const solid = surface({ side: THREE.DoubleSide, emissive: 0x2a2018 });
+    const clear = surface({ side: THREE.DoubleSide, emissive: 0x24404a, transparent: true, opacity: 0.82 });
     const swarm = (kind: ItemKind, max: number, material = solid): Swarm => new Swarm(scene, build(kind, ITEM_SHAPES[kind]), material, max);
     this.swarms = { nasi: swarm("nasi", 48), obat: swarm("obat", 4), kucing: swarm("kucing", 2), kresek: swarm("kresek", 4, clear) };
   }
@@ -311,7 +286,7 @@ export class ItemField {
       place.set(i.x, y, i.z);
       lean.set(0, cat ? Math.PI + Math.sin(time * 0.9) * 0.5 : time * 1.4 + k.phase, cat ? 0 : 0.14);
       matrix.compose(place, turn.setFromEuler(lean), size.setScalar(SCALE[i.kind] * Math.max(0.01, grow)));
-      this.swarms[i.kind].add(matrix, away);
+      this.swarms[i.kind].add(matrix);
     });
     for (const s of Object.values(this.swarms)) s.end();
   }
@@ -343,7 +318,7 @@ export class TrashField {
       const r = toRoute(p.x, p.z);
       place.set(p.x, Math.max(waterRise(r.s, elapsedMs), groundY(r.s, r.d)) + Math.sin(time * 1.4 + d.x) * 0.02, p.z);
       lean.set(Math.sin(time + d.z) * 0.06, d.yaw, Math.cos(time * 0.8 + d.x) * 0.06);
-      this.swarm.add(matrix.compose(place, turn.setFromEuler(lean), size.setScalar(1.25)), away);
+      this.swarm.add(matrix.compose(place, turn.setFromEuler(lean), size.setScalar(1.25)));
     });
     this.swarm.end();
   }
@@ -371,10 +346,9 @@ const bubbleSkin = new THREE.ShaderMaterial({
     varying float vRim;
     varying vec3 vN;
     void main() {
-      float edge = smoothstep(0.62, 0.68, vRim);
-      float shine = step(0.93, dot(vN, normalize(vec3(-0.45, 0.7, 0.55))));
-      vec3 color = mix(vec3(0.55, 0.9, 1.0), vec3(1.0), max(shine, step(0.88, vRim)));
-      gl_FragColor = vec4(color, max(0.12 + edge * 0.45, shine * 0.9));
+      float edge = pow(vRim, 2.5);
+      float shine = smoothstep(0.90, 0.99, dot(vN, normalize(vec3(-0.45, 0.7, 0.55))));
+      gl_FragColor = vec4(vec3(0.86, 0.92, 0.95), max(0.06 + edge * 0.45, shine * 0.75));
       #include <colorspace_fragment>
     }`
 });

@@ -143,8 +143,8 @@ class Tokoh {
 // ---------- Kepala ----------
 
 /** Pusat dan jari-jari bola mata kiri di ruang kepala. */
-const MATA: V3 = [0.0485, 0.002, 0.066];
-const BOLA = 0.0385;
+const MATA: V3 = [0.0475, 0.002, 0.081];
+const BOLA = 0.0245;
 
 interface Muka {
   kulit: string; alis: string;
@@ -172,7 +172,7 @@ function kepala(o: Tokoh, m: Muka): void {
     k.cermin(() => k.bola([0.058, -0.047, 0.066], [m.pipi, m.pipi * 0.92, 0.038], { k: 0.035 }));
     k.bola([0, 0.045, 0.094], [0.078, 0.02, 0.024], { k: 0.03 });
     k.bola([0, -0.088, 0.09], [0.044, 0.028, 0.024], { k: 0.03 });
-    k.cermin(() => k.bola([0.05, 0.001, 0.122], [0.0405, m.buka ?? 0.0265, 0.038], { op: "-", k: 0.012, rot: [0, 0.3, miring] }));
+    k.cermin(() => k.bola([0.049, 0.001, 0.124], [0.031, m.buka ?? 0.0175, 0.034], { op: "-", k: 0.012, rot: [0, 0.3, miring] }));
     // Hidung: batang, ujung, cuping, lubang.
     const [hz, hx] = m.hidung;
     k.untai([[0, 0.026, 0.11], [0, -0.006, 0.12 + hz * 0.35], [0, -0.034, 0.124 + hz]], [[0.011, 0.012], [0.0125, 0.014], [hx, hx * 0.9]], { k: 0.016 });
@@ -202,7 +202,7 @@ function kepala(o: Tokoh, m: Muka): void {
   for (const [n, sisi, tulang] of [["alis", 1, BROW_L], ["alis2", -1, BROW_R]] as const) {
     const a = m.miringAlis ?? 0;
     o.tambah(n, m.alis, 62, [tulang], (k) => k.di(o.pusat, [0, 0, 0], s, () => {
-      const y = 0.047;
+      const y = 0.04;
       k.untai([[0.019 * sisi, y - 0.004 - a, 0.123], [0.05 * sisi, y + 0.008, 0.118], [0.086 * sisi, y - 0.004 + a, 0.092]], [[m.tebalAlis, 0.009], [m.tebalAlis * 1.1, 0.01], [m.tebalAlis * 0.35, 0.004]], { n: [[0.1 * sisi, 0, 1], [0.35 * sisi, 0, 1], [0.8 * sisi, 0, 0.7]] });
     }), { g: false, h: 0.003, lihat: ["muka"] });
   }
@@ -327,70 +327,166 @@ function lenganBaju(o: Tokoh, k: Pahat, sampai: number, r: readonly [number, num
   });
 }
 
+/** Rambut pendek: menutup batok, garis dahi rapi, dan beberapa jambul kecil supaya permukaannya tidak licin. */
+function rambutPendek(o: Tokoh, warna: string, c: { tebal?: number; dahi?: number; samping?: number; jambul?: number; panjang?: number } = {}): void {
+  const { tebal = 0.01, dahi = 0.02, samping = 0.0, jambul = 0.012, panjang = 0 } = c;
+  o.tambah("rambut", warna, 620, [HEAD], (k) => o.diKepala(k, () => {
+    k.bola([0, 0.04, -0.018], [0.121 + tebal, 0.121 + tebal, 0.127 + tebal]);
+    if (panjang) k.bola([0, -0.05, -0.075], [0.105, 0.075 + panjang, 0.062], { k: 0.04 });
+    k.bola([0, -0.06 + dahi, 0.115], [0.1, 0.13, 0.085], { op: "-", k: 0.018 });
+    k.bola([0, -0.155 + samping - panjang, 0.03], [0.17, 0.12, 0.13], { op: "-", k: 0.02 });
+    k.cermin(() => k.bola([0.13, -0.045, 0.05], [0.05, 0.075, 0.07], { op: "-", k: 0.015 }));
+    k.buang([0, -0.115 - panjang, 0], [0, -1, 0.2], 0.02);
+    for (const [a, e] of [[-60, 62], [-25, 60], [10, 62], [45, 60], [80, 58], [-100, 55], [120, 50], [160, 48], [-150, 50], [0, 82]] as const) {
+      gumpal(k, [[a, e, tebal * 0.4], [a + 14, e - 12, tebal + jambul * 0.6], [a + 26, e - 26, tebal * 0.6]], [[0.018, 0.008], [0.026, jambul], [0.008, 0.004]], { k: 0.012 });
+    }
+  }), { h: 0.0045 });
+}
+
+interface Potongan { sampai: number; r: readonly [number, number, number]; lebar?: number; perut?: number; panjang?: number; kerah?: number; tudung?: boolean; belah?: boolean; b?: number }
+/** Kemeja, kaus, jaket, atau hoodie. `lebar` mengalikan lingkar badan. */
+function atasan(o: Tokoh, w: string, c: Potongan): void {
+  const l = c.lebar ?? 1, perut = c.perut ?? 0, turun = c.panjang ?? 0.07;
+  o.tambah("baju", w, c.b ?? 760, [HIPS, CHEST, ...LENGAN], (k) => {
+    badan(o, k, [[-turun, 0, 0, 0.158 * l, 0.118 + perut * 0.4], [0.03, 0, perut * 0.4, 0.152 * l, 0.112 + perut], [0.12, 0, perut * 0.4, 0.146 * l, 0.106 + perut], [0.25, 0, 0.004, 0.163 * l, 0.118], [0.36, 0, 0, 0.166 * l, 0.108], [0.43, 0, -0.004, 0.12, 0.08], [0.475, 0, -0.008, 0.066, 0.06]]);
+    lenganBaju(o, k, c.sampai, c.r);
+    k.tabung([[o.p - turun - 0.05, 0, 0, 0.145 * l, 0.104 + perut * 0.4], [o.p - turun + 0.05, 0, 0, 0.143 * l, 0.102 + perut * 0.4]], { op: "-", k: 0.005, e: 2.4 });
+    // Kerut di pinggang dan punggung.
+    for (const [y, x, m] of [[0.06, 0.09, 0.25], [0.1, -0.1, -0.3], [0.03, -0.05, 0.2]] as const) k.bola([x, o.p + y, -0.125 - perut * 0.2], [0.07, 0.006, 0.02], { op: "-", k: 0.014, rot: [0, 0, m] });
+    if (c.kerah) k.di([0, o.p + 0.465, -0.006], [-0.12, 0, 0], 1, () => {
+      k.tabung([[-0.02, 0, 0, 0.07, 0.066], [c.kerah!, 0, 0, 0.073, 0.07]], { k: 0.018, b: [0.01, 0.007] });
+      k.tabung([[-0.05, 0, 0, 0.056, 0.052], [c.kerah! + 0.03, 0, 0, 0.064, 0.061]], { op: "-", k: 0.005 });
+      k.kotak([0, c.kerah!, 0.08], [0.05, 0.09, 0.08], 0.01, { op: "-", k: 0.01, rot: [0, 0, 0.785] });
+    });
+    if (c.tudung) k.untai([[-0.085, o.p + 0.44, 0.02], [-0.075, o.p + 0.45, -0.075], [0, o.p + 0.43, -0.125], [0.075, o.p + 0.45, -0.075], [0.085, o.p + 0.44, 0.02]], [[0.03, 0.03], [0.042, 0.045], [0.05, 0.055], [0.042, 0.045], [0.03, 0.03]], { k: 0.03 });
+    if (c.belah) k.untai([[0, o.p + 0.43, 0.085], [0, o.p + 0.25, 0.124], [0, o.p + 0.1, 0.112 + perut * 1.4], [0, o.p - turun, 0.122 + perut]], [[0.003, 0.006], [0.003, 0.006], [0.003, 0.006], [0.003, 0.006]], { op: "-", k: 0.004 });
+  }, { lihat: ["lengan"] });
+}
+/** Rompi di atas baju, dengan dua pita terang. */
+function rompi(o: Tokoh, w: string, pita: string): void {
+  o.kulit("rompi", "baju", 0.009, w, 420, (k) => {
+    k.grup({ op: "x", k: 0.004 }, () => k.tabung([[o.p - 0.06, 0, 0, 0.19, 0.24], [o.p + 0.3, 0, 0, 0.172, 0.24], [o.p + 0.46, 0, 0, 0.112, 0.2]], { b: [0.004, 0.02] }));
+    k.kotak([0, o.p + 0.2, 0.16], [0.035, 0.7, 0.14], 0.004, { op: "-", k: 0.006 });
+  });
+  o.kulit("pita", "baju", 0.0125, pita, 200, (k) => {
+    k.grup({ op: "x", k: 0.002 }, () => { for (const y of [0.08, 0.19]) k.tabung([[o.p + y, 0, 0, 0.19, 0.24], [o.p + y + 0.035, 0, 0, 0.19, 0.24]], { b: [0.003, 0.003] }); });
+    k.kotak([0, o.p + 0.2, 0.16], [0.035, 0.7, 0.14], 0.004, { op: "-", k: 0.004 });
+  });
+}
+/** Sandal jepit atau sepatu kets, kaki sampai tumit. */
+function kets(o: Tokoh, warna: string, tapak: string, s = 1): void { bot(o, warna, tapak, 0.05, s, 260); }
+
 // ---------- Enam warga ----------
 
-/** Kurir malam: kuncir kuda tinggi, jaket kurir, sarung tangan, bot karet. */
-function sari(w: string): object {
-  const o = new Tokoh({ kepala: 1.08, paha: 0.365, betis: 0.36, mata: 0.09, kx: 0.082, dada: 0.12, leher: 0.325, bahu: [0.148, 0.24], atas: 0.225, bawah: 0.215, tangan: 1.14, tebal: [0.13, 0.12, 0.055, 0.08] });
-  const kulit = "#c98a5e", rambut = "#3a2230";
-  kepala(o, { kulit, alis: rambut, rahang: 0.083, dagu: 0.026, pipi: 0.038, hidung: [0.018, 0.0155], telinga: 0.9, miring: 0.14, tebalAlis: 0.0095, miringAlis: 0.006, bulu: 2.2, leher: 0.043 });
-  const ikat: V3 = [0, 0.142, -0.118];
-  o.tambah("rambut", rambut, 900, [HEAD], (k) => o.diKepala(k, () => {
-    k.bola([0, 0.045, -0.03], [0.12, 0.122, 0.12]);
-    k.bola([0, -0.01, 0.1], [0.088, 0.088, 0.062], { op: "-", k: 0.02 });
-    k.bola([0, -0.125, -0.02], [0.15, 0.07, 0.15], { op: "-", k: 0.02 });
-    // Helai yang ditarik ke ikatan.
-    for (const [a, e, w0] of [[8, 52, 0.022], [34, 46, 0.024], [62, 30, 0.026], [88, 8, 0.026], [112, -14, 0.026], [140, -26, 0.026], [168, -30, 0.024]] as const) for (const s of [1, -1]) {
-      const p0 = batok(a * s, e, 0.004), p1 = batok(a * s * (a > 100 ? 1.02 : 1.25), (e + 74) / 2 + 4, 0.016);
-      juntai(k, [p0, p1, tambah(ikat, [0.022 * s * Math.min(1, a / 60), 0, 0.004])], [[w0 * 0.55, 0.008], [w0, 0.014], [0.014, 0.012]]);
-    }
-    // Poni disibak ke kiri tokoh, lalu dua anak rambut di pelipis.
-    gumpal(k, [[-14, 62, 0.012], [18, 58, 0.024], [52, 34, 0.02], [74, 6, 0.012]], [[0.014, 0.01], [0.027, 0.015], [0.024, 0.013], [0.004, 0.004]]);
-    gumpal(k, [[-20, 66, 0.012], [2, 50, 0.022], [30, 33, 0.022], [50, 18, 0.018]], [[0.012, 0.009], [0.022, 0.013], [0.017, 0.011], [0.003, 0.003]]);
-    gumpal(k, [[-16, 64, 0.012], [-44, 48, 0.02], [-68, 22, 0.014], [-78, -12, 0.012]], [[0.012, 0.009], [0.023, 0.013], [0.018, 0.011], [0.003, 0.003]]);
-    juntai(k, [batok(80, 4, 0.004), batok(80, -22, 0.008), [0.112, -0.09, 0.034], [0.1, -0.13, 0.05]], [[0.01, 0.008], [0.012, 0.008], [0.009, 0.007], [0.002, 0.002]]);
-    juntai(k, [batok(-80, 4, 0.004), batok(-80, -20, 0.008), [-0.112, -0.075, 0.034], [-0.104, -0.105, 0.05]], [[0.01, 0.008], [0.011, 0.008], [0.008, 0.006], [0.002, 0.002]]);
-  }), { h: 0.0038 });
-  o.ekor = [o.muka(ikat), o.muka([0, 0.0, -0.3])];
-  o.tambah("kuncir", rambut, 460, [TAIL], (k) => o.diKepala(k, () => {
-    const dari: V3 = [0, 0.05, -0.16];
-    for (const [x, naik, ujung, tebal] of [[0, 0.075, -0.17, 0.032], [0.034, 0.055, -0.13, 0.027], [-0.034, 0.055, -0.15, 0.027], [0.02, 0.03, -0.08, 0.024], [-0.022, 0.028, -0.06, 0.024]] as const) {
-      juntai(k, [tambah(ikat, [x * 0.3, 0, -0.004]), [x * 1.1, 0.142 + naik, -0.185], [x * 1.7, 0.1 + naik * 0.6, -0.262], [x * 1.6, -0.02 + naik * 0.2, -0.285], [x * 0.9, ujung, -0.255], [x * 0.3, ujung - 0.05, -0.225]], [[0.016, 0.014], [tebal, 0.021], [tebal * 1.12, 0.022], [tebal * 1.05, 0.02], [tebal * 0.7, 0.014], [0.003, 0.003]], { dari });
-    }
-  }), { h: 0.0042 });
-  o.tambah("ikat", "#ffd34d", 90, [HEAD, TAIL], (k) => o.diKepala(k, () => k.gelang(tambah(ikat, [0, 0.004, -0.012]), [0.021, 0.021], [0.013, 0.014], { rot: [-0.95, 0, 0] })), { g: false, h: 0.003 });
+/** Warna pilihan pemain diredam sedikit supaya terbaca sebagai kain. */
+const kain = (w: string, k = 0.2): string => `#${new THREE.Color(w).lerp(new THREE.Color("#2b2a2c"), k).getHexString()}`;
+const laki = (o: Partial<Tubuh> = {}): Tubuh => ({ kepala: 0.8, paha: 0.43, betis: 0.425, mata: 0.085, kx: 0.09, dada: 0.14, leher: 0.355, bahu: [0.17, 0.27], atas: 0.275, bawah: 0.25, tangan: 0.98, tebal: [0.15, 0.14, 0.055, 0.085], ...o });
+const CELANA = { pinggul: [0.146, 0.1, 0.112] as V3, paha: [0.085, 0.092] as R2, lutut: [0.064, 0.07] as R2, bawah: [0.058, 0.064] as R2 };
 
-  o.tambah("jaket", w, 900, [HIPS, CHEST, ...LENGAN], (k) => {
-    badan(o, k, [[-0.05, 0, 0, 0.135, 0.108], [0.03, 0, 0, 0.14, 0.106], [0.1, 0, 0, 0.122, 0.094], [0.2, 0, 0.004, 0.135, 0.108], [0.3, 0, 0, 0.14, 0.1], [0.36, 0, -0.004, 0.105, 0.078], [0.4, 0, -0.008, 0.066, 0.062]]);
-    lenganBaju(o, k, 0.415, [0.059, 0.053, 0.052]);
-    k.gelang([0, o.p - 0.03, 0], [0.126, 0.099], [0.015, 0.022], { k: 0.008 });
-    k.tabung([[o.p - 0.09, 0, 0, 0.122, 0.094], [o.p - 0.02, 0, 0, 0.12, 0.092]], { op: "-", k: 0.005, e: 2.4 });
-    // Kerah tegak yang terbuka di depan.
-    k.di([0, o.p + 0.395, -0.006], [-0.16, 0, 0], 1, () => {
-      k.tabung([[-0.02, 0, 0, 0.078, 0.074], [0.055, 0, 0, 0.084, 0.082]], { k: 0.02, b: [0.01, 0.007] });
-      k.tabung([[-0.05, 0, 0, 0.062, 0.058], [0.08, 0, 0, 0.074, 0.072]], { op: "-", k: 0.005 });
-      k.kotak([0, 0.05, 0.09], [0.07, 0.12, 0.08], 0.01, { op: "-", k: 0.01, rot: [0, 0, 0.785] });
-    });
-    // Ritsleting berupa parit.
-    k.untai([[0, o.p + 0.38, 0.085], [0, o.p + 0.2, 0.116], [0, o.p + 0.08, 0.1], [0, o.p - 0.02, 0.112]], [[0.004, 0.006], [0.004, 0.006], [0.004, 0.006], [0.004, 0.006]], { op: "-", k: 0.004 });
-  }, { lihat: ["lengan"] });
-  o.kulit("pita", "jaket", 0.0035, "#f4efe2", 200, (k) => {
-    k.grup({ op: "x", k: 0.003 }, () => {
-      k.tabung([[o.p + 0.168, 0, 0, 0.175, 0.2], [o.p + 0.2, 0, 0, 0.175, 0.2]], { b: [0.003, 0.003] });
-      o.diLengan(k, () => k.tabung([[-0.15, 0, 0, 0.1, 0.1], [-0.12, 0, 0, 0.1, 0.1]], { b: [0.003, 0.003] }));
-    });
-  });
-  lenganKulit(o, kulit, 0.042, 0.3, 560);
-  o.kulit("sarung", "lengan", 0.0045, "#2d2b45", 230, (k) => o.diLengan(k, () => k.di([0, -o.t.atas - o.t.bawah, 0], [0, 0, 0], o.t.tangan, () => k.kotak([0, -0.043, 0.02], [0.12, 0.118, 0.2], 0.004, { op: "x", k: 0.004 }))));
-  celana(o, "#34406e", 470, o.t.paha + o.t.betis - 0.14, { pinggul: [0.134, 0.098, 0.106], paha: [0.079, 0.087], lutut: [0.06, 0.066], bawah: [0.053, 0.058] });
-  bot(o, "#f0a93c", "#4a3a4a", 0.155, 1.12);
-  // Tali tas menyilang di dada, tasnya di punggung bawah.
-  o.kulit("tali", "jaket", 0.006, "#2d2b45", 130, (k) => k.di([0, o.p + 0.2, 0], [0, 0, 0.72], 1, () => k.kotak([0, 0, 0], [0.62, 0.03, 0.5], 0.004, { op: "x", k: 0.004 })));
-  o.tambah("tas", "#454066", 150, [CHEST, HIPS], (k) => k.kotak([-0.03, o.p + 0.14, -0.135], [0.2, 0.17, 0.085], 0.026, { rot: [0.06, 0, 0.12] }).kotak([-0.03, o.p + 0.185, -0.172], [0.212, 0.086, 0.03], 0.012, { k: 0.002, rot: [0.06, 0, 0.12] }));
+/** Kurir malam: kuncir kuda, jaket kurir, celana kerja, bot karet. */
+function sari(w: string): object {
+  const o = new Tokoh(laki({ kepala: 0.79, paha: 0.41, betis: 0.4, kx: 0.085, leher: 0.34, bahu: [0.152, 0.255], atas: 0.255, bawah: 0.235, tangan: 0.88, tebal: [0.14, 0.125, 0.05, 0.08] }));
+  const kulit = "#b57c56", rambut = "#1f1715";
+  kepala(o, { kulit, alis: rambut, rahang: 0.082, dagu: 0.026, pipi: 0.037, hidung: [0.016, 0.015], telinga: 0.9, miring: 0.1, tebalAlis: 0.0065, bulu: 1.3, leher: 0.052 });
+  const ikat: V3 = [0, 0.09, -0.135];
+  o.tambah("rambut", rambut, 620, [HEAD], (k) => o.diKepala(k, () => {
+    k.bola([0, 0.043, -0.02], [0.128, 0.128, 0.132]);
+    k.bola([0, -0.045, 0.115], [0.098, 0.135, 0.085], { op: "-", k: 0.02 });
+    k.bola([0, -0.155, 0.02], [0.17, 0.12, 0.13], { op: "-", k: 0.02 });
+    for (const a of [-70, -35, 0, 35, 70, 110, -110]) juntai(k, [batok(a, 56, 0.006), batok(a * 1.25, 40, 0.014), tambah(ikat, [0.012 * Math.sign(a), 0, 0])], [[0.016, 0.006], [0.02, 0.01], [0.012, 0.01]], { k: 0.012 });
+  }), { h: 0.0045 });
+  o.ekor = [o.muka(ikat), o.muka([0, -0.1, -0.2])];
+  o.tambah("kuncir", rambut, 260, [TAIL], (k) => o.diKepala(k, () => {
+    for (const [x, ujung, tebal] of [[0, -0.3, 0.032], [0.022, -0.25, 0.024], [-0.022, -0.27, 0.024]] as const) juntai(k, [tambah(ikat, [x * 0.3, 0, 0]), [x, 0.07, -0.19], [x * 1.4, -0.05, -0.205], [x, ujung * 0.7, -0.19], [x * 0.3, ujung, -0.175]], [[0.014, 0.014], [tebal, 0.022], [tebal, 0.022], [tebal * 0.8, 0.016], [0.004, 0.004]], { dari: [0, 0.05, -0.1] });
+  }), { h: 0.0045 });
+  atasan(o, kain(w), { sampai: 0.475, r: [0.06, 0.053, 0.05], lebar: 0.93, kerah: 0.05, belah: true });
+  lenganKulit(o, kulit, 0.04, 0.42, 380);
+  celana(o, "#2c313c", 420, o.t.paha + o.t.betis - 0.12, CELANA);
+  bot(o, "#22252a", "#15161a", 0.15, 1);
+  o.kulit("tali", "baju", 0.006, "#1c1d22", 120, (k) => k.di([0, o.p + 0.22, 0], [0, 0, 0.72], 1, () => k.kotak([0, 0, 0], [0.7, 0.032, 0.5], 0.004, { op: "x", k: 0.004 })));
+  o.tambah("tas", "#33363d", 130, [CHEST, HIPS], (k) => k.kotak([-0.03, o.p + 0.16, -0.155], [0.24, 0.2, 0.095], 0.022, { rot: [0.06, 0, 0.1] }).kotak([-0.03, o.p + 0.21, -0.2], [0.25, 0.1, 0.03], 0.01, { k: 0.002, rot: [0.06, 0, 0.1] }));
   return o.jadi(w);
 }
 
-const SEMUA = [sari];
+/** Tukang parkir: kaus abu, rompi terang, celana jin, sepatu kets. */
+function jaja(w: string): object {
+  const o = new Tokoh(laki({ paha: 0.44, betis: 0.43, bahu: [0.165, 0.27] }));
+  const kulit = "#8f5b3b", rambut = "#17130f";
+  kepala(o, { kulit, alis: rambut, rahang: 0.088, dagu: 0.031, pipi: 0.034, hidung: [0.02, 0.018], telinga: 1, tebalAlis: 0.0085, bulu: 0.5, leher: 0.06 });
+  rambutPendek(o, rambut, { tebal: 0.007, jambul: 0.008 });
+  atasan(o, "#55585d", { sampai: 0.19, r: [0.066, 0.06, 0.066], lebar: 0.98 });
+  lenganKulit(o, kulit, 0.045, 0.12, 460);
+  rompi(o, kain(w, 0.06), "#d9dad4");
+  celana(o, "#3a4a63", 420, o.t.paha + o.t.betis - 0.03, CELANA);
+  kets(o, "#3a3b3f", "#c9c6bd");
+  return o.jadi(w);
+}
+
+/** Ojek pangkalan: jaket motor tebal, kumis tipis, celana bahan. */
+function rojak(w: string): object {
+  const o = new Tokoh(laki({ bahu: [0.176, 0.272], tebal: [0.16, 0.15, 0.06, 0.09] }));
+  const kulit = "#9c6542", rambut = "#1a1512";
+  kepala(o, { kulit, alis: rambut, rahang: 0.094, dagu: 0.034, pipi: 0.038, hidung: [0.021, 0.0195], telinga: 1.05, tebalAlis: 0.0095, bulu: 0.4, leher: 0.064 });
+  rambutPendek(o, rambut, { tebal: 0.009, dahi: 0.03, jambul: 0.009 });
+  o.tambah("kumis", rambut, 60, [HEAD], (k) => o.diKepala(k, () => k.cermin(() => k.untai([[0.003, -0.066, 0.128], [0.022, -0.068, 0.123], [0.042, -0.077, 0.106]], [[0.006, 0.005], [0.007, 0.005], [0.002, 0.002]], { n: [0, 0, 1], k: 0.003 }))), { g: false, h: 0.003, lihat: ["muka"] });
+  atasan(o, kain(w, 0.3), { sampai: 0.51, r: [0.069, 0.06, 0.052], lebar: 1.04, perut: 0.012, kerah: 0.055, belah: true });
+  o.kulit("bahu", "baju", 0.004, "#25272c", 220, (k) => k.grup({ op: "x", k: 0.004 }, () => k.tabung([[o.p + 0.31, 0, 0, 0.32, 0.24], [o.p + 0.44, 0, 0, 0.32, 0.24]], { b: [0.004, 0.004] })));
+  lenganKulit(o, kulit, 0.045, 0.46, 380);
+  celana(o, "#35322f", 420, o.t.paha + o.t.betis - 0.03, { ...CELANA, bawah: [0.062, 0.068] });
+  kets(o, "#2a2522", "#1b1816", 1.04);
+  return o.jadi(w);
+}
+
+/** Tukang sayur: kerudung, tunik lengan panjang, celana longgar, bot karet. */
+function tini(w: string): object {
+  const o = new Tokoh(laki({ kepala: 0.79, paha: 0.39, betis: 0.385, kx: 0.088, leher: 0.335, bahu: [0.155, 0.255], atas: 0.25, bawah: 0.23, tangan: 0.88, tebal: [0.16, 0.14, 0.055, 0.09] }));
+  const kulit = "#a8714c";
+  kepala(o, { kulit, alis: "#2a201b", rahang: 0.092, dagu: 0.03, pipi: 0.043, hidung: [0.016, 0.0175], telinga: 0.8, tebalAlis: 0.006, bulu: 0.9, leher: 0.05 });
+  o.tambah("kerudung", kain(w, 0.25), 760, [HEAD, CHEST], (k) => {
+    o.diKepala(k, () => {
+      k.bola([0, 0.03, -0.022], [0.14, 0.142, 0.146]);
+      k.bola([0, -0.11, -0.02], [0.128, 0.115, 0.13], { k: 0.05 });
+      k.bola([0, -0.018, 0.135], [0.084, 0.114, 0.09], { op: "-", k: 0.014 });
+    });
+    k.tabung([[o.p + 0.26, 0, 0.004, 0.175, 0.142], [o.p + 0.36, 0, 0, 0.178, 0.135], [o.p + 0.45, 0, -0.004, 0.12, 0.1], [o.p + 0.52, 0, -0.006, 0.09, 0.09]], { k: 0.05, b: [0.02, 0.03] });
+    for (const x of [-0.06, 0.02, 0.09]) k.untai([[x * 0.5, o.p + 0.46, 0.105], [x, o.p + 0.36, 0.152], [x * 1.3, o.p + 0.26, 0.155]], [[0.004, 0.006], [0.006, 0.01], [0.003, 0.005]], { op: "-", k: 0.014 });
+  });
+  atasan(o, "#6b6257", { sampai: 0.45, r: [0.064, 0.06, 0.058], lebar: 1, perut: 0.02, panjang: 0.2 });
+  lenganKulit(o, kulit, 0.042, 0.4, 360);
+  celana(o, "#34353a", 400, o.t.paha + o.t.betis - 0.1, { pinggul: [0.15, 0.1, 0.12], paha: [0.092, 0.1], lutut: [0.075, 0.08], bawah: [0.07, 0.075] });
+  bot(o, "#3c4a3a", "#1d211c", 0.15, 1);
+  return o.jadi(w);
+}
+
+/** Anak band: rambut gondrong sebahu, hoodie, jin sempit. */
+function dewa(w: string): object {
+  const o = new Tokoh(laki({ paha: 0.45, betis: 0.445, bahu: [0.162, 0.272], tebal: [0.14, 0.13, 0.05, 0.075] }));
+  const kulit = "#b98560", rambut = "#1c1716";
+  kepala(o, { kulit, alis: rambut, rahang: 0.082, dagu: 0.027, pipi: 0.032, hidung: [0.02, 0.0155], telinga: 0.9, tebalAlis: 0.0075, bulu: 0.7, leher: 0.055 });
+  rambutPendek(o, rambut, { tebal: 0.014, dahi: 0.005, jambul: 0.016, panjang: 0.06 });
+  atasan(o, kain(w, 0.42), { sampai: 0.51, r: [0.064, 0.058, 0.054], lebar: 0.98, tudung: true });
+  lenganKulit(o, kulit, 0.041, 0.46, 380);
+  celana(o, "#23252b", 400, o.t.paha + o.t.betis - 0.03, { pinggul: [0.14, 0.095, 0.105], paha: [0.077, 0.084], lutut: [0.056, 0.061], bawah: [0.046, 0.052] });
+  kets(o, "#a9a59b", "#d6d3ca");
+  return o.jadi(w);
+}
+
+/** Relawan RT: rambut dan kumis beruban, kemeja lapangan, rompi relawan, bot karet. */
+function gino(w: string): object {
+  const o = new Tokoh(laki({ paha: 0.415, betis: 0.41, bahu: [0.17, 0.265], tebal: [0.17, 0.15, 0.058, 0.09] }));
+  const kulit = "#97633f", uban = "#a5a29c";
+  kepala(o, { kulit, alis: "#77736c", rahang: 0.094, dagu: 0.033, pipi: 0.04, hidung: [0.022, 0.02], telinga: 1.12, tebalAlis: 0.0095, bulu: 0.3, buka: 0.0155, leher: 0.06 });
+  rambutPendek(o, uban, { tebal: 0.005, dahi: 0.045, jambul: 0.006 });
+  o.tambah("kumis", uban, 70, [HEAD], (k) => o.diKepala(k, () => k.cermin(() => k.untai([[0.002, -0.066, 0.13], [0.024, -0.069, 0.124], [0.046, -0.082, 0.104]], [[0.009, 0.007], [0.01, 0.007], [0.003, 0.003]], { n: [0, 0, 1], k: 0.004 }))), { g: false, h: 0.003, lihat: ["muka"] });
+  atasan(o, "#6d6a58", { sampai: 0.5, r: [0.066, 0.058, 0.052], lebar: 1.03, perut: 0.028, kerah: 0.04 });
+  lenganKulit(o, kulit, 0.044, 0.45, 380);
+  rompi(o, kain(w, 0.08), "#d9dad4");
+  celana(o, "#3b3a34", 420, o.t.paha + o.t.betis - 0.12, { ...CELANA, pinggul: [0.152, 0.1, 0.122] });
+  bot(o, "#2a2d2b", "#161817", 0.16, 1.03);
+  return o.jadi(w);
+}
+
+const SEMUA = [sari, jaja, rojak, tini, dewa, gino];
 
 /** Dibaca orang.py, satu tokoh per warna. */
 export function orangModels(): Record<string, object> {

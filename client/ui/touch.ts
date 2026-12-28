@@ -2,37 +2,27 @@ import type { AppActions, HudModel } from "../contracts.ts";
 import { attr, cls, h, show, text } from "./dom.ts";
 import { icon } from "./icons.ts";
 
-/** Kontrol layar sentuh. Jempol kiri belok, jempol kanan gas, rem, lompat, dan tombol E. */
+/** Kontrol layar sentuh. Jempol kiri belok, jempol kanan satu tombol untuk semuanya. Gas menyala sendiri. */
 export class Touch {
   readonly el: HTMLElement;
   /** Dua kelompok tombol, dihindari oleh label nama. */
   readonly groups: readonly HTMLElement[];
   private micOn = false;
   private readonly letGo: (() => void)[] = [];
-  private readonly help = h("button", { type: "button", class: "sentuh-tombol bantu" });
-  private readonly helpWord = h("span", {});
-  private readonly helpName = h("span", {});
+  private readonly word = h("b", {});
+  private readonly whom = h("span", {});
+  private readonly act = h("button", { type: "button", class: "sentuh-tombol aksi" }, this.word, this.whom);
   private readonly crew: HTMLElement;
   private readonly mic: HTMLButtonElement;
 
   constructor(private readonly actions: AppActions, private readonly openMic: () => boolean, openWheel: () => void) {
-    const { touch } = actions;
-    const key = (label: string, className = ""): HTMLButtonElement => h("button", { type: "button", class: `sentuh-tombol ${className}`.trim() }, label);
-    const left = h("button", { type: "button", class: "sentuh-tombol belok balik", "aria-label": "Belok kiri" }, icon("panah"));
-    const right = h("button", { type: "button", class: "sentuh-tombol belok", "aria-label": "Belok kanan" }, icon("panah"));
-    const steer = h("div", { class: "sentuh-belok" }, left, right);
+    const steer = (label: string, className: string): HTMLButtonElement => h("button", { type: "button", class: `sentuh-tombol belok ${className}`, "aria-label": label }, icon("panah"));
+    const left = steer("Belok kiri", "balik");
+    const right = steer("Belok kanan", "");
+    const pair = h("div", { class: "sentuh-belok" }, left, right);
     // Jempol boleh digeser dari kiri ke kanan tanpa diangkat.
-    this.slide(steer, [[left, () => touch.steer(-1)], [right, () => touch.steer(1)]], () => touch.steer(0));
-
-    const gas = key("Gas", "gas");
-    const brake = key("Rem");
-    const jump = key("Lompat");
-    // Sambil menahan gas, jempol cukup digeser ke Lompat. Gasnya tidak lepas.
-    this.slide(gas, [[gas, () => touch.gas(1)], [brake, () => touch.gas(-1)], [jump, () => touch.jump()]], () => touch.gas(0));
-    this.slide(brake, [[brake, () => touch.gas(-1)], [gas, () => touch.gas(1)]], () => touch.gas(0));
-    this.slide(jump, [[jump, () => touch.jump()]], () => undefined);
-    this.help.append(this.helpWord, this.helpName);
-    this.slide(this.help, [[this.help, () => touch.assist(true)]], () => touch.assist(false));
+    this.hold(pair, [[left, () => actions.touch.steer(-1)], [right, () => actions.touch.steer(1)]], () => actions.touch.steer(0));
+    this.hold(this.act, [[this.act, () => actions.touch.act(true)]], () => actions.touch.act(false));
 
     this.mic = h("button", { type: "button", class: "sentuh-tombol" }, icon("bicara"), h("span", {}, "Bicara"));
     this.mic.addEventListener("click", () => {
@@ -40,18 +30,19 @@ export class Touch {
       this.micOn = !this.micOn;
       actions.talk(this.micOn);
     });
-    this.slide(this.mic, [[this.mic, () => { if (!this.openMic()) actions.talk(true); }]], () => { if (!this.openMic()) actions.talk(false); });
+    this.hold(this.mic, [[this.mic, () => { if (!this.openMic()) actions.talk(true); }]], () => { if (!this.openMic()) actions.talk(false); });
     this.crew = h("div", { class: "sentuh-baris", hidden: true }, h("button", { type: "button", class: "sentuh-tombol", onclick: openWheel }, "Perintah"), this.mic);
 
-    this.groups = [h("div", { class: "sentuh-kiri" }, this.crew, steer), h("div", { class: "sentuh-kanan" }, this.help, jump, brake, gas)];
+    this.groups = [h("div", { class: "sentuh-kiri" }, this.crew, pair), h("div", { class: "sentuh-kanan" }, this.act)];
     this.el = h("div", { class: "sentuh", hidden: true }, ...this.groups);
     this.el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   update(m: HudModel): void {
-    text(this.helpWord, m.prompt === null ? "Klakson" : m.prompt.kind === "bantu" ? "Bantu" : "Hidupkan");
-    text(this.helpName, m.prompt === null ? "" : m.prompt.kind === "bantu" ? m.prompt.name : "mesin");
-    cls(this.help, "ajak", m.prompt !== null);
+    const { prompt } = m;
+    text(this.word, prompt === null ? "Lompat" : prompt.kind === "bantu" ? "Bantu" : "Hidupkan");
+    text(this.whom, prompt === null ? "" : prompt.kind === "bantu" ? prompt.name : "ketuk terus");
+    cls(this.act, "ajak", prompt !== null);
     // Sendirian tidak perlu perintah dan mikrofon.
     show(this.crew, m.team.length > 1);
     show(this.mic, m.mic !== "tidak-ada");
@@ -65,7 +56,7 @@ export class Touch {
   }
 
   /** Menekan `from`, lalu bergeser di antara `spots`. Tiap tombol dijalankan sekali saat jempol masuk. */
-  private slide(from: HTMLElement, spots: readonly (readonly [HTMLElement, () => void])[], end: () => void): void {
+  private hold(from: HTMLElement, spots: readonly (readonly [HTMLElement, () => void])[], end: () => void): void {
     let id = -1;
     let on: HTMLElement | null = null;
     const move = (e: PointerEvent): void => {

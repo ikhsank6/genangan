@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { styleFor, type VehicleType } from "../../shared/config.ts";
 import { modelOf, type Model } from "./models.ts";
-import { outline, toon, wetLine } from "./toon.ts";
+import { surface } from "./bahan.ts";
 
-export const paint = wetLine(toon());
+export const paint = surface();
 const glowMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
 const glass = new THREE.MeshBasicMaterial({ color: 0xbfe4ff, transparent: true, opacity: 0.26, depthWrite: false });
 
@@ -22,13 +22,9 @@ interface VehicleData { r?: number; x?: number; head?: [number, number, number] 
 const PIVOT = 0.47;
 const MOTOR_WHEEL_Z = 0.65;
 
-/** Bagian padat mendapat kulit garis tepi sebagai anak. */
 function mesh(m: Model<VehicleData>, key: string, material: THREE.Material): THREE.Mesh | null {
   const part = m.part(key);
-  if (!part) return null;
-  const out = new THREE.Mesh(part.geometry, material);
-  if (material === paint && part.ink) out.add(new THREE.Mesh(part.ink, outline));
-  return out;
+  return part && new THREE.Mesh(part.geometry, material);
 }
 
 /** Letak roda dari tengah badan. Roda motor diatur terpisah karena roda depannya ikut setang. */

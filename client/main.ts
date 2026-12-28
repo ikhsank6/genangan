@@ -1,7 +1,7 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import { CODE_ALPHABET, CODE_LENGTH } from "../shared/config.ts";
 import { createAudio } from "./audio.ts";
-import { NetError, type AppActions, type Session, type Stage, type TouchSink } from "./contracts.ts";
+import { NetError, type AppActions, type Choice, type Session, type Stage, type TouchSink } from "./contracts.ts";
 import { Game } from "./game.ts";
 import { createNet } from "./net.ts";
 import { createSettings } from "./settings.ts";
@@ -46,7 +46,8 @@ let game: Game | null = null;
 let gameReady!: (g: Game) => void;
 const ready = new Promise<Game>((r) => { gameReady = r; });
 
-async function sit(joined: Session): Promise<void> {
+/** `pick` = kendaraan yang dipilih di layar depan. Dikirim sebelum pemain dianggap siap, supaya yang menyusul langsung memakainya. */
+async function sit(joined: Session, pick?: Choice): Promise<void> {
   const g = await ready;
   session = joined;
   invited = "";
@@ -64,31 +65,35 @@ async function sit(joined: Session): Promise<void> {
     ui.show("beranda");
     if (reason === "dikeluarkan") ui.toast("Tuan rumah mengeluarkan kamu dari armada ini.", "bahaya");
   });
+  if (pick) joined.send("pick", { ...pick });
   await g.enter(joined, joined.state.isPrivate ? createVoice(joined, audio, settings, (text) => ui.toast(text)) : null);
 }
 
 const send = (type: string, payload?: object): void => session?.send(type, payload);
 /** UI memegang tombol sentuh sebelum adegannya selesai dibuat. */
-const noTouch: TouchSink = { steer: () => undefined, gas: () => undefined, jump: () => undefined, assist: () => undefined };
+const noTouch: TouchSink = { steer: () => undefined, act: () => undefined };
 
 /** UI menata panggung sejak layar pertama. Permintaan terakhirnya disimpan sampai adegannya siap. */
 const waiting = new Map<keyof Stage, (stage: Stage) => void>();
 const noStage: Stage = {
   frame: (area) => { waiting.set("frame", (s) => s.frame(area)); },
   color: (hex) => { waiting.set("color", (s) => s.color(hex)); },
-  vehicle: (type, style) => { waiting.set("vehicle", (s) => s.vehicle(type, style)); }
+  vehicle: (pick) => { waiting.set("vehicle", (s) => s.vehicle(pick)); }
 };
 
 const actions: AppActions = {
   get invitedCode() { return invited; },
   identity: () => net.identity(),
   signIn: async (name, color) => { await net.signIn(name, color); },
-  createArmada: async () => sit(await net.create()),
-  joinArmada: async (code) => sit(await net.join(code)),
+  createArmada: async (pick) => sit(await net.create(), pick),
+  joinArmada: async (code, pick) => sit(await net.join(code), pick),
   leave: () => { void session?.leave(); },
-  pickVehicle: (type, style) => send("pick", { type, style }),
+  pickVehicle: (pick) => send("pick", { ...pick }),
   start: () => send("start"),
-  again: () => send("again"),
+  again: (go) => {
+    send("again");
+    if (go) send("start");
+  },
   kick: (id) => send("kick", { id }),
   mute: (id, muted) => game?.mute(id, muted),
   chat: (text) => send("chat", { text }),

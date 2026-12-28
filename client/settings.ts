@@ -17,7 +17,6 @@ const defaults = (): Settings => ({
   quality: guessQuality(),
   volume: 0.8,
   voiceVolume: 1,
-  look: 1,
   voiceMode: "tekan",
   reducedShake: matchMedia("(prefers-reduced-motion: reduce)").matches
 });
@@ -31,7 +30,6 @@ function clean(raw: Partial<Settings>, base: Settings): Settings {
     quality: QUALITIES.includes(raw.quality as Quality) ? (raw.quality as Quality) : base.quality,
     volume: num(raw.volume, 0, 1, base.volume),
     voiceVolume: num(raw.voiceVolume, 0, 1, base.voiceVolume),
-    look: num(raw.look, 0.3, 2, base.look),
     voiceMode: raw.voiceMode === "terbuka" || raw.voiceMode === "tekan" ? raw.voiceMode : base.voiceMode,
     reducedShake: bool(raw.reducedShake, base.reducedShake)
   };

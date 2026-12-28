@@ -1,5 +1,4 @@
-import type { VehicleType } from "../../shared/config.ts";
-import type { AppActions, Stage } from "../contracts.ts";
+import type { AppActions, Choice, Stage } from "../contracts.ts";
 
 type Area = Parameters<Stage["frame"]>[0];
 
@@ -8,8 +7,7 @@ export class StageLink {
   private target: Stage | null = null;
   private area: Area = { x: 0, y: 0, w: 1, h: 1 };
   private hex = "";
-  private type: VehicleType | "" = "";
-  private style = 0;
+  private pick: Choice | null = null;
   constructor(private readonly actions: AppActions) {}
 
   /** Kotak kosong dalam piksel, dari kiri atas layar. */
@@ -22,10 +20,9 @@ export class StageLink {
     this.hex = hex;
     if (!this.sync()) this.target?.color(hex);
   }
-  vehicle(type: VehicleType | "", style: number): void {
-    this.type = type;
-    this.style = style;
-    if (!this.sync()) this.target?.vehicle(type, style);
+  vehicle(pick: Choice): void {
+    this.pick = pick;
+    if (!this.sync()) this.target?.vehicle(pick);
   }
   /** true = panggungnya baru dan semua permintaan sudah dikirim. */
   sync(): boolean {
@@ -34,7 +31,7 @@ export class StageLink {
     this.target = now;
     now.frame(this.area);
     if (this.hex) now.color(this.hex);
-    now.vehicle(this.type, this.style);
+    if (this.pick) now.vehicle(this.pick);
     return true;
   }
 }

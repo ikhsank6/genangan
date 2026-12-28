@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { COLORS, styleFor, VEHICLES, type VehicleType } from "../shared/config.ts";
 import { clamp, groundAtWorld, headingAt, localToWorld, toRoute, toWorld, waterRise } from "../shared/map.ts";
-import type { AvatarAct, AvatarPose, AvatarView, MakeAvatar, Stage } from "./contracts.ts";
+import type { AvatarAct, AvatarPose, AvatarView, Choice, MakeAvatar, Stage } from "./contracts.ts";
+import { SEAT } from "./world/avatar.ts";
 import { makeVehicle, type VehicleModel } from "./world/vehicles.ts";
 
 const SWITCH_SECONDS = 0.4;
@@ -10,21 +11,20 @@ const CUT_DISTANCE = 25;
 const UP = new THREE.Vector3(0, 1, 0);
 const ZERO = new THREE.Vector3();
 
-/** Jarak kamera panggung. Tetap di semua ukuran layar supaya perspektifnya sama, lensanya yang menyesuaikan. */
-const DISTANCE = 5.4;
-/** Sedikit di bawah dada, supaya tokohnya terasa gagah. */
-const EYE = 1;
-/** Tokoh tertinggi beserta rambutnya, dan bagian tinggi area yang dipakainya. Yang pendek memang terlihat pendek. */
-const STATURE = 1.95;
-const TALL = 0.92;
-const FOOT = 0.035;
-/** Letak tokoh di lebar area. Sisanya di kanan untuk kendaraan. */
-const ACROSS = 0.31;
+/** Tinggi mata kamera. Mendatar, supaya garis tegak rumah dan tiang tetap tegak. */
+const EYE = 1.15;
+/** Bagian area yang diisi kendaraan dan pengendaranya. */
+const FILL = { w: 0.86, h: 0.9 };
+const FOOT = 0.05;
 /** Lama tokoh bergaya setelah pilihannya berganti. */
 const FLAIR_SECONDS = 1.2;
-/** Putaran kendaraan dari arah kamera. Yang panjang lebih menghadap ke depan supaya tidak perlu diletakkan jauh. */
-const TURN: Record<VehicleType, number> = { motor: 0.8, suv: 0.5, gerobak: 0.75, perahu: 0.7 };
-const LEAN: Partial<Record<VehicleType, number>> = { motor: -0.11 };
+/** Putaran kendaraan dari arah kamera: menghadap ke kain menu di kiri, tiga perempat dari depan. */
+const TURN: Record<VehicleType, number> = { motor: -0.85, suv: -0.62, gerobak: -0.8, perahu: -0.75 };
+/** Jarak kamera ke tengah kendaraan. */
+const FAR: Record<VehicleType, number> = { motor: 5, suv: 8, gerobak: 6, perahu: 6.4 };
+/** Tempat berdiri di samping kendaraan, di ruang kamera: kanan dan mendekat. Dipakai di layar hasil, dan selalu untuk mobil. */
+const BESIDE: Record<VehicleType, readonly [number, number]> = { motor: [0.95, 0.35], suv: [1.75, 1.5], gerobak: [1.3, 0.7], perahu: [1.35, 1] };
+const STATURE = 1.75;
 const BOAT_DRAFT = 0.2;
 
 export interface Pose { x: number; z: number; yaw: number }
@@ -33,8 +33,7 @@ export interface Mark { s: number; d: number; look: 1 | -1; pan?: number }
 type Area = Parameters<Stage["frame"]>[0];
 
 /**
- * Panggung beranda, lobi, dan hasil. Sesudah gapura airnya baru setebal sol, jadi sepatunya terlihat dan jalan yang tergenang mengisi latar.
- * Kamera sedikit menoleh supaya ujung jalan tidak tertutup tokohnya.
+ * Panggung layar depan dan hasil. Sesudah gapura airnya baru setebal sol, jadi rodanya terlihat dan jalan yang tergenang mengisi latar.
  */
 export const HOME: Mark = { s: 11.6, d: -1.2, look: 1, pan: 0.12 };
 const STANDING: AvatarPose = {
@@ -63,8 +62,8 @@ class Shot {
   }
 }
 
-/** Setengah lebar layar pada jarak 1 m, dan geseran gambarnya. */
-export interface Lens { across: number; shift: number }
+/** Bentangan isi panggung dilihat dari kamera, sebagai garis singgung sudutnya. `far` = jarak kamera. */
+export interface Frame { left: number; right: number; low: number; high: number; far: number }
 
 /** Kamera yang berpindah halus di antara menu, tokoh, dan permainan. */
 export class Rig {
@@ -89,18 +88,17 @@ export class Rig {
     goal.x = goal.y = 0;
   }
 
-  /** Mengisi `goal` dengan kamera panggung: tokoh di `base` setinggi `area`. Gambarnya digeser, bukan dimiringkan, jadi garis tegak tetap tegak. */
-  portrait(base: Pose, area: Area): Lens {
+  /** Mengisi `goal` dengan kamera panggung. Gambarnya digeser, bukan dimiringkan, sampai isi panggung berdiri di tengah `area`. */
+  portrait(base: Pose, area: Area, frame: Frame): void {
     const { goal } = this;
-    const ground = groundAtWorld(base.x, base.z);
-    const tan = STATURE / (DISTANCE * 2 * TALL * area.h);
+    const aspect = window.innerWidth / window.innerHeight;
+    const tan = Math.max((frame.right - frame.left) / (2 * area.w * FILL.w * aspect), (frame.high - frame.low) / (2 * area.h * FILL.h));
     const back = new THREE.Vector3(Math.sin(base.yaw), 0, Math.cos(base.yaw));
     goal.turn.setFromRotationMatrix(new THREE.Matrix4().lookAt(back, ZERO, UP));
-    goal.at.set(base.x + back.x * DISTANCE, ground + EYE, base.z + back.z * DISTANCE);
+    goal.at.set(base.x + back.x * frame.far, groundAtWorld(base.x, base.z) + EYE, base.z + back.z * frame.far);
     goal.fov = THREE.MathUtils.radToDeg(Math.atan(tan)) * 2;
-    goal.x = (area.x + area.w * ACROSS) * 2 - 1;
-    goal.y = 1 - (area.y + area.h * (1 - FOOT)) * 2 + EYE / (DISTANCE * tan);
-    return { across: tan * (window.innerWidth / window.innerHeight), shift: goal.x };
+    goal.x = (area.x + area.w / 2) * 2 - 1 - (frame.left + frame.right) / 2 / (tan * aspect);
+    goal.y = 1 - (area.y + area.h * (1 - FOOT)) * 2 - frame.low / tan;
   }
 
   apply(dt: number, calm: boolean): void {
@@ -118,16 +116,17 @@ export class Rig {
   }
 }
 
-/** Tokoh dan kendaraan yang ditampilkan di belakang menu. Semuanya hanya ada di layar ini. */
+/** Kendaraan dan pengendaranya di sebelah menu. Semuanya hanya ada di layar ini. */
 export class StageSet implements Stage {
   readonly root = new THREE.Group();
-  area: Area = { x: 0.46, y: 0, w: 0.54, h: 1 };
+  readonly frameOf: Frame = { left: -1, right: 1, low: -0.5, high: 0.5, far: 5 };
+  area: Area = { x: 0.36, y: 0, w: 0.62, h: 0.8 };
   /** Sisa detik tokoh bergaya. */
   flair = 0;
   private hex: string = COLORS[0].hex;
   private hero: AvatarView | null = null;
-  private pick: { type: VehicleType | ""; style: number } = { type: "", style: 0 };
-  private shown: { key: string; type: VehicleType; model: VehicleModel; size: THREE.Box3 } | null = null;
+  private pick: Choice = { type: "motor", style: 0 };
+  private shown: { key: string; model: VehicleModel; size: THREE.Box3 } | null = null;
 
   constructor(private readonly makeAvatar: MakeAvatar, private readonly onMove: () => void) {}
 
@@ -144,30 +143,43 @@ export class StageSet implements Stage {
     this.dropHero();
     this.flair = FLAIR_SECONDS;
   }
-  vehicle(type: VehicleType | "", style: number): void {
-    if (type === this.pick.type && style === this.pick.style) return;
-    this.pick = { type, style };
+  vehicle(pick: Choice): void {
+    if (pick.type === this.pick.type && pick.style === this.pick.style) return;
+    if (pick.type !== this.pick.type) this.onMove();
+    this.pick = { type: pick.type, style: pick.style };
     this.flair = FLAIR_SECONDS;
   }
 
-  /** Tokoh dan kendaraan yang sedang dilihat. Di layar hasil ia senang atau sedih, dengan air setinggi akhir perjalanan. */
-  show(base: Pose, lens: Lens, act: AvatarAct, elapsedMs: number, time: number, dt: number): void {
+  /** `act` "naik" = siap berangkat. Selain itu tokohnya berdiri di samping kendaraannya, senang atau sedih. */
+  show(base: Pose, act: AvatarAct, elapsedMs: number, time: number, dt: number): void {
+    const { type } = this.pick;
     this.root.visible = true;
     this.flair = Math.max(0, this.flair - dt);
+    const model = this.model();
+    this.rest(model.root, base, elapsedMs);
     if (!this.hero) {
       this.hero = this.makeAvatar(this.hex);
       this.root.add(this.hero.root);
     }
-    const ground = groundAtWorld(base.x, base.z);
-    this.hero.root.position.set(base.x, ground, base.z);
-    // Sedikit menyerong ke arah kendaraannya.
-    this.hero.root.rotation.set(0, base.yaw + 0.16, 0);
+    const { root } = this.hero;
+    // Sopir mobil tidak terlihat dari luar, jadi ia berdiri di sebelah pintunya.
+    const riding = act === "naik" && type !== "suv";
+    let depth = 0;
+    if (riding) {
+      root.position.copy(model.root.localToWorld(new THREE.Vector3(...SEAT[type])));
+      root.quaternion.copy(model.root.quaternion);
+    } else {
+      const at = localToWorld(base, ...BESIDE[type]);
+      const ground = groundAtWorld(at.x, at.z);
+      depth = Math.max(0, waterRise(toRoute(at.x, at.z).s, elapsedMs) - ground);
+      root.position.set(at.x, ground, at.z);
+      root.rotation.set(0, base.yaw - 0.3, 0);
+    }
     this.hero.update({
-      ...STANDING, act, riding: this.pick.type || "motor", flair: this.flair, depth: Math.max(0, waterRise(toRoute(base.x, base.z).s, elapsedMs) - ground),
+      ...STANDING, act: riding ? "naik" : act === "naik" ? "diam" : act, riding: type, flair: this.flair, depth,
       expression: act === "senang" ? "senang" : act === "sedih" ? "capek" : "biasa"
     }, dt, time);
-    this.showVehicle(this.pick.type, this.pick.style);
-    this.park(base, lens, elapsedMs);
+    this.fit(base, riding);
   }
   /** Disembunyikan, bukan dibuang: bahannya masih dipakai kompilasi shader yang berjalan di latar. */
   hide(): void {
@@ -186,46 +198,59 @@ export class StageSet implements Stage {
     this.hero = null;
   }
 
-  private showVehicle(type: VehicleType | "", style: number): void {
-    const key = type && `${type}:${styleFor(type, style)}`;
-    if (key === (this.shown?.key ?? "")) return;
-    if (this.shown) this.root.remove(this.shown.model.root);
-    this.shown = null;
-    if (!type) return;
-    const model = makeVehicle(type, styleFor(type, style));
-    this.shown = { key, type, model, size: new THREE.Box3().setFromObject(model.root) };
-    this.root.add(model.root);
+  private model(): VehicleModel {
+    const { type, style } = this.pick;
+    const key = `${type}:${styleFor(type, style)}`;
+    if (key !== this.shown?.key) {
+      if (this.shown) this.root.remove(this.shown.model.root);
+      const model = makeVehicle(type, styleFor(type, style));
+      this.shown = { key, model, size: new THREE.Box3().setFromObject(model.root) };
+      this.root.add(model.root);
+    }
+    return this.shown!.model;
   }
 
-  /** Kendaraan di kanan belakang tokoh, sedekat mungkin selama seluruhnya masuk area. Semua titiknya di belakang tokoh, jadi tidak pernah menutupinya. */
-  private park(base: Pose, lens: Lens, elapsedMs: number): void {
-    const v = this.shown;
-    if (!v) return;
-    const turn = TURN[v.type];
-    const { min, max } = v.size;
-    const corners = [min.x, max.x].flatMap((x) => [min.z, max.z].map((z) => [Math.cos(turn) * x + Math.sin(turn) * z, Math.cos(turn) * z - Math.sin(turn) * x] as const));
-    const { area } = this;
-    const left = (area.x + area.w * 0.04) * 2 - 1 - lens.shift;
-    const right = (area.x + area.w * 0.975) * 2 - 1 - lens.shift;
-    let behind = Math.max(...corners.map(([, z]) => z)) + 0.45;
-    let x = 0;
-    for (; behind < 14; behind += 0.1) {
-      const wide = (z: number): number => (DISTANCE + behind - z) * lens.across;
-      x = Math.min(...corners.map(([cx, z]) => right * wide(z) - cx));
-      if (x >= Math.max(...corners.map(([cx, z]) => left * wide(z) - cx))) break;
-    }
-    const at = localToWorld(base, x, -behind);
-    const yaw = base.yaw + turn;
-    const { halfL } = VEHICLES[v.type];
-    const rest = (z: number): number => {
-      const p = localToWorld({ ...at, yaw }, 0, z);
+  /** Meletakkan kendaraan di jalan, atau di permukaan airnya untuk perahu. */
+  private rest(root: THREE.Group, base: Pose, elapsedMs: number): void {
+    const { type } = this.pick;
+    const yaw = base.yaw + TURN[type];
+    const { halfL } = VEHICLES[type];
+    const level = (z: number): number => {
+      const p = localToWorld({ x: base.x, z: base.z, yaw }, 0, z);
       const ground = groundAtWorld(p.x, p.z);
-      return v.type === "perahu" ? Math.max(ground, waterRise(toRoute(p.x, p.z).s, elapsedMs) - BOAT_DRAFT) : ground;
+      return type === "perahu" ? Math.max(ground, waterRise(toRoute(p.x, p.z).s, elapsedMs) - BOAT_DRAFT) : ground;
     };
-    const [front, rear] = [rest(halfL), rest(-halfL)];
-    const { root } = v.model;
-    root.position.set(at.x, (front + rear) / 2, at.z);
-    root.rotation.set(-Math.atan2(front - rear, halfL * 2), yaw, LEAN[v.type] ?? 0, "YXZ");
+    const [front, rear] = [level(halfL), level(-halfL)];
+    root.position.set(base.x, (front + rear) / 2, base.z);
+    root.rotation.set(-Math.atan2(front - rear, halfL * 2), yaw, 0, "YXZ");
     root.updateMatrixWorld(true);
+  }
+
+  /** Menghitung bentangan kendaraan dan tokohnya dari kamera. */
+  private fit(base: Pose, riding: boolean): void {
+    const { type } = this.pick;
+    const f = this.frameOf;
+    const { min, max } = this.shown!.size;
+    const turn = TURN[type];
+    f.far = FAR[type];
+    f.left = f.low = Infinity;
+    f.right = f.high = -Infinity;
+    const add = (x: number, y: number, z: number): void => {
+      const depth = f.far - z;
+      f.left = Math.min(f.left, x / depth);
+      f.right = Math.max(f.right, x / depth);
+      f.low = Math.min(f.low, (y - EYE) / depth);
+      f.high = Math.max(f.high, (y - EYE) / depth);
+    };
+    const spin = (x: number, y: number, z: number): void => add(Math.cos(turn) * x + Math.sin(turn) * z, y, Math.cos(turn) * z - Math.sin(turn) * x);
+    for (const x of [min.x, max.x]) for (const z of [min.z, max.z]) for (const y of [0, max.y]) spin(x, y, z);
+    if (riding) {
+      const [x, y, z] = SEAT[type];
+      // Yang duduk lebih rendah daripada yang berdiri mendorong.
+      for (const side of [-0.35, 0.35]) spin(x + side, y + (y > 0 ? 1.12 : STATURE), z);
+    } else {
+      const [x, z] = BESIDE[type];
+      for (const side of [-0.4, 0.4]) for (const y of [0, STATURE]) add(x + side, y, z);
+    }
   }
 }

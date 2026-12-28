@@ -1,73 +1,60 @@
 import type { HudModel, HudTeam } from "../contracts.ts";
-import { button, clock, cls, h, show, style, text } from "./dom.ts";
-import { icon } from "./icons.ts";
+import { button, clock, cls, h, s, show, style, text } from "./dom.ts";
 import { faceImage, setFace } from "./portraits.ts";
 import { Tags } from "./tags.ts";
+import { WET } from "../../shared/config.ts";
 
 const REFRESH_MS = 85;
 /** Petunjuk tombol hanya di awal permainan. */
-const HINT_MS = 20_000;
-/** Mendekati batas mesin, angka airnya menguning. */
-const NEAR = 0.8;
-const KEYS: readonly (readonly [string, string])[] = [["W A S D", "jalan"], ["Spasi", "lompat"], ["E", "bantu atau klakson"]];
+const HINT_MS = 14_000;
+const KEYS: readonly (readonly [string, string])[] = [["A", ""], ["D", "belok"], ["Spasi", "lompat"]];
 
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 /** "0:42", tanpa nol di depan. */
 const short = (ms: number): string => clock(ms).replace(/^0/, "");
 
-/** Tulisan di layar lebar, ikon di layar sentuh. */
-const corner = (label: string, name: "peta" | "menu", open: () => void, key: string): HTMLButtonElement => {
-  const el = button("", open, "gelap", { "aria-label": label, "aria-keyshortcuts": key });
-  el.append(icon(name), h("span", {}, label));
-  return el;
-};
+interface Dot { el: HTMLElement; face: HTMLImageElement; word: HTMLElement }
 
-interface MateRow { el: HTMLElement; face: HTMLImageElement; name: HTMLElement; doing: HTMLElement }
-
-/** Empat sudut tanpa panel. Tengah layar kosong, kecuali saat ada yang bisa dibantu. */
+/** Garis rute di atas, dan air yang naik dari bawah layar seiring basahnya mesin. Selain itu layarnya milik jalan. */
 export class Hud {
   readonly el: HTMLElement;
   readonly tags = new Tags();
   private lastDraw = -Infinity;
   private hintUntil = 0;
 
-  private readonly place = h("strong", {});
-  private readonly next = h("span", {});
-  private readonly track = h("i", { class: "jalur" });
-  private readonly cargo = h("span", {});
-  private readonly time = h("span", {});
-  private readonly lastCall = h("b", { class: "sisa" });
+  private readonly dots = new Map<string, Dot>();
+  private readonly track = h("div", { class: "rute", role: "img" });
+  private readonly place = h("p", { class: "tempat" });
+  private readonly cargo = h("p", { class: "titipan" });
+  private readonly left = h("p", { class: "sisa" });
 
-  private readonly depth = h("strong", { class: "dalam" });
-  private readonly word = h("span", { class: "kata" });
-  private readonly wet = h("i", { class: "ruas" });
-  private readonly wetRow = h("p", { class: "basah" }, h("span", {}, "Basah"), this.wet, this.word);
-  private readonly speed = h("p", { class: "laju" });
-
-  private readonly mates = new Map<string, MateRow>();
-  private readonly team = h("ul", { class: "regu", "aria-label": "Teman" });
-  private readonly mic = h("p", { class: "mik", hidden: true });
+  private readonly water: HTMLElement;
+  private readonly surface = h("div", { class: "genang-isi" });
+  private readonly word = h("strong", { class: "genang-kata" });
+  private readonly goal = h("p", { class: "genang-batas" }, h("span", {}, "Mesin hidup kalau airnya sampai garis ini"));
 
   private readonly promptText = h("span", {});
-  private readonly prompt = h("p", { class: "ajakan", hidden: true }, h("kbd", {}, "E"), this.promptText);
+  private readonly prompt = h("p", { class: "ajakan", hidden: true }, h("kbd", {}, "Spasi"), this.promptText);
   private readonly hint = h("p", { class: "petunjuk", hidden: true }, ...KEYS.map(([key, what]) => h("span", {}, h("kbd", {}, key), what)));
   private readonly link = h("p", { class: "sambung", role: "status", hidden: true });
+  private readonly mic = h("p", { class: "mik", hidden: true });
   /** Dibacakan pembaca layar saat berubah. */
   private readonly voice = h("p", { class: "hanya-pembaca", role: "alert" });
 
-  /** Sudut layar yang dihindari label nama. `water` juga jadi patokan letak obrolan. */
+  /** Sudut layar yang dihindari label nama. */
   readonly corners: readonly HTMLElement[];
-  readonly water: HTMLElement;
 
-  constructor(openMap: () => void, openMenu: () => void) {
-    const road = h("header", { class: "jalan" }, this.place, this.next, this.track, h("p", {}, this.cargo, this.time, this.lastCall));
-    this.water = h("section", { class: "air", "aria-label": "Air" }, this.depth, this.wetRow, this.speed);
-    const crew = h("section", { class: "kanan" }, h("nav", { "aria-label": "Menu" },
-      corner("Peta", "peta", openMap, "M"), corner("Menu", "menu", openMenu, "Escape")), this.team, this.mic);
-    this.corners = [road, this.water, crew];
-    this.el = h("div", { class: "hud", hidden: true }, road, crew, this.water, h("div", { class: "bawah" }, this.link, this.prompt), this.hint, this.voice);
-    // Tiap ketukan E terasa di layar. Menahan tombolnya mengirim ulang kejadian ini.
-    addEventListener("keydown", (e) => { if (e.code === "KeyE") this.tap(); });
+  constructor(openMenu: () => void) {
+    const top = h("header", { class: "atas" }, this.track, h("div", { class: "atas-baris" }, this.place, this.left, this.cargo, button("Menu", openMenu, "gelap", { "aria-keyshortcuts": "Escape" })));
+    this.water = h("section", { class: "genang", role: "meter", "aria-label": "Air di mesin", "aria-valuemin": "0", "aria-valuemax": "100", hidden: true },
+      h("i", { class: "duga" }), this.surface, this.goal, this.word);
+    // Dua panjang gelombang sebelah-menyebelah, supaya bisa digeser terus tanpa sambungan.
+    this.surface.append(s("svg", { viewBox: "0 0 1600 24", preserveAspectRatio: "none", "aria-hidden": "true" },
+      s("path", { d: `M0 12${"q50 -14 100 0t100 0".repeat(8)}V24H0z` }), s("path", { class: "buih", d: `M0 12${"q50 -14 100 0t100 0".repeat(8)}` })));
+    this.corners = [top];
+    this.el = h("div", { class: "hud", hidden: true }, this.water, top, h("div", { class: "bawah" }, this.link, this.mic, this.prompt, this.hint), this.voice);
+    // Tiap ketukan terasa di layar.
+    addEventListener("keydown", (e) => { if (e.code === "Space" || e.code === "KeyE") this.tap(); });
   }
 
   /** `playing` = false di lobi: hanya label nama dan sambungan yang tampil. */
@@ -79,87 +66,74 @@ export class Hud {
     show(this.link, m.link === "menyambung");
     text(this.link, m.link === "menyambung" ? "Menyambung ulang." : "");
     if (!playing) return true;
-    this.drawRoad(m);
+    this.drawRoute(m);
     this.drawWater(m);
-    this.drawTeam(m);
     this.drawPrompt(m, now);
     return true;
   }
 
-  private drawRoad(m: HudModel): void {
-    const done = m.arrivedMs > 0;
-    text(this.place, done ? "Kamu sudah sampai" : m.place);
-    text(this.next, done ? "Menunggu yang lain" : m.next ? `${m.next.name} ${Math.round(m.next.meters)} m` : "");
-    style(this.track, "--isi", `${(Math.min(1, Math.max(0, m.progress)) * 100).toFixed(1)}%`);
+  private drawRoute(m: HudModel): void {
+    text(this.place, m.arrivedMs > 0 ? "Sampai. Menunggu yang lain" : m.place);
     text(this.cargo, `Titipan ${m.score}/${m.total}`);
     show(this.cargo, m.total > 0);
-    text(this.time, clock(m.elapsedMs));
-    // Setelah orang pertama sampai, yang penting tinggal sisa waktunya.
-    show(this.time, m.lastCallMs <= 0);
-    show(this.lastCall, m.lastCallMs > 0);
-    text(this.lastCall, m.lastCallMs > 0 ? `Sisa ${short(m.lastCallMs)}` : "");
+    // Hanya saat waktunya benar-benar terbatas.
+    show(this.left, m.leftMs > 0);
+    text(this.left, m.leftMs > 0 ? `${m.leftWhy} ${short(m.leftMs)}` : "");
+    for (const t of m.team) this.drawDot(t);
+    for (const [id, dot] of this.dots) {
+      if (m.team.some((t) => t.id === id)) continue;
+      dot.el.remove();
+      this.dots.delete(id);
+    }
+    const me = m.team.find((t) => t.me);
+    if (me) this.track.setAttribute("aria-label", `Perjalanan ${Math.round(me.progress * 100)} persen`);
+  }
+
+  private drawDot(t: HudTeam): void {
+    let dot = this.dots.get(t.id);
+    if (!dot) {
+      const face = faceImage();
+      const word = h("span", {});
+      dot = { el: h("div", { class: `titik${t.me ? " saya" : ""}` }, h("span", { class: "wajah" }, face), word), face, word };
+      this.dots.set(t.id, dot);
+      this.track.append(dot.el);
+    }
+    setFace(dot.face, t.color, t.lost ? "capek" : t.mood);
+    style(dot.el, "--warna", t.color);
+    style(dot.el, "left", `${(Math.min(1, Math.max(0, t.progress)) * 100).toFixed(1)}%`);
+    text(dot.word, t.me ? "" : [t.name, t.doing].filter(Boolean).join(" "));
+    cls(dot.el, "genting", t.doing === "mogok");
+    cls(dot.el, "bicara", t.speaking && !t.muted);
   }
 
   private drawWater(m: HudModel): void {
-    const { limit } = m;
-    const depth = Math.max(0, m.depth);
-    text(this.depth, `${Math.round(depth * 100)} cm`);
-    const over = limit !== null && depth > limit;
-    const danger = m.mode !== "jalan" || over;
-    text(this.word, m.mode === "mogok" ? "mogok" : m.mode === "nyangkut" ? "nyangkut" : limit === null ? "" : over ? (m.shield > 0 ? `terlindung ${Math.ceil(m.shield)} dtk` : "kemasukan air") : "aman");
-    cls(this.word, "bahaya", danger && !(m.mode === "jalan" && m.shield > 0));
-    cls(this.depth, "dekat", limit !== null && depth >= limit * NEAR);
-    // Gerobak dan perahu tidak punya mesin, jadi tidak punya bar. Barisnya hanya muncul saat ada kata.
-    cls(this.wetRow, "tanpa-mesin", limit === null);
-    show(this.wetRow, limit !== null || this.word.textContent !== "");
-    style(this.wet, "--isi", String(Math.min(10, Math.max(0, Math.ceil(m.wet / 10)))));
-    cls(this.wetRow, "naik", over || m.mode === "mogok");
-    text(this.speed, `${Math.round(Math.abs(m.speed))} km/jam`);
-    if (m.mode === "mogok") {
-      if (this.voice.textContent === "") this.voice.textContent = "Mesin mogok. Tekan E berulang untuk menghidupkannya.";
-    } else if (this.voice.textContent) this.voice.textContent = "";
-  }
-
-  private drawTeam(m: HudModel): void {
-    for (const t of m.team) if (!t.me) this.drawMate(t);
-    for (const [id, row] of this.mates) {
-      if (m.team.some((t) => t.id === id)) continue;
-      row.el.remove();
-      this.mates.delete(id);
-    }
+    const stalled = m.mode === "mogok";
+    // Gerobak dan perahu tidak punya mesin, jadi layarnya tidak pernah tergenang.
+    show(this.water, m.engine && (m.wet > 1 || m.soaking));
+    style(this.water, "--isi", (Math.min(100, m.wet) / 100).toFixed(3));
+    this.water.setAttribute("aria-valuenow", String(Math.round(m.wet)));
+    text(this.word, stalled ? "Mogok" : m.shield > 0 ? `Terlindung ${Math.ceil(m.shield)} detik` : m.soaking ? "Mesin kemasukan air" : "");
+    cls(this.water, "mogok", stalled);
+    show(this.goal, stalled);
+    style(this.goal, "--batas", (WET.startBelow / 100).toFixed(2));
     const mic = m.mic === "bicara" ? "Kamu sedang bicara" : m.mic === "gagal" ? "Mikrofon gagal" : "";
     show(this.mic, mic !== "");
     text(this.mic, mic);
-  }
-
-  private drawMate(t: HudTeam): void {
-    let row = this.mates.get(t.id);
-    if (!row) {
-      const face = faceImage();
-      const name = h("b", {});
-      const doing = h("span", {});
-      row = { el: h("li", {}, h("p", {}, name, doing), h("span", { class: "wajah-petak" }, face)), face, name, doing };
-      this.mates.set(t.id, row);
-      this.team.append(row.el);
-    }
-    setFace(row.face, t.color, t.lost ? "capek" : t.mood);
-    style(row.el, "--warna", t.color);
-    text(row.name, t.name);
-    text(row.doing, t.speaking && !t.muted && !t.lost ? "bicara" : t.doing);
-    cls(row.el, "putus", t.lost);
+    if (!stalled) this.voice.textContent = "";
+    else if (this.voice.textContent === "") this.voice.textContent = "Mesin mogok. Tekan spasi berulang untuk menghidupkannya.";
   }
 
   private drawPrompt(m: HudModel, now: number): void {
     show(this.prompt, m.prompt !== null);
-    text(this.promptText, m.prompt === null ? "" : m.prompt.kind === "bantu" ? `Bantu ${m.prompt.name}` : "Hidupkan mesin");
+    text(this.promptText, m.prompt === null ? "" : m.prompt.kind === "bantu" ? `Bantu ${m.prompt.name}` : "Ketuk terus, buang airnya");
     if (m.countdownMs > 0 || !this.hintUntil) this.hintUntil = now + HINT_MS;
     show(this.hint, now < this.hintUntil && m.prompt === null && m.arrivedMs === 0);
   }
 
   /** Membesar sedikit tiap ketukan. */
-  tap(): void {
+  private tap(): void {
     if (this.prompt.hidden || calm.matches) return;
-    this.prompt.animate([{ transform: "scale(1.16)" }, { transform: "scale(1)" }], { duration: 120, easing: "ease-out" });
+    this.prompt.firstElementChild!.animate([{ transform: "translateY(4px)" }, { transform: "none" }], { duration: 120, easing: "ease-out" });
   }
 
   /** Permainan baru: petunjuk tombol ditampilkan lagi. */
@@ -169,8 +143,9 @@ export class Hud {
 
   clear(): void {
     this.tags.clear();
-    this.team.replaceChildren();
-    this.mates.clear();
+    this.track.replaceChildren();
+    this.dots.clear();
     this.lastDraw = -Infinity;
   }
 }
+

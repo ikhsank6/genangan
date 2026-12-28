@@ -2,9 +2,9 @@ import * as THREE from "three";
 import { clamp, headingAt, lerp, smoothstep, toRoute, toWorld, TUNNEL } from "../../shared/map.ts";
 import { mulberry } from "./builder.ts";
 import { Decor, type Lamp, type Porch } from "./decor.ts";
-import { signTexture, windowTexture } from "./signs.ts";
-import { haloTexture, outlineFar, smoothNormals, toon, wetLine, wetUniform } from "./toon.ts";
-import { asphaltTexture, chunkCount, chunkRange, roadGeometry, waterGeometry } from "./terrain.ts";
+import { facadeTextures, signTexture } from "./signs.ts";
+import { haloTexture, leafTexture, shadeUniform, skyLight, surface, wetUniform } from "./bahan.ts";
+import { chunkCount, chunkRange, roadGeometry, waterGeometry } from "./terrain.ts";
 import { MAX_LAMPS, rainMesh, waterMaterial } from "./water.ts";
 
 export type Quality = "rendah" | "sedang" | "tinggi";
@@ -17,23 +17,29 @@ export const QUALITY: Record<Quality, { pixelRatio: number; rain: number; detail
 /** Arah pusat kota di cakrawala, searah Jalan Rasuna Said. */
 const SKYLINE_AT = headingAt(820);
 
-/** Suasana dari senja (0) ke malam deras (1). */
-const DUSK = { top: "#2f5fc4", mid: "#c98bd0", horizon: "#ffb27a", fog: "#d7a3bd", hemi: "#d9d4ff", ground: "#a07a86", sun: "#ffd0a0", light: 2.1, sunLight: 2.6, water: "#ffffff", sky: "#f2b9cf", density: 0.0095 };
-const NIGHT = { top: "#101a5c", mid: "#3a2f86", horizon: "#a34f9a", fog: "#39357e", hemi: "#8f9bff", ground: "#4b3f7c", sun: "#a9c0ff", light: 1.75, sunLight: 1.1, water: "#a9a2dc", sky: "#5a58c0", density: 0.0135 };
-export const NIGHT_MINUTES = 11;
+/** Suasana menurut menit permainan: berangkat siang, sampai di jalan besar saat senja. `lit` dan `dim` = sisi awan yang terang dan yang gelap. */
+const MOODS = [
+  { at: 0, top: "#3d7cc0", mid: "#82b6e2", horizon: "#d6e7ee", fog: "#c2d6df", hemi: "#dcebf7", ground: "#a59880", sun: "#fff0d4", light: 2.3, sunLight: 3.1, tall: 62, water: "#ffffff", density: 0.0062, lit: "#ffffff", dim: "#a7bccf", rain: 0, shade: 0.42 },
+  { at: 2, top: "#5b83b3", mid: "#c9bfa6", horizon: "#ffdca0", fog: "#dcc7a2", hemi: "#dcd3c6", ground: "#a18b70", sun: "#ffcf86", light: 2.25, sunLight: 2.9, tall: 34, water: "#fff1dc", density: 0.0072, lit: "#fff0cf", dim: "#a59d9b", rain: 0.12, shade: 0.34 },
+  { at: 4.2, top: "#41385f", mid: "#94597a", horizon: "#f79a58", fog: "#93707a", hemi: "#bcb0c8", ground: "#76615a", sun: "#ffae74", light: 2, sunLight: 1.4, tall: 20, water: "#c9b6b4", density: 0.0084, lit: "#f0906a", dim: "#50465f", rain: 0.5, shade: 0 },
+  { at: 9, top: "#141824", mid: "#272c3b", horizon: "#4b434c", fog: "#2a2d39", hemi: "#7f8aa8", ground: "#4a4547", sun: "#8ea2c8", light: 1.7, sunLight: 0.5, tall: 60, water: "#6d7080", density: 0.0125, lit: "#4a4a5a", dim: "#1d2130", rain: 1, shade: 0 }
+] as const;
+type Mood = (typeof MOODS)[number];
+type Tint = { [K in keyof Mood]: Mood[K] extends string ? K : never }[keyof Mood];
+type Level = Exclude<keyof Mood, Tint>;
 
-/** Lebih jauh dari ini garis tepi tidak lagi terbaca. */
-const INK_DISTANCE = 45;
 /** Kabut di jarak ini menyisakan sekitar 6% warna benda. */
 const FOGGED = 1.7;
 
 /** Satu potong rute. `far` = menara, yang siluetnya tetap terbaca di dalam kabut. */
-interface Slab { x: number; z: number; reach: number; near: THREE.Mesh[]; far: THREE.Mesh[]; inks: THREE.Mesh[] }
+interface Slab { x: number; z: number; reach: number; near: THREE.Mesh[]; far: THREE.Mesh[] }
 
 const mixColor = (out: THREE.Color, a: string, b: string, t: number): THREE.Color => out.set(a).lerp(scratch.set(b), t);
 const scratch = new THREE.Color();
 const view = new THREE.Frustum();
 const matrix = new THREE.Matrix4();
+
+const facade = facadeTextures(mulberry(5));
 
 export class World {
   readonly scene = new THREE.Scene();
@@ -51,8 +57,9 @@ export class World {
   private readonly lampLights: THREE.PointLight[] = [];
   private readonly lamps: Lamp[];
   readonly porches: readonly Porch[];
+  private readonly halo = new THREE.MeshBasicMaterial({ vertexColors: true, map: haloTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
   private readonly glow = new THREE.MeshBasicMaterial({ vertexColors: true });
-  private readonly tower = toon({ emissive: 0xffffff, emissiveMap: windowTexture(mulberry(5)) });
+  private readonly tower = surface({ emissive: 0xffffff, map: facade.wall, emissiveMap: facade.light, gloss: 0.35 });
   private readonly sky: THREE.Mesh<THREE.SphereGeometry, THREE.ShaderMaterial>;
   private rain: ReturnType<typeof rainMesh>;
   private quality: Quality;
@@ -72,10 +79,10 @@ export class World {
         side: THREE.BackSide,
         depthWrite: false,
         fog: false,
-        uniforms: { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uTime: { value: 0 }, uClouds: { value: 1 }, uNight: { value: 0 }, uMonas: { value: SKYLINE_AT } },
+        uniforms: { uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uFog: { value: new THREE.Color() }, uMid: { value: new THREE.Color() }, uTime: { value: 0 }, uClouds: { value: 1 }, uLit: { value: new THREE.Color() }, uDim: { value: new THREE.Color() }, uNight: { value: 0 }, uMonas: { value: SKYLINE_AT } },
         vertexShader: "varying vec3 vDir; void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
         fragmentShader: /* glsl */ `
-          uniform vec3 uTop, uMid, uHorizon, uFog;
+          uniform vec3 uTop, uMid, uHorizon, uFog, uLit, uDim;
           uniform float uNight, uMonas, uTime, uClouds;
           varying vec3 vDir;
           float hash(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -101,18 +108,12 @@ export class World {
             vec3 c = mix(uHorizon, uMid, smoothstep(0.0, 0.22, h));
             c = mix(c, uTop, smoothstep(0.16, 0.62, h));
             if (uClouds > 0.5 && h > 0.0) {
-              /* Awan bertumpuk dengan tiga nada: bayangan, badan, dan tepi yang terkena senja. */
-              vec2 q = vec2(atan(dir.x, dir.z) * 2.546479 + uTime * 0.004, h * 5.2);
-              float body = puffs(q) - 0.10 * abs(h * 5.2 - 1.6);
-              float light = puffs(q + vec2(0.10, -0.20));
-              float mask = smoothstep(0.44, 0.47, body);
-              vec3 shade = mix(uMid, uTop, 0.55) * mix(0.92, 0.75, uNight);
-              vec3 mid = mix(uMid, uHorizon, 0.45);
-              vec3 rim = mix(uHorizon, vec3(1.0, 0.95, 0.88), mix(0.6, 0.12, uNight));
-              float tone = body - light;
-              vec3 cloud = mix(shade, mid, smoothstep(-0.02, 0.0, tone));
-              cloud = mix(cloud, rim, smoothstep(0.055, 0.075, tone));
-              c = mix(c, cloud, mask * smoothstep(0.02, 0.12, h) * 0.92);
+              /* Awan melebar mendatar. Puncaknya terkena matahari, perutnya teduh. */
+              vec2 q = vec2(atan(dir.x, dir.z) * 2.546479 + uTime * 0.004, h * 7.5);
+              float body = puffs(q);
+              float top = clamp((body - puffs(q + vec2(0.05, 0.30))) * 3.2 + 0.42, 0.0, 1.0);
+              float mask = smoothstep(0.47, 0.60, body + uNight * 0.06) * smoothstep(0.02, 0.14, h) * smoothstep(1.0, 0.5, h);
+              c = mix(c, mix(uDim, uLit, top), mask * 0.92);
             }
             c = mix(uFog, c, smoothstep(-0.02, 0.12, h));
             float a = atan(dir.x, dir.z);
@@ -142,12 +143,12 @@ export class World {
     this.sky.frustumCulled = false;
     this.scene.add(this.sky);
 
-    const road = toon({ map: asphaltTexture() });
-    const solid = wetLine(toon());
+    const road = surface({ road: true });
+    const solid = surface({ grime: true });
+    const leaf = surface({ map: leafTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
     const atlas = signTexture();
-    const sign = toon({ map: atlas, emissive: 0xffffff, emissiveIntensity: 0.3, emissiveMap: atlas });
+    const sign = surface({ map: atlas, emissive: 0xffffff, emissiveIntensity: 0.3, emissiveMap: atlas });
     const neon = new THREE.MeshBasicMaterial({ vertexColors: true, map: atlas });
-    const halo = new THREE.MeshBasicMaterial({ vertexColors: true, map: haloTexture(), blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, side: THREE.DoubleSide });
     const decor = new Decor(chunkCount);
     this.lamps = decor.lamps;
     this.porches = decor.porches;
@@ -155,30 +156,25 @@ export class World {
       const [from, to] = chunkRange(i);
       const a = toWorld(from, 0);
       const b = toWorld(to, 0);
-      const slab: Slab = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, reach: Math.hypot(a.x - b.x, a.z - b.z) / 2, near: [], far: [], inks: [] };
+      const slab: Slab = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, reach: Math.hypot(a.x - b.x, a.z - b.z) / 2, near: [], far: [] };
       this.slabs.push(slab);
       const water = new THREE.Mesh(waterGeometry(from, to), this.water);
       water.renderOrder = 2;
       slab.near.push(new THREE.Mesh(roadGeometry(from, to), road), water);
       const c = decor.chunks[i];
-      for (const [part, material] of [[c.solid, solid], [c.glow, this.glow], [c.tower, this.tower], [c.sign, sign], [c.neon, neon], [c.halo, halo]] as const) {
+      for (const [part, material] of [[c.solid, solid], [c.leaf, leaf], [c.glow, this.glow], [c.tower, this.tower], [c.sign, sign], [c.neon, neon], [c.halo, this.halo]] as const) {
         if (part.empty) continue;
         const mesh = new THREE.Mesh(part.geometry(), material);
         mesh.matrixAutoUpdate = false;
         if (part === c.halo) mesh.renderOrder = 4;
         (part === c.tower ? slab.far : slab.near).push(mesh);
-        if (part !== c.solid && part !== c.tower) continue;
-        smoothNormals(mesh.geometry);
-        const ink = new THREE.Mesh(mesh.geometry, outlineFar);
-        ink.matrixAutoUpdate = false;
-        slab.inks.push(ink);
       }
       for (const o of [...slab.near, ...slab.far]) {
         o.geometry.computeBoundingBox();
         // Muka air naik di shader, bukan di geometrinya.
         o.geometry.boundingBox!.expandByScalar(1);
       }
-      this.scene.add(...slab.near, ...slab.far, ...slab.inks);
+      this.scene.add(...slab.near, ...slab.far);
     }
     for (let i = 0; i < 5; i++) {
       const light = new THREE.PointLight(0xffffff, 0, 26, 1.6);
@@ -204,7 +200,7 @@ export class World {
 
   private applyQuality(): void {
     const q = QUALITY[this.quality];
-    this.water.uniforms.uDetail.value = q.detail;
+    this.water.uniforms.uFine.value = q.detail;
     this.sky.material.uniforms.uClouds.value = q.clouds;
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, q.pixelRatio));
     this.resize();
@@ -222,31 +218,49 @@ export class World {
   setElapsed(ms: number): void {
     const minutes = ms / 60_000;
     this.water.uniforms.uMinutes.value = minutes;
-    const t = (this.night = smoothstep(0, NIGHT_MINUTES, minutes));
-    mixColor(this.fog.color, DUSK.fog, NIGHT.fog, t);
-    this.fog.density = lerp(DUSK.density, NIGHT.density, t);
-    mixColor(this.hemi.color, DUSK.hemi, NIGHT.hemi, t);
-    mixColor(this.hemi.groundColor, DUSK.ground, NIGHT.ground, t);
-    this.hemi.intensity = lerp(DUSK.light, NIGHT.light, t);
-    mixColor(this.sun.color, DUSK.sun, NIGHT.sun, t);
-    this.sun.intensity = lerp(DUSK.sunLight, NIGHT.sunLight, t);
+    const next = Math.max(1, MOODS.findIndex((m) => m.at > minutes));
+    const i = MOODS[MOODS.length - 1].at <= minutes ? MOODS.length - 1 : next;
+    const [a, b] = [MOODS[i - 1], MOODS[i]];
+    const k = smoothstep(a.at, b.at, minutes);
+    const tint = (out: THREE.Color, key: Tint): THREE.Color => mixColor(out, a[key], b[key], k);
+    const level = (key: Level): number => lerp(a[key], b[key], k);
+    const t = (this.night = smoothstep(2, 9, minutes));
+    tint(this.fog.color, "fog");
+    this.fog.density = level("density");
+    tint(this.hemi.color, "hemi");
+    tint(this.hemi.groundColor, "ground");
+    this.hemi.intensity = level("light");
+    tint(this.sun.color, "sun");
+    this.sun.intensity = level("sunLight");
+    this.sunHeight = level("tall");
     const sky = this.sky.material.uniforms;
-    mixColor(sky.uTop.value, DUSK.top, NIGHT.top, t);
-    mixColor(sky.uMid.value, DUSK.mid, NIGHT.mid, t);
-    mixColor(sky.uHorizon.value, DUSK.horizon, NIGHT.horizon, t);
+    tint(sky.uTop.value, "top");
+    tint(sky.uMid.value, "mid");
+    tint(sky.uHorizon.value, "horizon");
+    tint(sky.uLit.value, "lit");
+    tint(sky.uDim.value, "dim");
     sky.uFog.value.copy(this.fog.color);
     sky.uNight.value = t;
     const w = this.water.uniforms;
     w.uFog.value.copy(this.fog.color);
     w.uFogDensity.value = this.fog.density;
-    mixColor(w.uSky.value, DUSK.sky, NIGHT.sky, t);
-    mixColor(w.uAmbient.value, DUSK.water, NIGHT.water, t);
-    this.glow.color.setScalar(lerp(0.8, 1.25, t));
-    this.tower.emissiveIntensity = lerp(0.28, 0.95, t);
+    skyLight.uTop.value.copy(sky.uMid.value).lerp(sky.uTop.value, 0.6);
+    skyLight.uHorizon.value.copy(sky.uHorizon.value).lerp(this.fog.color, 0.35);
+    mixColor(skyLight.uGround.value, "#5d5446", "#17171b", t);
+    tint(w.uAmbient.value, "water");
+    // Lampu menyala menjelang senja.
+    this.lit = smoothstep(1.4, 4, minutes);
+    this.glow.color.setScalar(lerp(0.62, 1.25, this.lit));
+    this.halo.color.setScalar(lerp(0.12, 1, this.lit));
+    this.tower.emissiveIntensity = lerp(0.04, 0.95, this.lit);
+    shadeUniform.value = level("shade");
     wetUniform.value = 0.1 + minutes * 0.015;
-    this.rainLevel = clamp(0.45 + minutes * 0.045, 0.45, 1);
-    w.uRain.value = this.rainLevel;
+    this.rainLevel = level("rain");
+    w.uRain.value = Math.max(0.08, this.rainLevel);
   }
+  /** 0 = lampu mati, 1 = semua menyala. */
+  private lit = 0;
+  private sunHeight = 60;
   rainLevel = 0.5;
 
   /** Lampu terdekat memantul di air, dan sebagian memberi cahaya. Yang di ujung daftar memudar supaya tidak berkedip saat berganti. */
@@ -257,7 +271,7 @@ export class World {
       .filter((k) => k.d < 60)
       .sort((a, b) => a.d - b.d);
     const w = this.water.uniforms;
-    const strength = lerp(0.6, 1, this.night);
+    const strength = lerp(0.1, 1, this.lit);
     const fade = (i: number, n: number): number => (i < n && near[i] ? clamp(((near[n]?.d ?? 60) - near[i].d) / 6, 0, 1) : 0);
     for (let i = 0; i < MAX_LAMPS; i++) {
       const light = this.lampLights[i];
@@ -280,19 +294,17 @@ export class World {
   readonly focus = new THREE.Vector3();
 
   /**
-   * Potongan rute yang sudah larut dalam kabut tidak digambar, dan garis tepi hanya untuk yang dekat.
+   * Potongan rute yang sudah larut dalam kabut tidak digambar.
    * Kotak dipakai karena bola pembungkus satu potong rute hampir selalu menyentuh layar, juga yang di belakang kamera.
    */
   private cull(eye: THREE.Vector3): void {
     view.setFromProjectionMatrix(matrix.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse));
     const seen = (o: THREE.Mesh): boolean => view.intersectsBox(o.geometry.boundingBox!);
     const sight = FOGGED / this.fog.density;
-    const inked = this.quality === "rendah" ? -1 : INK_DISTANCE;
     for (const q of this.slabs) {
       const away = Math.max(0, Math.hypot(q.x - eye.x, q.z - eye.z) - q.reach);
       for (const o of q.near) o.visible = away < sight && seen(o);
       for (const o of q.far) o.visible = seen(o);
-      for (const o of q.inks) o.visible = away < inked && seen(o);
     }
   }
 
@@ -303,7 +315,7 @@ export class World {
     this.cull(eye);
     this.sky.position.copy(eye);
     this.sun.target.position.copy(eye);
-    this.sun.position.set(eye.x - 40, 60, eye.z + 30);
+    this.sun.position.set(eye.x - 40, this.sunHeight, eye.z + 30);
     this.water.uniforms.uTime.value = this.time;
     this.sky.material.uniforms.uTime.value = this.time;
     const s = toRoute(eye.x, eye.z).s;
@@ -312,7 +324,7 @@ export class World {
     rain.uTime.value = this.time;
     rain.uCenter.value.copy(eye);
     rain.uAmount.value = this.rainLevel;
-    this.rain.visible = !roofed;
+    this.rain.visible = !roofed && this.rainLevel > 0.02;
     this.renderer.render(this.scene, this.camera);
   }
 }

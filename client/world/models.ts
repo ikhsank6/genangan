@@ -6,11 +6,7 @@ import peopleUrl from "../models/orang.bin?url";
 interface PartHead { dari: number; titik: number; sudut: number; tinta: number; skala: number }
 interface Head { warna: string[]; model: Record<string, { data: Record<string, unknown>; bagian: Record<string, PartHead> }> }
 
-export interface ModelPart {
-  geometry: THREE.BufferGeometry;
-  /** Titik yang sama, hanya segitiga yang mendapat garis tepi. */
-  ink: THREE.BufferGeometry | null;
-}
+export interface ModelPart { geometry: THREE.BufferGeometry }
 export interface Model<T> { data: T; part(key: string): ModelPart | null }
 
 let head: Head | null = null;
@@ -39,6 +35,9 @@ async function download(): Promise<void> {
   head = got.head as Head;
 }
 
+/** Karet, jok, dan plastik hitam kusam; cat dan logam berkilap. */
+const glossOf = (c: THREE.Color): number => 0.12 + 0.7 * THREE.MathUtils.smoothstep(Math.max(c.r, c.g, c.b), 0.012, 0.06);
+
 function read(p: PartHead, colors: readonly THREE.Color[]): ModelPart {
   const n = p.titik * 3;
   const place = new Int16Array(body, p.dari, n);
@@ -47,22 +46,14 @@ function read(p: PartHead, colors: readonly THREE.Color[]): ModelPart {
   const shade = new Uint8Array(body, p.dari + n * 4 + p.sudut * 2, p.titik);
   const color = new Float32Array(n);
   shade.forEach((c, i) => colors[c].toArray(color, i * 3));
-  const make = (count: number, names: readonly string[]): THREE.BufferGeometry => {
-    const g = new THREE.BufferGeometry();
-    for (const name of names) g.setAttribute(name, attributes[name]);
-    g.setIndex(order);
-    g.setDrawRange(0, count);
-    g.computeBoundingSphere();
-    return g;
-  };
-  const attributes: Record<string, THREE.BufferAttribute> = {
-    position: new THREE.BufferAttribute(Float32Array.from(place, (v) => v * p.skala), 3),
-    normal: new THREE.BufferAttribute(Float32Array.from(normals.subarray(0, n), (v) => v / 127), 3),
-    aSmooth: new THREE.BufferAttribute(Float32Array.from(normals.subarray(n), (v) => v / 127), 3),
-    color: new THREE.BufferAttribute(color, 3)
-  };
-  const order = new THREE.BufferAttribute(index, 1);
-  return { geometry: make(p.sudut, ["position", "normal", "color"]), ink: p.tinta ? make(p.tinta, ["position", "aSmooth"]) : null };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(place, (v) => v * p.skala), 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(normals.subarray(0, n), (v) => v / 127), 3));
+  g.setAttribute("color", new THREE.BufferAttribute(color, 3));
+  g.setAttribute("aGloss", new THREE.BufferAttribute(Float32Array.from(shade, (c) => glossOf(colors[c])), 1));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  g.computeBoundingSphere();
+  return { geometry: g };
 }
 
 let palette: THREE.Color[] = [];
@@ -99,8 +90,6 @@ export interface PersonData {
 interface PersonHead { dari: number; titik: number; sudut: number; tinta: number; skala: number; data: PersonData }
 export interface PersonModel {
   geometry: THREE.BufferGeometry;
-  /** Titik yang sama, hanya segitiga yang mendapat garis tepi. */
-  ink: THREE.BufferGeometry;
   data: PersonData;
 }
 
@@ -136,23 +125,15 @@ export function personOf(id: string): PersonModel {
   const color = new Float32Array(n * 3);
   const c = new THREE.Color();
   for (let i = 0; i < n * 3; i += 3) c.setRGB(paint[i] / 255, paint[i + 1] / 255, paint[i + 2] / 255, THREE.SRGBColorSpace).toArray(color, i);
-  const attributes = {
-    position: new THREE.BufferAttribute(Float32Array.from(place, (v) => v * p.skala), 3),
-    normal: new THREE.BufferAttribute(Float32Array.from(normal, (v) => v / 127), 3),
-    color: new THREE.BufferAttribute(color, 3),
-    aKind: new THREE.BufferAttribute(Float32Array.from(kind), 1),
-    skinIndex: new THREE.BufferAttribute(Uint16Array.from(bone), 4),
-    skinWeight: new THREE.BufferAttribute(Float32Array.from(weight, (v) => v / 255), 4)
-  };
-  const order = new THREE.BufferAttribute(index, 1);
-  const make = (count: number, skip: string): THREE.BufferGeometry => {
-    const g = new THREE.BufferGeometry();
-    for (const [name, a] of Object.entries(attributes)) if (name !== skip) g.setAttribute(name, a);
-    g.setIndex(order);
-    g.setDrawRange(0, count);
-    return g;
-  };
-  const made = { geometry: make(p.sudut, ""), ink: make(p.tinta, "aKind"), data: p.data };
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(Float32Array.from(place, (v) => v * p.skala), 3));
+  g.setAttribute("normal", new THREE.BufferAttribute(Float32Array.from(normal, (v) => v / 127), 3));
+  g.setAttribute("color", new THREE.BufferAttribute(color, 3));
+  g.setAttribute("aKind", new THREE.BufferAttribute(Float32Array.from(kind), 1));
+  g.setAttribute("skinIndex", new THREE.BufferAttribute(Uint16Array.from(bone), 4));
+  g.setAttribute("skinWeight", new THREE.BufferAttribute(Float32Array.from(weight, (v) => v / 255), 4));
+  g.setIndex(new THREE.BufferAttribute(index, 1));
+  const made = { geometry: g, data: p.data };
   known.set(id, made);
   return made;
 }

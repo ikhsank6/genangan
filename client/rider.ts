@@ -3,7 +3,7 @@ import { colorHex, SHIELD, styleFor, VEHICLES, type VehicleType } from "../share
 import { clamp, groundY, headingAt, localToWorld, rampAt, RAMPS, toRoute, waterRise } from "../shared/map.ts";
 import type { PlayerView, RideMode } from "../shared/state.ts";
 import { damp } from "./camera.ts";
-import type { AvatarView, Expression, Fx, MakeAvatar, Symbol3 } from "./contracts.ts";
+import type { AvatarView, Expression, Fx, MakeAvatar } from "./contracts.ts";
 import { ride, Track } from "./predict.ts";
 import { PUSH, SEAT } from "./world/avatar.ts";
 import { makeBubble } from "./world/props.ts";
@@ -44,7 +44,6 @@ export class Rider {
   private roll = 0;
   private smokeIn = 0;
   private splashIn = 0;
-  private symbolIn = 0;
   private stalledFor = 0;
   /** Tinggi kepala dari akar tokoh: lebih rendah saat duduk. */
   private head = 1.2;
@@ -97,10 +96,6 @@ export class Rider {
   top(out: THREE.Vector3): THREE.Vector3 {
     const { x, y, z } = this.avatar?.root.position ?? this.root.position;
     return out.set(x, y + this.head, z);
-  }
-  symbol(fx: Fx, kind: Symbol3): void {
-    this.top(spot);
-    fx.symbol(spot.x, spot.y - 0.1, spot.z, kind);
   }
   /** Cipratan di kedua sisi badan. */
   splash(fx: Fx, type: VehicleType, elapsed: number, strength: number, along = 0): void {
@@ -194,11 +189,6 @@ export class Rider {
     if (stalled) this.mood = this.stalledFor > 5 ? "capek" : "panik";
     else if (stuck || coughing) this.mood = "panik";
     else this.mood = this.happyFor > 0 || (flying && at.y > 0.5) ? "senang" : "biasa";
-    this.symbolIn -= dt;
-    if (stalled && pace > 0.3 && this.symbolIn <= 0) {
-      this.symbolIn = 1.7;
-      this.symbol(e.fx, "keringat");
-    }
 
     const { root } = avatar;
     const place = stalled ? PUSH[type] : SEAT[type];

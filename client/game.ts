@@ -5,11 +5,12 @@ import { canTake, type RideWorld } from "../shared/ride.ts";
 import type { ArmadaView, InputMessage, Phase, PlayerView, RideEvent, RideMode } from "../shared/state.ts";
 import { ChaseCam, roofedAt } from "./camera.ts";
 import type {
-  AudioEngine, AudioFrame, AvatarAct, CreateFx, Cue, CutIn, Fx, HudModel, MakeAvatar, MomentKind, Session, SettingsStore, Symbol3, Ui, Voice, VoicePeer
+  AudioEngine, AudioFrame, AvatarAct, CreateFx, Cue, Fx, HudModel, MakeAvatar, MomentKind, Session, SettingsStore, Ui, Voice, VoicePeer
 } from "./contracts.ts";
 import { hudModel, stalledNear } from "./hud.ts";
 import { Input } from "./input.ts";
 import { Journal, placeAt } from "./journal.ts";
+import { Pilot } from "./pilot.ts";
 import { Predictor } from "./predict.ts";
 import { COUGH_AT, Rider } from "./rider.ts";
 import { HOME, poseOf, Rig, StageSet } from "./stage.ts";
@@ -53,6 +54,7 @@ export class Game {
   private readonly swirls = swirlMesh(MAX_SWIRLS);
   private readonly riders = new Map<string, Rider>();
   private readonly predictor = new Predictor();
+  private readonly pilot = new Pilot();
   private readonly journal = new Journal();
   private readonly muted = new Set<string>();
   private sitting: Sitting | null = null;
@@ -70,6 +72,8 @@ export class Game {
   private sector = 0;
 
   private seq = 0;
+  /** Gas yang terakhir dikirim, untuk bunyi mesin. */
+  private gas = 0;
   private lag = 0;
   private scenery: RideWorld = { elapsedMs: 0, holes: [], trash: [], others: [] };
   private myMode: RideMode = "jalan";
@@ -92,8 +96,11 @@ export class Game {
     this.cam = new ChaseCam(camera);
     this.stage = new StageSet(parts.makeAvatar, () => this.rig.move());
     scene.add(this.swirls, this.stage.root);
-    this.input = new Input(canvas, settings, {
-      assist: () => this.send("bantu"),
+    this.input = new Input(canvas, {
+      assist: () => {
+        this.send("bantu");
+        if (this.predictor.body.mode !== "mogok") this.pilot.helped();
+      },
       helping: () => {
         const s = this.state;
         const me = this.me;
@@ -122,7 +129,8 @@ export class Game {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) return;
       this.input.release();
-      this.input.update(1);
+      this.input.away = true;
+      this.input.update();
       this.step();
     });
   }
@@ -264,7 +272,7 @@ export class Game {
     } else if (phase !== "results" && from !== "countdown") this.ui.show("main");
     if (phase === "countdown") {
       this.clearRoad();
-      this.input.face();
+      this.pilot.reset();
       this.audio.play("berangkat");
     }
   }
@@ -305,8 +313,10 @@ export class Game {
     const me = this.me;
     if (!s || !me || this.link !== "tersambung" || s.phase !== "playing" || me.status !== "main") return;
     const { input, predictor } = this;
-    const round = (v: number): number => Math.round(v * 1000) / 1000;
-    const m: InputMessage = { seq: ++this.seq, throttle: round(input.throttle), steer: round(input.steer), jump: input.takeJump() };
+    const { x, z, mode } = predictor.body;
+    const { throttle, steer } = this.pilot.drive({ x, z, mode, brake: input.brake, steer: input.steer, free: input.free }, DT);
+    this.gas = throttle;
+    const m: InputMessage = { seq: ++this.seq, throttle, steer: Math.round(steer * 1000) / 1000, jump: input.takeJump() };
     this.send("input", m);
     this.scenery.elapsedMs = this.elapsed();
     predictor.step(m, me.pick, this.scenery, (e) => {
@@ -336,7 +346,7 @@ export class Game {
     const dt = clamp((now - this.last) / 1000, 0, 0.1);
     this.last = now;
     this.time += dt;
-    this.input.update(dt);
+    this.input.update();
     this.world.moving.length = 0;
     setBubbleTime(this.time);
     const s = this.state;
@@ -358,24 +368,24 @@ export class Game {
         }));
       }
     }
-    this.fx.update(dt, this.world.camera);
+    this.fx.update(dt);
     this.warga.update(dt, this.world.camera.position, road ? [...this.riders.values()].map((r) => r.at) : []);
     this.world.render(dt);
   }
 
-  /** Beranda, lobi, dan hasil: satu tokoh besar di panggung yang sama. */
+  /** Layar depan dan hasil: kendaraan dan pengendaranya di panggung yang sama. */
   private drawStage(s: ArmadaView | null, me: PlayerView | null, elapsed: number, dt: number): void {
     const { stage, world } = this;
     if (me) stage.color(colorHex(me.color));
-    if (me && s?.phase === "results") stage.vehicle(me.pick, me.style);
+    if (me && s?.phase === "results") stage.vehicle({ type: me.pick, style: me.style });
     if (this.calm) stage.flair = 0;
     this.items.clear();
     this.trash.clear();
     this.swirls.count = 0;
-    this.fx.speed(0);
-    const act: AvatarAct = s?.phase !== "results" ? "diam" : this.won ? "senang" : "sedih";
+    const act: AvatarAct = s?.phase !== "results" ? "naik" : this.won ? "senang" : "sedih";
     const base = poseOf(HOME);
-    stage.show(base, this.rig.portrait(base, stage.area), act, elapsed, this.time, dt);
+    stage.show(base, act, elapsed, this.time, dt);
+    this.rig.portrait(base, stage.area, stage.frameOf);
     const lamp = stage.headlight;
     if (lamp) world.moving.push({ x: lamp.x, y: lamp.y, z: lamp.z, color: 0xfff0c8, power: 1.2, flicker: 0 });
     world.focus.set(base.x, 0, base.z);
@@ -390,7 +400,7 @@ export class Game {
       this.lag -= DT;
       this.step();
     }
-    const { predictor, world, fx, time, input, cam } = this;
+    const { predictor, world, fx, time, cam } = this;
     predictor.fade(dt);
     const past = performance.now() + (this.clock || 0) - INTERP_MS;
     const voice = this.sitting?.voice;
@@ -403,7 +413,7 @@ export class Game {
       r.draw(p, mine ? predictor.body : p, { world, fx, elapsed, time, dt, talking: voice?.speaking(p.id) ?? false });
     });
     const { at } = self;
-    cam.update({ x: at.x, y: self.y, z: at.z, yaw: at.yaw, speed: at.speed, type: me.pick }, { x: input.lookX, y: input.lookY }, elapsed, time, dt, this.calm);
+    cam.update({ x: at.x, y: self.y, z: at.z, yaw: at.yaw, speed: at.speed, type: me.pick }, elapsed, time, dt, this.calm);
     cam.focus(world.focus);
     this.rig.take(cam.fov);
     const eye = world.camera.position;
@@ -411,8 +421,6 @@ export class Game {
     this.trash.update(s.debris, eye, elapsed, time, dt);
     this.drawSwirls(s, elapsed);
     this.drawWakes(s, elapsed);
-    const flying = at.y > 0.6 && Math.abs(at.vy) > 1;
-    fx.speed(this.calm ? 0 : smoothstep(7.3, 9, Math.abs(at.speed)) * 0.6 + (flying ? 0.35 : 0));
     this.turnPage(self, s);
   }
 
@@ -475,7 +483,7 @@ export class Game {
       if (!mine) peers.push({ id: p.id, x, z, roofed: roofedAt(toRoute(x, z).s), swimming: false });
       if (!riding || p.status === "putus") return;
       const { limit, fast } = VEHICLES[p.pick];
-      const throttle = mine ? Math.max(0, this.input.throttle) : clamp(Math.abs(speed) / fast, 0, 1);
+      const throttle = mine ? Math.max(0, this.gas) : clamp(Math.abs(speed) / fast, 0, 1);
       if (limit !== null) engines.push({ id: p.id, x, z, status: mode === "mogok" ? "mogok" : wet > COUGH_AT ? "batuk" : "hidup", throttle, big: p.pick === "suv" });
       if (mode === "mogok") steps.push({ id: p.id, x, z, speed: Math.abs(speed), depth: r.depth(elapsed) });
     });
@@ -484,7 +492,7 @@ export class Game {
     if (this.hornIn <= 0 && s.phase === "playing" && !this.ui.blocking) this.honkQueue(self.at);
     const flow = currentAt(here.s, here.d, elapsed);
     const roofed = riding && roofedAt(here.s);
-    const yaw = this.cam.yaw + this.input.lookX;
+    const { yaw } = this.cam;
     this.audio.update({
       x: eye.x, y: eye.y, z: eye.z, yaw, rain: this.world.rainLevel, roofed: roofed ? 1 : 0, engines, swirls, steps, current: riding ? Math.hypot(flow.x, flow.z) : 0
     }, dt);
@@ -508,11 +516,10 @@ export class Game {
   // ---------- Kejadian ----------
 
   private isMe(id: string): boolean { return id === this.sitting?.session.id; }
-  /** Bunyi di tempat pemain, dengan simbol di atas kepalanya. */
-  private sound(id: string, cue: Cue, symbol?: Symbol3): Rider | undefined {
+  /** Bunyi di tempat pemain. */
+  private sound(id: string, cue: Cue): Rider | undefined {
     const r = this.riders.get(id);
     this.audio.play(cue, r && { x: r.at.x, y: r.y, z: r.at.z });
-    if (r && symbol) r.symbol(this.fx, symbol);
     return r;
   }
   /** true kalau kejadian ini belum dirayakan barusan. */
@@ -520,9 +527,6 @@ export class Game {
     if (this.time - (this.told.get(key) ?? -99) < seconds) return false;
     this.told.set(key, this.time);
     return true;
-  }
-  private cut(p: PlayerView, kind: string, word: string, text: string, tone: CutIn["tone"]): void {
-    this.ui.cutIn({ kind, word, text, color: colorHex(p.color), mood: tone === "kabar" ? "senang" : "panik", tone });
   }
   /** Mencatat kejadian untuk layar hasil. `what` menerima tempatnya, misalnya "di Underpass Mampang". */
   private note(kind: MomentKind, p: PlayerView, what: (place: string) => string): void {
@@ -550,20 +554,20 @@ export class Game {
         return bump(0.09);
       }
       case "mogok":
-        this.sound(p.id, "mogok", "kaget");
-        this.cut(p, "mogok", "Mogok", `${label} ${p.name} kemasukan air`, "bahaya");
+        this.sound(p.id, "mogok");
+        if (!this.isMe(p.id)) this.ui.toast(`${label} ${p.name} mogok kemasukan air`);
         return this.note("mogok", p, (place) => `${p.name} mogok ${place}`);
       case "lubang":
-        this.sound(p.id, "terperosok", "kaget");
+        this.sound(p.id, "terperosok");
         r.splash(fx, p.pick, elapsed, 0.9);
         bump(0.16);
-        this.cut(p, "lubang", "Bruk", `${label} ${p.name} masuk lubang`, "bahaya");
+        this.ui.toast(this.isMe(p.id) ? "Kamu masuk lubang" : `${p.name} masuk lubang`);
         return this.note("lubang", p, (place) => `${label} ${p.name} masuk lubang ${place}`);
       case "lepas":
         this.sound(p.id, "bebas");
         return r.splash(fx, p.pick, elapsed, 0.7);
       case "tabrak":
-        this.sound(p.id, "guncang", "pusing");
+        this.sound(p.id, "guncang");
         return bump(0.13);
       case "polisiTidur":
         this.sound(p.id, "guncang");
@@ -584,7 +588,6 @@ export class Game {
     if (kind === "kresek" && mine) this.predictor.body.shield = Math.max(this.predictor.body.shield, SHIELD.kresek);
     if (!r || kind === "nasi" || kind === "kresek") return;
     r.happyFor = 2.5;
-    r.symbol(this.fx, "hati");
   }
 
   private bindEvents(session: Session, off: (() => void)[]): void {
@@ -612,7 +615,6 @@ export class Game {
       if (r) r.wave = 1.4;
       if (!this.muted.has(e.id)) audio.say(e.index, (hash(e.id) & 1) as 0 | 1, r && { x: r.at.x, y: r.y, z: r.at.z });
       this.speak(e.id, PHRASES[e.index] ?? "", 3.5);
-      if (r && e.index === HELP && !this.isMe(e.id) && this.phase === "playing") this.fx.ping(r.at.x, r.y, r.at.z, 5);
     });
     on("horn", (e) => { this.sound(e.id, "klakson"); });
     on("ride", (e) => {
@@ -623,17 +625,15 @@ export class Game {
       const r = this.riders.get(e.id);
       if (r) r.jolt = 0.18;
       if (this.once(`starter:${e.id}`, CRANK_SOUND_SECONDS)) this.sound(e.id, "starterGagal");
-      if (e.by !== e.id && this.once(`bantu:${e.by}`, 1)) this.riders.get(e.by)?.symbol(this.fx, "keringat");
     });
     on("started", (e) => {
       const p = player(e.id);
-      const r = this.sound(e.id, "starter", "hati");
+      const r = this.sound(e.id, "starter");
       if (r) r.happyFor = 3;
       const by = player(e.by);
       if (!p || !by || by.id === p.id) return;
       const helper = this.riders.get(by.id);
       if (helper) helper.happyFor = 3;
-      helper?.symbol(this.fx, "hati");
       ui.toast(`${by.name} menghidupkan ${VEHICLES[p.pick].label.toLowerCase()} ${p.name}`, "kabar");
       this.note("bantu", by, (place) => `${by.name} menolong ${p.name} yang mogok ${place}`);
     });
@@ -642,15 +642,15 @@ export class Game {
       const p = player(e.id);
       if (e.kind !== "kucing" || !p) return;
       const cat = ITEMS.kucing.label.toLowerCase();
-      this.cut(p, "kucing", "Meong", `${p.name} menyelamatkan ${cat}`, "kabar");
+      ui.toast(`${p.name} menyelamatkan ${cat}`, "kabar");
       this.note("kucing", p, (place) => `${p.name} menyelamatkan ${cat} ${place}`);
     });
     on("arrived", (e) => {
       const p = player(e.id);
-      const r = this.sound(e.id, "sampai", "hati");
+      const r = this.sound(e.id, "sampai");
       if (r) r.happyFor = 6;
       if (!p) return;
-      this.cut(p, "sampai", "Sampai", `${p.name} tiba di Flyover Kuningan`, "kabar");
+      ui.toast(`${p.name} tiba di Flyover Kuningan`, "kabar");
       this.note("sampai", p, () => `${p.name} tiba di Flyover Kuningan`);
     });
     on("lastCall", (e) => ui.toast(`Yang lain ditunggu ${e.seconds} detik lagi`, "kabar"));

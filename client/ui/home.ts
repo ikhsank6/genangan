@@ -1,8 +1,12 @@
-import { CODE_ALPHABET, CODE_LENGTH, COLORS, colorHex, NAME, type ColorId } from "../../shared/config.ts";
-import { NetError, type AppActions } from "../contracts.ts";
-import { ChooseScreen, Headline, Tiles } from "./choose.ts";
-import { busy, button, h, keepKeys, show, text } from "./dom.ts";
+import { CODE_ALPHABET, CODE_LENGTH, COLORS, colorHex, NAME, VEHICLES, type ColorId } from "../../shared/config.ts";
+import type { ArmadaView, PlayerView } from "../../shared/state.ts";
+import { NetError, type AppActions, type Choice } from "../contracts.ts";
+import { attr, busy, button, h, keepKeys, show, style, text } from "./dom.ts";
+import { Garage } from "./garage.ts";
+import { Kain, Painting } from "./kain.ts";
 import { faceImage, setFace } from "./portraits.ts";
+
+const SEATS = 4;
 
 /** Menerima kode, atau tautan undangan yang ditempel utuh. */
 function cleanCode(raw: string): string {
@@ -10,48 +14,101 @@ function cleanCode(raw: string): string {
   return [...(link ? link[1] : raw).toUpperCase()].filter((c) => CODE_ALPHABET.includes(c)).join("").slice(0, CODE_LENGTH);
 }
 
-/** Beranda: pilih satu dari enam warga, lalu main. Warnanya sekaligus penanda pemain di server. */
+/** Satu orang di ruang: wajah, nama, dan kendaraan atau keadaannya. */
+class Seat {
+  readonly el = h("li", { hidden: true });
+  private readonly face = faceImage();
+  private readonly name = h("b", {});
+  private readonly state = h("span", {});
+  constructor() {
+    this.el.append(h("span", { class: "wajah" }, this.face), this.name, this.state);
+  }
+  set(p: PlayerView | undefined, mine: boolean): void {
+    show(this.el, p !== undefined);
+    if (!p) return;
+    const color = p.color.startsWith("#") ? p.color : colorHex(p.color);
+    style(this.el, "--warna", color);
+    setFace(this.face, color, p.status === "putus" ? "capek" : p.status === "lobi" ? "senang" : "biasa");
+    text(this.name, mine ? `${p.name} (kamu)` : p.name);
+    text(this.state, p.status === "putus" ? "putus" : p.status === "memuat" ? `memuat ${Math.round(p.loadPct)}%` : VEHICLES[p.pick].label);
+  }
+}
+
+export interface HomeDeps {
+  actions: AppActions;
+  openSettings(): void;
+  openMenu(): void;
+  copyInvite(): void;
+  /** Warga dan kendaraan yang sedang dipilih, untuk adegan 3D di kanan. */
+  onColor(hex: string): void;
+  onPick(c: Choice): void;
+}
+type Trip = "sendiri" | "ajak" | "ikut";
+
+/** Satu layar depan: siapa kamu, naik apa, berangkat. Di dalam ruang, kolom warga berganti menjadi daftar teman. */
 export class Home {
-  readonly screen: ChooseScreen;
-  private readonly headline = new Headline("Pilih warga");
-  private readonly faces = new Map<ColorId, HTMLImageElement>();
-  private readonly tiles: Tiles<ColorId>;
-  private readonly name = h("input", { type: "text", class: "isian", autocomplete: "nickname", spellcheck: "false", maxlength: NAME.max, "aria-describedby": "beranda-galat" });
-  private readonly code = h("input", { type: "text", class: "isian", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "beranda-galat", size: CODE_LENGTH });
-  private readonly codeField = h("label", { class: "isi-kode" }, "Kode teman", this.code);
-  private readonly main = h("button", { type: "submit", class: "tombol tombol-utama" });
+  readonly screen: Kain;
+  readonly garage: Garage;
+  private readonly faces = new Map<ColorId, { input: HTMLInputElement; img: HTMLImageElement }>();
+  private readonly who = h("p", { class: "siapa", "aria-live": "polite" });
+  private readonly name = h("input", { type: "text", class: "isian", autocomplete: "nickname", spellcheck: "false", maxlength: NAME.max, "aria-describedby": "depan-galat" });
+  private readonly code = h("input", { type: "text", class: "isian", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "depan-galat" });
+  private readonly codeField = h("label", { class: "isi" }, "Kode dari teman", this.code);
+  private readonly me: HTMLElement;
+  private readonly crew: HTMLElement;
+  private readonly seats = Array.from({ length: SEATS }, () => new Seat());
+  private readonly roomCode = h("strong", {});
+  private readonly note = h("p", { class: "catatan", "aria-live": "polite" });
+  private readonly main = h("button", { type: "submit", class: "tombol tombol-utama tombol-besar" });
+  private readonly invite: HTMLButtonElement;
   private readonly swap: HTMLButtonElement;
-  private readonly error = h("p", { class: "galat", id: "beranda-galat", role: "alert" });
+  private readonly leave: HTMLButtonElement;
+  private readonly error = h("p", { class: "galat", id: "depan-galat", role: "alert" });
   private readonly reload = button("Muat ulang halaman", () => location.reload(), "biasa", { hidden: true });
   private readonly progress = h("span", { hidden: true });
   private picked: ColorId = COLORS[0].id;
   private joining = false;
-  private locked = false;
+  private room = false;
+  private busy = false;
+  /** Pilihan kendaraan sudah dicocokkan dengan server sejak masuk ruang. */
+  private agreed = false;
 
-  constructor(private readonly actions: AppActions, openSettings: () => void, private readonly onColor: (hex: string) => void) {
-    this.tiles = new Tiles("Warga yang kamu mainkan", "warga", COLORS.map((c) => {
-      const picture = faceImage();
-      this.faces.set(c.id, picture);
-      return { id: c.id, label: c.tokoh, picture, color: c.hex };
-    }), (id) => this.pick(id), () => (this.joining && this.code.value.length < CODE_LENGTH ? this.code : this.main).focus());
-    this.swap = button("Ikut teman", () => {
+  constructor(private readonly deps: HomeDeps) {
+    const { actions } = deps;
+    this.garage = new Garage((c) => {
+      deps.onPick(c);
+      if (this.room) actions.pickVehicle(c);
+    });
+    const people = h("fieldset", { class: "warga" }, h("legend", { class: "hanya-pembaca" }, "Warga yang kamu mainkan"), ...COLORS.map((c) => {
+      const img = faceImage();
+      const input = h("input", { type: "radio", name: "warga", value: c.id, onchange: () => this.pick(c.id) });
+      this.faces.set(c.id, { input, img });
+      return h("label", {}, input, h("span", { class: "wajah" }, img), h("span", { class: "warga-nama" }, c.tokoh));
+    }));
+    this.me = h("div", { class: "diri" }, people, this.who, h("label", { class: "isi" }, "Nama kamu", this.name), this.codeField);
+    this.crew = h("div", { class: "regu" }, h("ul", { "aria-label": "Yang ikut" }, ...this.seats.map((x) => x.el)),
+      h("p", { class: "ajak-kode" }, h("span", {}, "Kode"), this.roomCode, button("Salin tautan", deps.copyInvite)), this.note);
+    this.invite = button("Ajak teman", () => void this.go("ajak"));
+    this.swap = button("Punya kode", () => {
       this.setJoining(!this.joining);
       if (this.joining) this.code.focus();
-    }, "gelap");
+    });
+    this.leave = button("Keluar", () => actions.leave());
+    const form = h("form", { novalidate: true, onsubmit: (e: SubmitEvent) => {
+      e.preventDefault();
+      if (this.room) actions.start();
+      else void this.go(this.joining ? "ikut" : "sendiri");
+    } }, this.me, this.crew, this.main, this.error, this.reload,
+      h("div", { class: "kecil" }, this.invite, this.swap, this.leave, button("Pengaturan", () => (this.room ? deps.openMenu() : deps.openSettings()))));
+    keepKeys(form, (e) => e.key.startsWith("Arrow"));
+    this.screen = new Kain("depan", h("h1", { "aria-label": "Banjir Jakarta" }, new Painting("Banjir", "Jakarta").el),
+      [form, h("p", { class: "pengingat" }, "Ini hanya permainan. Di dunia nyata, jangan terobos banjir. ", this.progress)], this.garage.el);
+
     this.code.addEventListener("input", () => {
       this.code.value = cleanCode(this.code.value);
       text(this.error, "");
     });
     this.name.addEventListener("input", () => text(this.error, ""));
-
-    const form = h("form", { class: "langkah", novalidate: true, onsubmit: (e: SubmitEvent) => { e.preventDefault(); void this.go(); } },
-      h("label", { class: "isi-nama" }, "Nama kamu", this.name), this.codeField, this.main);
-    this.screen = new ChooseScreen("beranda", [this.swap, button("Pengaturan", openSettings, "gelap")], [
-      this.headline.el, this.tiles.el, form, this.error, this.reload,
-      h("p", { class: "pengingat" }, "Ini hanya permainan, bukan info banjir. Di dunia nyata, jangan diterobos. ", this.progress)
-    ]);
-    keepKeys(form);
-
     const me = actions.identity();
     // Nama tokoh dipakai kalau kolomnya kosong, jadi nama itu tidak dikembalikan sebagai nama pemain.
     if (me && !COLORS.some((c) => c.tokoh === me.name)) this.name.value = me.name;
@@ -60,10 +117,13 @@ export class Home {
     this.pick(COLORS.find((c) => c.id === me?.color || c.hex === me?.color)?.id ?? COLORS[Math.floor(Math.random() * COLORS.length)].id);
   }
 
-  shown(): void {
-    // Pilihan pertama dibuat sebelum layarnya punya ukuran.
-    this.tiles.reveal();
-    this.onColor(colorHex(this.picked));
+  /** `room` = sudah berada di ruang. Selama keberangkatan sendiri disiapkan, isinya tidak ikut berganti. */
+  shown(room: boolean): void {
+    this.room = room && !this.busy;
+    if (!room) this.agreed = false;
+    this.arrange();
+    this.deps.onColor(colorHex(this.picked));
+    this.deps.onPick(this.garage.now);
   }
 
   loading(pct: number): void {
@@ -71,28 +131,56 @@ export class Home {
     text(this.progress, `Menyiapkan jalan ${Math.round(pct)}%.`);
   }
 
+  update(state: ArmadaView, myId: string): void {
+    const all: PlayerView[] = [];
+    state.players.forEach((p) => all.push(p));
+    const me = state.players.get(myId);
+    const others = all.filter((p) => p.id !== myId);
+    [me, ...others].slice(0, SEATS).forEach((p, i) => this.seats[i].set(p, i === 0));
+    for (let i = others.length + 1; i < SEATS; i++) this.seats[i].set(undefined, false);
+    text(this.roomCode, state.code);
+    const late = others.filter((p) => p.status !== "lobi").map((p) => p.name);
+    text(this.note, others.length === 0 ? "Teman juga bisa menyusul di tengah jalan." : late.length ? `${late.join(" dan ")} menyusul di jalan.` : "Siapa pun boleh menekan Berangkat.");
+    if (!me || this.agreed) return;
+    this.agreed = true;
+    const { type, style: look } = this.garage.now;
+    if (me.status === "lobi" && (me.pick !== type || me.style !== look)) this.deps.actions.pickVehicle(this.garage.now);
+  }
+
   private pick(id: ColorId): void {
     this.picked = id;
     const who = COLORS.find((c) => c.id === id)!;
-    this.tiles.set(id);
-    this.headline.set(who.tokoh, who.kalimat);
+    text(this.who, who.kalimat);
     this.name.placeholder = who.tokoh;
-    for (const c of COLORS) setFace(this.faces.get(c.id)!, c.hex, c.id === id ? "senang" : "biasa");
-    // Tokoh 3D di sebelahnya langsung berganti.
-    this.onColor(who.hex);
+    for (const c of COLORS) {
+      const f = this.faces.get(c.id)!;
+      f.input.checked = c.id === id;
+      setFace(f.img, c.hex, c.id === id ? "senang" : "biasa");
+    }
+    this.deps.onColor(who.hex);
   }
 
   private setJoining(on: boolean): void {
     this.joining = on;
-    show(this.codeField, on);
-    text(this.swap, on ? "Main sendiri" : "Ikut teman");
-    text(this.main, on ? "Ikut" : "Main");
     text(this.error, "");
+    this.arrange();
   }
 
-  private async go(): Promise<void> {
-    if (this.locked) return;
-    const { actions, joining } = this;
+  private arrange(): void {
+    const { room, joining } = this;
+    show(this.me, !room);
+    show(this.crew, room);
+    show(this.codeField, joining);
+    show(this.invite, !room && !joining);
+    show(this.swap, !room);
+    show(this.leave, room);
+    text(this.swap, joining ? "Main sendiri" : "Punya kode");
+    if (!this.busy) this.main.textContent = joining && !room ? "Ikut teman" : "Berangkat";
+  }
+
+  private async go(trip: Trip): Promise<void> {
+    if (this.busy) return;
+    const { actions } = this.deps;
     const name = this.name.value.trim() || this.name.placeholder;
     if (name.length < NAME.min) {
       text(this.error, `Isi nama minimal ${NAME.min} huruf.`);
@@ -100,18 +188,26 @@ export class Home {
       return;
     }
     const code = this.code.value;
-    if (joining && code.length !== CODE_LENGTH) {
+    if (trip === "ikut" && code.length !== CODE_LENGTH) {
       text(this.error, `Kode teman terdiri dari ${CODE_LENGTH} huruf dan angka.`);
       this.code.focus();
       return;
     }
-    this.locked = true;
+    this.busy = true;
+    attr(this.invite, "disabled", "");
     show(this.reload, false);
-    const failed = await busy(this.main, "Tunggu…", this.error, async () => {
+    // Tombolnya sendiri yang mengabarkan, jadi layarnya tidak perlu berganti selama menunggu.
+    const failed = await busy(trip === "ajak" ? this.invite : this.main, trip === "ajak" ? "Tunggu…" : "Menyiapkan jalan…", this.error, async () => {
       await actions.signIn(name, this.picked);
-      await (joining ? actions.joinArmada(code) : actions.createArmada());
+      if (trip === "ikut") return actions.joinArmada(code, this.garage.now);
+      await actions.createArmada(this.garage.now);
+      if (trip === "sendiri") actions.start();
     });
-    this.locked = false;
+    this.busy = false;
+    attr(this.invite, "disabled", null);
     if (failed instanceof NetError && failed.code === "VERSION_MISMATCH") show(this.reload, true);
+    // Yang mengajak atau ikut teman melihat daftar regunya setelah ruangnya siap.
+    if (!failed && trip !== "sendiri") this.shown(true);
+    else this.arrange();
   }
 }

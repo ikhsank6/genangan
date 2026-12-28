@@ -167,7 +167,8 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
       if (this.state.isPrivate) client.send("rtcConfig", this.iceServers(p.id));
       if (this.phase === "results" && this.lastResult) client.send("matchEnded", this.lastResult);
     });
-    this.on("pick", (_c, p, m) => { if (inLobby()) this.sim.choose(p, m.type, styleFor(m.type, m.style)); });
+    // Yang menyusul di tengah jalan memilih sebelum masuk. Yang sudah pernah mengemudi tidak bisa bertukar kendaraan dengan menyambung ulang.
+    this.on("pick", (_c, p, m) => { if (inLobby() || (p.status === "memuat" && p.seq === 0)) this.sim.choose(p, m.type, styleFor(m.type, m.style)); });
     // Siapa pun boleh memulai dan mengulang. Teman yang belum siap menyusul di jalan.
     this.on("start", () => {
       if (!inLobby()) return;

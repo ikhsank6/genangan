@@ -1,14 +1,13 @@
 import * as THREE from "three";
-import { colorHex, HELP_RANGE, SHIELD, VEHICLES } from "../shared/config.ts";
-import { clamp, FINISH_S, nextSafePost, SAFE_POSTS, sectorAt, toRoute } from "../shared/map.ts";
+import { colorHex, EVACUATION_MS, HELP_RANGE, SHIELD, VEHICLES } from "../shared/config.ts";
+import { clamp, FINISH_S, sectorAt, toRoute } from "../shared/map.ts";
 import type { RideBody } from "../shared/ride.ts";
 import type { ArmadaView, PlayerView } from "../shared/state.ts";
 import type { HudModel, HudTag, HudTeam, TagMark, Voice } from "./contracts.ts";
 import type { Rider } from "./rider.ts";
 
-const LAST_POST = SAFE_POSTS[SAFE_POSTS.length - 1];
-/** Selisih jarak yang masih disebut dekat, dalam meter. */
-const NEARBY = 6;
+/** Tim penolong datang pada menit ke-12. Dikabarkan di menit terakhirnya saja. */
+const RESCUE_NOTICE_MS = 60_000;
 
 export interface HudSource {
   state: ArmadaView;
@@ -26,7 +25,7 @@ export interface HudSource {
   staged: boolean;
 }
 
-/** Teman mogok terdekat yang masih terjangkau tombol E. */
+/** Teman mogok terdekat yang masih terjangkau tombol aksi. */
 export function stalledNear(s: ArmadaView, me: PlayerView): PlayerView | null {
   let best: PlayerView | null = null;
   let reach = HELP_RANGE;
@@ -42,28 +41,26 @@ export function stalledNear(s: ArmadaView, me: PlayerView): PlayerView | null {
 export function hudModel(q: HudSource): HudModel {
   const { state: s, me, body, self } = q;
   const at = toRoute(self.at.x, self.at.z);
-  const post = nextSafePost(at.s);
   const playing = s.phase === "playing";
   const friend = playing ? stalledNear(s, me) : null;
+  const { limit } = VEHICLES[me.pick];
+  const rescue = EVACUATION_MS - q.elapsed;
+  const hurried = s.lastCallMs > 0;
+  const { wet, mode } = body;
   return {
     place: sectorAt(at.s).name,
-    next: at.s < LAST_POST.from ? { name: post.name, meters: Math.max(0, Math.round(post.s - at.s)) } : null,
-    progress: clamp(at.s / FINISH_S, 0, 1),
-    elapsedMs: q.elapsed,
     countdownMs: s.countdownMs,
-    lastCallMs: s.lastCallMs,
-    vehicle: me.pick,
-    depth: self.depth(q.elapsed),
-    limit: VEHICLES[me.pick].limit,
-    wet: body.wet,
-    speed: Math.abs(self.at.speed) * 3.6,
-    mode: body.mode,
+    leftMs: hurried ? s.lastCallMs : playing && rescue < RESCUE_NOTICE_MS ? rescue : 0,
+    leftWhy: hurried ? "Sisa" : "Dijemput",
+    engine: limit !== null,
+    soaking: playing && limit !== null && mode === "jalan" && body.shield <= 0 && self.depth(q.elapsed) > limit,
+    wet, mode,
     shield: Math.min(SHIELD.kresek, self.sealed),
-    prompt: !playing ? null : body.mode === "mogok" ? { kind: "hidupkan" } : friend ? { kind: "bantu", name: friend.name } : null,
+    prompt: !playing ? null : mode === "mogok" ? { kind: "hidupkan" } : friend ? { kind: "bantu", name: friend.name } : null,
     score: s.score,
     total: s.total,
     arrivedMs: me.arrivedMs,
-    team: team(q, at.s),
+    team: team(q),
     tags: q.staged ? [] : tags(q),
     mic: q.voice?.status ?? "tidak-ada",
     link: q.link,
@@ -71,25 +68,23 @@ export function hudModel(q: HudSource): HudModel {
   };
 }
 
-function team(q: HudSource, mine: number): HudTeam[] {
+function team(q: HudSource): HudTeam[] {
   const out: HudTeam[] = [];
-  q.state.players.forEach((p) => out.push({
-    id: p.id, name: p.name, color: colorHex(p.color), doing: doing(p, q, mine), ping: p.ping, lost: p.status === "putus",
-    speaking: q.voice?.speaking(p.id) ?? false, muted: q.muted.has(p.id), me: p.id === q.me.id, mood: q.riders.get(p.id)?.mood ?? "biasa"
-  }));
+  q.state.players.forEach((p) => {
+    const at = q.riders.get(p.id)?.at ?? p;
+    out.push({
+      id: p.id, name: p.name, color: colorHex(p.color), progress: clamp(toRoute(at.x, at.z).s / FINISH_S, 0, 1), doing: doing(p), lost: p.status === "putus",
+      speaking: q.voice?.speaking(p.id) ?? false, muted: q.muted.has(p.id), me: p.id === q.me.id, mood: q.riders.get(p.id)?.mood ?? "biasa"
+    });
+  });
   return out;
 }
 
-function doing(p: PlayerView, q: HudSource, mine: number): string {
-  if (p.status === "putus") return `menyambung ulang ${p.timer} dtk`;
-  if (p.status === "memuat") return `memuat ${p.loadPct}%`;
-  if (q.state.phase !== "playing") return "di Pos Siaga";
-  if (p.arrivedMs) return "sudah sampai";
-  if (p.mode === "mogok") return "mogok";
-  if (p.mode === "nyangkut") return "masuk lubang";
-  if (p.id === q.me.id) return "melaju";
-  const gap = Math.round(toRoute(p.x, p.z).s - mine);
-  return Math.abs(gap) < NEARBY ? "di dekatmu" : gap > 0 ? `di depan ${gap} m` : `di belakang ${-gap} m`;
+function doing(p: PlayerView): string {
+  if (p.status === "putus") return `putus, ditunggu ${p.timer} dtk`;
+  if (p.status === "memuat") return "memuat";
+  if (p.arrivedMs) return "sampai";
+  return p.mode === "mogok" ? "mogok" : p.mode === "nyangkut" ? "masuk lubang" : "";
 }
 
 const point = new THREE.Vector3();
@@ -101,8 +96,11 @@ function tags(q: HudSource): HudTag[] {
     if (!r || (p.id === q.me.id && r.sayFor <= 0)) return;
     const mark: TagMark = p.arrivedMs ? "sampai" : p.mode === "mogok" ? "mogok" : p.mode === "nyangkut" ? "nyangkut" : q.voice?.speaking(p.id) ? "bicara" : "";
     r.top(point);
+    const at = project(point, q.camera);
+    // Yang tidak terlihat sudah ada di garis rute. Panah di tepi layar hanya untuk yang perlu ditolong.
+    if (at.edge !== null && mark !== "mogok") return;
     out.push({
-      id: p.id, name: p.name, color: colorHex(p.color), ...project(point, q.camera),
+      id: p.id, name: p.name, color: colorHex(p.color), ...at,
       distance: Math.hypot(r.at.x - q.self.at.x, r.at.z - q.self.at.z), mark, say: r.sayFor > 0 ? r.say : ""
     });
   });

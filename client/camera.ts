@@ -3,13 +3,13 @@ import type { VehicleType } from "../shared/config.ts";
 import { clamp, distanceToBox, groundY, lerp, OBSTACLE_BOXES, OBSTACLES, rampAt, smoothstep, toRoute, TUNNEL, walkEdge, waterRise, wrapAngle } from "../shared/map.ts";
 
 const VIEW: Record<VehicleType, { distance: number; height: number }> = {
-  motor: { distance: 4.7, height: 1.5 },
-  suv: { distance: 7.2, height: 2.0 },
-  gerobak: { distance: 5.4, height: 1.7 },
-  perahu: { distance: 5.8, height: 1.5 }
+  motor: { distance: 3.5, height: 1.45 },
+  suv: { distance: 6.2, height: 1.9 },
+  gerobak: { distance: 4.4, height: 1.65 },
+  perahu: { distance: 4.7, height: 1.5 }
 };
-/** Sudut menunduk supaya warna air di depan terbaca. */
-const TILT = 0.25;
+/** Sudut menunduk: jalan jauh di depan terlihat, dan warna airnya masih terbaca. */
+const TILT = 0.17;
 /** Kamera menatap ke titik sejauh ini di depan kendaraan. */
 const AHEAD = 5;
 
@@ -39,7 +39,7 @@ export class ChaseCam {
     this.shake = Math.max(this.shake, amount);
   }
 
-  update(o: Subject, look: { x: number; y: number }, elapsed: number, time: number, dt: number, calm: boolean): void {
+  update(o: Subject, elapsed: number, time: number, dt: number, calm: boolean): void {
     const view = VIEW[o.type];
     const { aim, dir, camera } = this;
     const fresh = this.fresh || Math.hypot(o.x - aim.x, o.z - aim.z) > 6;
@@ -49,12 +49,10 @@ export class ChaseCam {
     const y = o.y + view.height;
     aim.set(o.x, fresh ? y : lerp(aim.y, y, damp(8, dt)), o.z);
 
-    const yaw = this.yaw + look.x;
-    const pitch = TILT + look.y;
-    const flat = Math.cos(pitch);
-    dir.set(-Math.sin(yaw) * flat, Math.sin(pitch), -Math.cos(yaw) * flat);
+    const flat = Math.cos(TILT);
+    dir.set(-Math.sin(this.yaw) * flat, Math.sin(TILT), -Math.cos(this.yaw) * flat);
     const pace = Math.abs(o.speed);
-    const free = this.free(view.distance + pace * 0.09, elapsed);
+    const free = this.free(view.distance + pace * 0.07, elapsed);
     this.boom = fresh ? free : lerp(this.boom, free, damp(free < this.boom ? 22 : 3.5, dt));
     camera.position.copy(aim).addScaledVector(dir, this.boom);
     const r = toRoute(camera.position.x, camera.position.z);

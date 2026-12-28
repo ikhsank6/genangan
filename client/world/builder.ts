@@ -9,6 +9,8 @@ export class Builder {
   private nor: number[] = [];
   private col: number[] = [];
   private uv: number[] = [];
+  private shine: number[] = [];
+  private gloss = 0;
   private idx: number[] = [];
   private ox = 0;
   private oy = 0;
@@ -16,6 +18,10 @@ export class Builder {
   private sin = 0;
   private cos = 1;
 
+  /** Arah kerangka sekarang. */
+  get yaw(): number {
+    return Math.atan2(this.sin, this.cos);
+  }
   get empty(): boolean {
     return this.idx.length === 0;
   }
@@ -34,11 +40,18 @@ export class Builder {
     return this;
   }
 
+  /** Kilap untuk bentuk berikutnya: 0 = kusam, 1 = kaca. */
+  polish(gloss: number): this {
+    this.gloss = gloss;
+    return this;
+  }
+
   private vertex(x: number, y: number, z: number, nx: number, ny: number, nz: number, c: THREE.Color, u = 0, v = 0): number {
     this.pos.push(this.ox + this.cos * x + this.sin * z, y + this.oy, this.oz - this.sin * x + this.cos * z);
     this.nor.push(this.cos * nx + this.sin * nz, ny, -this.sin * nx + this.cos * nz);
     this.col.push(c.r, c.g, c.b);
     this.uv.push(u, v);
+    this.shine.push(this.gloss);
     return this.pos.length / 3 - 1;
   }
 
@@ -109,6 +122,44 @@ export class Builder {
       const top = j === rings - 1;
       if (top) this.quad([P(i, j), P(i + 1, j), P(i, rings), P(i, rings)], color);
       else this.quad([P(i, j), j === 0 ? P(i, 0) : P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)], color);
+    }
+    return this;
+  }
+
+  /** Tiga lembar daun saling silang. Normalnya keluar dari `mid` supaya mahkota pohon terlihat bulat. */
+  frond(c: readonly [number, number, number], r: number, yaw: number, mid: readonly [number, number, number], color: THREE.Color): this {
+    const uv = [[0, 0], [1, 0], [1, 1], [0, 1]] as const;
+    for (let k = 0; k < 3; k++) {
+      const a = yaw + k * 1.05;
+      const tilt = k === 2 ? 1.2 : 0.25;
+      const x: [number, number, number] = [Math.cos(a), 0, Math.sin(a)];
+      const y: [number, number, number] = [-Math.sin(a) * Math.sin(tilt), Math.cos(tilt), Math.cos(a) * Math.sin(tilt)];
+      const i = uv.map(([u, v]) => {
+        const p = [0, 1, 2].map((q) => c[q] + x[q] * (u * 2 - 1) * r + y[q] * (v * 2 - 1) * r * 0.8);
+        const n = p.map((q, j) => q - mid[j] + (j === 1 ? 0.5 : 0));
+        const len = Math.hypot(...n) || 1;
+        return this.vertex(p[0], p[1], p[2], n[0] / len, n[1] / len, n[2] / len, color, u * 0.5, v);
+      });
+      this.idx.push(i[0], i[1], i[2], i[0], i[2], i[3]);
+    }
+    return this;
+  }
+
+  /** Satu pelepah palem yang melengkung turun dari pucuk batang. */
+  palm(c: readonly [number, number, number], long: number, yaw: number, lift: number, color: THREE.Color): this {
+    const [sx, sz] = [Math.cos(yaw), Math.sin(yaw)];
+    const steps = 4;
+    let row: number[] = [];
+    let [out, y, pitch] = [0, 0, lift];
+    for (let k = 0; k <= steps; k++) {
+      const t = k / steps;
+      const half = long * 0.26;
+      const next = [-1, 1].map((e) => this.vertex(c[0] + sx * out - sz * half * e, c[1] + y - half * 0.35, c[2] + sz * out + sx * half * e, sx * 0.4 - sz * e * 0.3, 0.8, sz * 0.4 + sx * e * 0.3, color, 0.75 + e * 0.25, t));
+      if (k) this.idx.push(row[0], row[1], next[1], row[0], next[1], next[0]);
+      row = next;
+      out += (Math.cos(pitch) * long) / steps;
+      y += (Math.sin(pitch) * long) / steps;
+      pitch -= 0.5;
     }
     return this;
   }
@@ -230,8 +281,13 @@ export class Builder {
     const pos = g.getAttribute("position");
     const nor = g.getAttribute("normal");
     const col = g.getAttribute("color");
+    const gloss = g.getAttribute("aGloss");
     const base = this.pos.length / 3;
-    for (let i = 0; i < pos.count; i++) this.vertex(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), tmp.fromBufferAttribute(col as THREE.BufferAttribute, i));
+    for (let i = 0; i < pos.count; i++) {
+      this.gloss = gloss.getX(i);
+      this.vertex(pos.getX(i), pos.getY(i), pos.getZ(i), nor.getX(i), nor.getY(i), nor.getZ(i), tmp.fromBufferAttribute(col as THREE.BufferAttribute, i));
+    }
+    this.gloss = 0;
     for (const i of g.getIndex()!.array) this.idx.push(base + i);
     return this;
   }
@@ -242,6 +298,7 @@ export class Builder {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute("aGloss", new THREE.Float32BufferAttribute(this.shine, 1));
     g.setIndex(this.idx);
     g.computeBoundingSphere();
     return g;

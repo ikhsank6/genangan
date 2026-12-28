@@ -8,11 +8,13 @@ import { CHUNK, KERB, kerbTop, yardWidth } from "./terrain.ts";
 export interface Lamp { x: number; y: number; z: number; color: number; power: number; flicker: number }
 /** Tempat berdiri di teras rumah, menghadap jalan. `y` = lantainya. */
 export interface Porch { x: number; y: number; z: number; yaw: number }
-export interface ChunkParts { solid: Builder; glow: Builder; tower: Builder; sign: Builder; neon: Builder; halo: Builder }
+export interface ChunkParts { solid: Builder; glow: Builder; tower: Builder; sign: Builder; neon: Builder; halo: Builder; leaf: Builder }
 
-const WALLS = ["#f3dfb4", "#a5dcc8", "#a9c8f0", "#f5b892", "#f1e9f0", "#f0a8a8", "#c9b8f0"];
-const ROOFS = ["#d4573a", "#b8432f", "#4f5a86", "#e07444"];
-const LEAF = ["#3fa35c", "#67b84a", "#2f8f6b"];
+const WALLS = ["#d8c9a4", "#9fc0ad", "#a9c2d2", "#d9ab84", "#dcd6c8", "#cf9f90", "#b9bc9c"];
+/** Tenda ruko: dua warna bergantian. */
+const AWNINGS = [["#c8452f", "#e8dcc2"], ["#2f7f86", "#dfe5da"], ["#d9912f", "#efe3c6"], ["#3f8a4d", "#e6e2c8"], ["#3a62a8", "#dfe4e8"]] as const;
+const ROOFS = ["#a8573a", "#93482f", "#7a5a4a", "#b5674a"];
+const LEAF = ["#6f9c3e", "#86ab48", "#5a8a40"];
 const WOOD = "#6b4d35";
 const STEEL = "#6d757c";
 const WARM = "#ffd08a";
@@ -26,7 +28,7 @@ export class Decor {
   readonly chunks: ChunkParts[] = [];
 
   constructor(count: number) {
-    for (let i = 0; i < count; i++) this.chunks.push({ solid: new Builder(), glow: new Builder(), tower: new Builder(), sign: new Builder(), neon: new Builder(), halo: new Builder() });
+    for (let i = 0; i < count; i++) this.chunks.push({ solid: new Builder(), glow: new Builder(), tower: new Builder(), sign: new Builder(), neon: new Builder(), halo: new Builder(), leaf: new Builder() });
     this.posSiaga();
     this.komplek();
     this.underpass();
@@ -80,38 +82,67 @@ export class Decor {
     const turn = (side * Math.PI) / 2;
     const y = KERB;
     b.at(s, d, turn);
-    b.box(0, y + 2, -3.6, 12, 4, 7, "#f4f1fa");
+    b.box(0, y + 2, -3.6, 12, 4, 7, "#c9c5bc");
     b.box(0, y + 3.95, 0.2, 12.4, 1.15, 0.7, "#ffffff");
-    b.box(0, y + 3.32, 0.56, 12.4, 0.12, 0.05, "#e5277e");
-    b.box(0, y + 0.1, 0.9, 12, 0.2, 2, "#cfc8dc");
+    b.box(0, y + 3.32, 0.56, 12.4, 0.12, 0.05, "#a8322c");
+    b.box(0, y + 0.1, 0.9, 12, 0.2, 2, "#a39d92");
     glow.at(s, d, turn);
-    glow.box(0, y + 4.52, 0.55, 12.4, 0.1, 0.06, "#ff4fa3");
-    glow.box(0, y + 3.2, 0.55, 12.4, 0.08, 0.06, "#35e0f0");
+    glow.box(0, y + 4.52, 0.55, 12.4, 0.1, 0.06, "#c4463c");
+    glow.box(0, y + 3.2, 0.55, 12.4, 0.08, 0.06, "#d9d2c2");
     for (const x of [-4.2, 0, 4.2]) {
-      glow.box(x, y + 1.6, -0.08, 3.8, 2.7, 0.06, "#eafcff");
+      glow.box(x, y + 1.6, -0.08, 3.8, 2.7, 0.06, "#dfe3e0");
       b.box(x + 2.05, y + 1.6, 0, 0.16, 2.8, 0.16, "#ffffff");
-      for (let i = 0; i < 6; i++) for (const q of [0.75, 1.5, 2.2]) b.box(x - 1.5 + i * 0.6, y + q, -0.02, 0.46, 0.42, 0.04, ["#ff5d73", "#ffb52e", "#39b56a", "#4d7bff", "#ffffff"][(i + Math.round(q * 4) + Math.round(x)) % 5 < 0 ? 0 : (i + Math.round(q * 4) + Math.round(Math.abs(x))) % 5]);
+      for (let i = 0; i < 6; i++) for (const q of [0.75, 1.5, 2.2]) b.box(x - 1.5 + i * 0.6, y + q, -0.02, 0.46, 0.42, 0.04, ["#9c4a42", "#b08a48", "#5b7d5c", "#54698a", "#cfcac0"][(i + Math.round(q * 4) + Math.round(x)) % 5 < 0 ? 0 : (i + Math.round(q * 4) + Math.round(Math.abs(x))) % 5]);
     }
-    for (const [x, c] of [[-4.6, "#e5277e"], [4.6, "#13b5c9"]] as const) {
+    for (const [x, c] of [[-4.6, "#a8322c"], [4.6, "#3f6a78"]] as const) {
       b.box(x, y + 0.85, 1.5, 0.05, 1.5, 0.05, STEEL);
       b.gable(x, y + 1.6, 1.5, 1.9, 0.35, 1.9, c);
       b.box(x, y + 0.72, 1.5, 0.7, 0.05, 0.7, "#ffffff");
     }
     halo.at(s, d, turn);
-    this.halo(halo, 0, y + 1.8, 0.6, 17, 7, "#7fe9ff");
-    this.neonSign(s, d, turn, "mart", 0, y + 3.5, 0.58, 0.88, "#ff4fa3", 2.2);
-    this.lamp(s - 4, d - side * 1.4, y + 2.2, "#7df3ff", 2);
-    this.lamp(s + 4, d - side * 1.4, y + 2.2, "#7df3ff", 2);
+    this.halo(halo, 0, y + 1.8, 0.6, 17, 7, "#d5dcdc");
+    this.neonSign(s, d, turn, "mart", 0, y + 3.5, 0.58, 0.88, "#e0564a", 1.5);
+    this.lamp(s - 4, d - side * 1.4, y + 2.2, "#dfe6e4", 2);
+    this.lamp(s + 4, d - side * 1.4, y + 2.2, "#dfe6e4", 2);
   }
 
+  /** Batang bercabang dan mahkota dari lembar daun yang saling silang. */
   private tree(s: number, d: number, rng: () => number, size = 1): void {
-    const b = this.part(s).solid.at(s, d, rng() * 6);
-    const h = (2.6 + rng() * 1.6) * size;
-    b.cyl(0, KERB + h / 2, 0, 0.17 * size, 0.11 * size, h, "#5a4634", 6);
-    const leaf = pickOf(rng, LEAF);
-    b.ball(0, KERB + h + 0.5 * size, 0, 1.5 * size, 1.15 * size, 1.4 * size, leaf, 7, 4);
-    b.ball(0.8 * size, KERB + h, 0.4 * size, 0.95 * size, 0.75 * size, 0.95 * size, leaf, 6, 4);
-    b.ball(-0.7 * size, KERB + h + 0.1, -0.5 * size, 0.9 * size, 0.7 * size, 0.9 * size, leaf, 6, 4);
+    const { solid: b, leaf } = this.part(s);
+    const yaw = rng() * 6;
+    const h = (2.8 + rng() * 1.6) * size;
+    b.at(s, d, yaw).rod([0, KERB - 0.1, 0], [0, KERB + h, 0], 0.17 * size, 0.1 * size, "#5b4d40", 7);
+    // Batang bawah dicat kapur, seperti pohon di tepi jalan Jakarta.
+    b.cyl(0, KERB + 0.55, 0, 0.175 * size, 0.165 * size, 1.1, "#c9c5bb", 7);
+    const top = [0, KERB + h * 0.8, 0] as const;
+    const tint = new THREE.Color(pickOf(rng, LEAF));
+    const mid: [number, number, number] = [0, KERB + h + 0.55 * size, 0];
+    leaf.at(s, d, yaw);
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const a = i * 2.4;
+      const up = (i / (n - 1)) * 1.7 - 0.55;
+      const out = Math.sqrt(Math.max(0.1, 1 - ((up - 0.3) / 1.35) ** 2)) * 1.25 * size;
+      const c: [number, number, number] = [Math.cos(a) * out, mid[1] + up * size, Math.sin(a) * out];
+      if (i % 3 === 0) b.rod(top, [c[0] * 0.7, c[1] - 0.25 * size, c[2] * 0.7], 0.06 * size, 0.025 * size, "#5b4d40", 5);
+      leaf.frond(c, (1.05 + rng() * 0.45) * size, a + rng(), mid, tint.clone().multiplyScalar(0.72 + (up + 0.55) * 0.3 + rng() * 0.15));
+    }
+  }
+
+  private palm(s: number, d: number, rng: () => number, size = 1): void {
+    const { solid: b, leaf } = this.part(s);
+    const h = (6.2 + rng() * 2.4) * size;
+    const lean = (rng() - 0.5) * 0.9;
+    b.at(s, d, rng() * 6).rod([0, KERB - 0.1, 0], [lean * 0.4, KERB + h * 0.5, 0], 0.21 * size, 0.15 * size, "#8a7a66", 7);
+    b.rod([lean * 0.4, KERB + h * 0.5, 0], [lean, KERB + h, 0], 0.15 * size, 0.12 * size, "#8f806b", 7);
+    b.ball(lean, KERB + h, 0, 0.24 * size, 0.3 * size, 0.24 * size, "#6f7a3c", 6, 4);
+    const root = toWorld(s, d);
+    leaf.frame(root.x + Math.cos(b.yaw) * lean, root.z - Math.sin(b.yaw) * lean, 0);
+    const tint = new THREE.Color(pickOf(rng, LEAF));
+    for (let i = 0; i < 13; i++) {
+      const up = i < 5 ? 0.95 : i < 9 ? 0.45 : -0.1;
+      leaf.palm([0, KERB + h + 0.15, 0], (2.9 + rng() * 0.8) * size, i * 2.4 + rng() * 0.4, up, tint.clone().multiplyScalar(0.78 + up * 0.25 + rng() * 0.12));
+    }
   }
 
   /** Tiang listrik dengan kabel melendut ke tiang berikutnya. */
@@ -148,8 +179,8 @@ export class Decor {
     const y = KERB;
     solid.at(s, d, -Math.PI / 2);
     for (const x of [-2.7, 2.7]) for (const z of [-1.8, 1.8]) solid.cyl(x, y + 1.25, z, 0.05, 0.05, 2.5, "#9a7b4a", 6);
-    solid.gable(0, y + 2.5, 0, 6.2, 0.75, 4.4, "#2c5fa8");
-    solid.quad([[-3.1, y + 2.49, -2.2], [3.1, y + 2.49, -2.2], [3.1, y + 2.49, 2.2], [-3.1, y + 2.49, 2.2]], "#1f4680");
+    solid.gable(0, y + 2.5, 0, 6.2, 0.75, 4.4, "#3a5a80");
+    solid.quad([[-3.1, y + 2.49, -2.2], [3.1, y + 2.49, -2.2], [3.1, y + 2.49, 2.2], [-3.1, y + 2.49, 2.2]], "#2a405c");
     solid.quad([[-3.1, y, -2.15], [-3.1, y + 2.5, -2.15], [3.1, y + 2.5, -2.15], [3.1, y, -2.15]], "#3a4a63");
     solid.quad([[-3.1, y, -2.1], [3.1, y, -2.1], [3.1, y + 2.5, -2.1], [-3.1, y + 2.5, -2.1]], "#5c6f8f");
     solid.box(0, y + 0.74, 0.55, 4.4, 0.06, 0.8, "#b98a58");
@@ -190,7 +221,7 @@ export class Decor {
     for (let i = 0; i < 5; i++) this.tree(-38 + i * 7.5, 13.5 + rng() * 4, rng, 1.1);
     for (let i = 0; i < 4; i++) this.tree(-36 + i * 10.5, -14.5 - rng() * 3, rng, 1.2);
     // Kursi plastik, benda wajib di setiap pos.
-    for (const [cs, cd, c] of [[-23.4, 6, "#c8403a"], [-24.6, 5.4, "#2f6fb5"], [-13.4, -6.1, "#c8403a"]] as const) this.chair(cs, cd, c, rng() * 6);
+    for (const [cs, cd, c] of [[-23.4, 6, "#c8403a"], [-24.6, 5.4, "#3d6288"], [-13.4, -6.1, "#c8403a"]] as const) this.chair(cs, cd, c, rng() * 6);
     solid.wall(S_MIN, -28, (q) => walkEdge(q, 1) + 0.6, 1, () => KERB, () => KERB + 1.6, 0.18, "#b9b2a2");
     solid.wall(S_MIN, -28, (q) => -walkEdge(q, -1) - 0.6, -1, () => KERB, () => KERB + 1.6, 0.18, "#b9b2a2");
     // Ujung jalan ditutup barikade.
@@ -214,19 +245,19 @@ export class Decor {
     const y = KERB;
     b.at(s, d, turn);
     for (const z of [-0.36, 0.36]) {
-      b.cyl(0.3, y + 0.3, z, 0.3, 0.3, 0.06, "#2b2850", 12, "z");
+      b.cyl(0.3, y + 0.3, z, 0.3, 0.3, 0.06, "#1f2023", 12, "z");
       b.cyl(0.3, y + 0.3, z, 0.2, 0.2, 0.07, "#c9ced1", 10, "z");
     }
     b.box(-0.68, y + 0.2, 0, 0.07, 0.4, 0.5, WOOD);
-    b.box(0, y + 0.72, 0, 1.6, 0.66, 0.64, "#2f7fc4");
+    b.box(0, y + 0.72, 0, 1.6, 0.66, 0.64, "#3f6b8f");
     b.box(0, y + 0.6, 0, 1.62, 0.09, 0.66, "#f1f4ee");
     b.box(0, y + 1.07, 0, 1.74, 0.05, 0.76, "#b98a58");
     for (const x of [-0.8, 0.8]) for (const z of [-0.31, 0.31]) b.box(x, y + 1.6, z, 0.05, 1.04, 0.05, "#f1f4ee");
-    b.box(0, y + 2.14, 0.05, 1.98, 0.07, 1.1, "#bf1f1c", { pitch: 0.1 });
+    b.box(0, y + 2.14, 0.05, 1.98, 0.07, 1.1, "#9c3028", { pitch: 0.1 });
     // Lemari: mie kuning, sawi, dan ayam di belakang bingkainya.
     b.box(-0.4, y + 1.36, 0, 0.72, 0.04, 0.5, "#e9e3d2");
-    b.box(-0.4, y + 1.66, 0, 0.76, 0.05, 0.54, "#2f7fc4");
-    for (const [x, c] of [[-0.6, "#ffd45e"], [-0.38, "#ffd45e"], [-0.17, "#67b84a"]] as const) b.ball(x, y + 1.16, 0.08, 0.11, 0.08, 0.16, c, 7, 4);
+    b.box(-0.4, y + 1.66, 0, 0.76, 0.05, 0.54, "#3f6b8f");
+    for (const [x, c] of [[-0.6, "#ffd45e"], [-0.38, "#ffd45e"], [-0.17, "#76944c"]] as const) b.ball(x, y + 1.16, 0.08, 0.11, 0.08, 0.16, c, 7, 4);
     for (const x of [-0.58, -0.36, -0.16]) b.ball(x, y + 1.43, 0.06, 0.09, 0.06, 0.14, "#d98a4a", 6, 4);
     b.cyl(0.42, y + 1.24, -0.06, 0.24, 0.24, 0.3, "#c9ced1", 12);
     b.cyl(0.42, y + 1.41, -0.06, 0.25, 0.08, 0.07, "#eef1f5", 12);
@@ -245,8 +276,8 @@ export class Decor {
     const wood = ["#8a6340", "#7b5636", "#936c48"];
     for (let i = 0; i < 6; i++) b.box(-0.5 + i * 0.2, y + 0.62, 0, 0.18, 0.05, 2.1, wood[i % 3]);
     for (const x of [-0.58, 0.58]) {
-      b.box(x, y + 0.7, 0, 0.07, 0.3, 2.2, "#2f6fb5");
-      b.cyl(x * 1.14, y + 0.34, 0, 0.34, 0.34, 0.07, "#2b2850", 12, "x");
+      b.box(x, y + 0.7, 0, 0.07, 0.3, 2.2, "#3d6288");
+      b.cyl(x * 1.14, y + 0.34, 0, 0.34, 0.34, 0.07, "#1f2023", 12, "x");
       b.cyl(x * 1.14, y + 0.34, 0, 0.24, 0.24, 0.08, "#c9ced1", 10, "x");
       b.rod([x * 0.8, y + 0.62, -1.0], [x * 0.8, y + 0.96, -1.45], 0.028, 0.028, "#5d4028");
     }
@@ -270,12 +301,12 @@ export class Decor {
     b.box(0, y + 0.15, 0, 3.6, 0.3, 1.9, "#d8c3a8");
     b.box(0, y + 0.31, 0, 3.4, 0.02, 1.7, "#c97a5a");
     for (const x of [-1.65, 1.65]) for (const z of [-0.8, 0.8]) b.box(x, y + (z > 0 ? 1.4 : 1.55), z, 0.09, z > 0 ? 2.2 : 2.5, 0.09, "#2f8f6b");
-    b.box(0, y + 2.66, 0.05, 4.1, 0.06, 2.4, "#4f7fb8", { pitch: 0.17 });
-    for (let x = -1.8; x <= 1.8; x += 0.4) b.box(x, y + 2.7, 0.05, 0.06, 0.05, 2.4, "#7fa3e0", { pitch: 0.17 });
+    b.box(0, y + 2.66, 0.05, 4.1, 0.06, 2.4, "#4d6a88", { pitch: 0.17 });
+    for (let x = -1.8; x <= 1.8; x += 0.4) b.box(x, y + 2.7, 0.05, 0.06, 0.05, 2.4, "#7d93ad", { pitch: 0.17 });
     b.box(-0.55, y + 0.72, -0.45, 2.0, 0.06, 0.66, "#d2ab6a");
     for (const x of [-1.4, 0.3]) for (const z of [-0.7, -0.2]) b.box(x, y + 0.5, z, 0.07, 0.4, 0.07, "#9a7b4a");
-    b.cyl(1.05, y + 0.46, 0.45, 0.13, 0.17, 0.28, "#ff6b3d", 10);
-    b.cyl(1.05, y + 0.585, 0.45, 0.155, 0.155, 0.01, "#7fdcff", 10);
+    b.cyl(1.05, y + 0.46, 0.45, 0.13, 0.17, 0.28, "#b5563a", 10);
+    b.cyl(1.05, y + 0.585, 0.45, 0.155, 0.155, 0.01, "#6f8a94", 10);
     this.pot(b, 1.35, y + 0.32, -0.5, rngFor(118));
     glow.at(s, d, turn).ball(0.4, y + 2.34, 0.1, 0.08, 0.1, 0.08, WARM, 7, 5);
     this.lamp(s, d - side * 0.4, y + 2.2, "#ffcf8e", 1.3);
@@ -305,7 +336,10 @@ export class Decor {
         const mid = s + w / 2;
         const room = yardWidth(mid, side);
         if (!free(mid, side)) { s += w; continue; }
-        if (room > 15) this.house(mid, side, w - 0.6, rng);
+        if (room > 15 && rng() < 0.62) {
+          this.shop(mid - w / 4, side, w / 2, rng);
+          this.shop(mid + w / 4, side, w / 2, rng);
+        } else if (room > 15) this.house(mid, side, w - 0.6, rng);
         else {
           this.part(mid).solid.wall(s, s + w, (q) => side * (walkEdge(q, side) + 2.3), side, () => KERB, () => KERB + 1.9, 0.16, pickOf(rng, WALLS));
           if (room > 5) this.tree(mid, side * (walkEdge(mid, side) + 4), rng, 0.9);
@@ -339,7 +373,7 @@ export class Decor {
     this.sign(part.sign, "ronda", 0, KERB + 2.05, 1.12, 0.5, false);
     part.glow.at(p.s, d, -Math.PI / 2).box(0, KERB + 2.45, 0.2, 0.9, 0.06, 0.12, "#fff0d2");
     this.lamp(p.s, d + 1.4, KERB + 2.2, "#ffe0ab", 1.6);
-    this.chair(p.s + 3, d + 2.4, "#2f6fb5", 1);
+    this.chair(p.s + 3, d + 2.4, "#3d6288", 1);
   }
 
   /** Deretan rumah di belakang, bentuknya lebih sederhana karena hanya terlihat dari jauh. */
@@ -415,11 +449,71 @@ export class Decor {
       const x = gate * bw * 0.05 + 0.9;
       this.porches.push({ x: at.x + Math.cos(yaw) * x - Math.sin(yaw) * 2.5, y: y + 0.24, z: at.z - Math.sin(yaw) * x - Math.cos(yaw) * 2.5, yaw });
     }
-    if (rng() < 0.4) {
-      const tw = w * 0.36 * gate;
-      b.cyl(-tw, y + 1.3, -1.6, 0.12, 0.08, 2.6, "#5a4634", 6);
-      b.ball(-tw, y + 3, -1.6, 1.15, 0.9, 1.15, pickOf(rng, LEAF), 7, 4);
+    if (rng() < 0.4) this.tree(s - side * w * 0.36 * gate, front + side * 1.6, rng, 0.62);
+  }
+
+  /** Ruko dua lantai rapat ke trotoar: pintu gulung, tenda, papan nama polos. */
+  private shop(s: number, side: -1 | 1, w: number, rng: () => number): void {
+    const { solid: b, glow } = this.part(s);
+    const front = side * (walkEdge(s, side) + 2.5);
+    const turn = (side * Math.PI) / 2;
+    b.at(s, front, turn);
+    glow.at(s, front, turn);
+    const y = KERB;
+    const depth = 9;
+    const wall = pickOf(rng, WALLS);
+    const trim = pickOf(rng, ["#efe8d8", "#8b6f56", "#5f6f6a"]);
+    const h = 5.7 + rng() * 0.8;
+    const open = rng() < 0.6;
+    b.box(0, y + h / 2, -depth / 2 - 0.35, w, h, depth, wall);
+    b.box(0, y + 3.1, -0.16, w, 0.22, 0.42, trim);
+    for (const x of [-w / 2 + 0.14, w / 2 - 0.14]) b.box(x, y + 1.55, -0.2, 0.28, 3.1, 0.34, trim);
+    // Lantai bawah: toko buka yang terang, atau pintu gulung tertutup.
+    if (open) {
+      b.box(0, y + 1.4, -0.34, w - 0.7, 2.6, 0.04, "#4a3d31");
+      glow.box(0, y + 2.45, -0.3, w * 0.4, 0.07, 0.05, "#ffe7b8");
+      // Rak di dalam dan meja dagangan di depan.
+      for (const q of [1.15, 1.75]) {
+        b.box(0, y + q, -0.26, w - 0.9, 0.05, 0.16, "#8a6d4c");
+        for (let i = 0; i < 7; i++) b.box((i - 3) * (w - 1.2) * 0.15, y + q + 0.17, -0.25, 0.34, 0.22 + rng() * 0.14, 0.12, pickOf(rng, ["#b8553a", "#d6ab4f", "#5f8a62", "#7c90a8", "#dcd6c4"]));
+      }
+      b.box(0, y + 0.42, 0.12, w * 0.7, 0.84, 0.6, "#8d6f4e");
+      for (let i = 0; i < 6; i++) b.box((i - 2.5) * w * 0.112, y + 0.93, 0.12, w * 0.095, 0.16, 0.46, pickOf(rng, ["#c8562f", "#d8b04a", "#6c9a4a", "#a8433a", "#d9cfae"]));
+    } else {
+      const door = pickOf(rng, ["#7d4a34", "#5f7480", "#8a8578", "#4f6a58"]);
+      b.box(0, y + 1.4, -0.3, w - 0.7, 2.6, 0.06, door);
+      for (let i = 0; i < 7; i++) b.box(0, y + 0.35 + i * 0.36, -0.26, w - 0.7, 0.05, 0.03, "#3c3a37");
     }
+    const [one, two] = pickOf(rng, AWNINGS);
+    if (rng() < 0.78) {
+      const n = Math.round(w / 0.62);
+      for (let i = 0; i < n; i++) {
+        const x = (i + 0.5 - n / 2) * (w / n);
+        const c = i % 2 ? one : two;
+        const a = w / n / 2;
+        b.quad([[x - a, y + 2.42, 1.55], [x + a, y + 2.42, 1.55], [x + a, y + 2.98, -0.05], [x - a, y + 2.98, -0.05]], c);
+        b.quad([[x - a, y + 2.2, 1.56], [x + a, y + 2.2, 1.56], [x + a, y + 2.42, 1.55], [x - a, y + 2.42, 1.55]], c);
+        b.quad([[x + a, y + 2.4, 1.55], [x - a, y + 2.4, 1.55], [x - a, y + 2.96, -0.05], [x + a, y + 2.96, -0.05]], "#6d655a");
+      }
+    }
+    if (rng() < 0.6) b.box(0, y + 3.62, -0.2, w * 0.8, 0.72, 0.12, pickOf(rng, [one, "#e8e0cc", "#3f6b6e", "#d1a13c"]));
+    for (const x of [-w * 0.24, w * 0.24]) {
+      b.box(x, y + 4.75, -0.34, 1.25, 1.2, 0.1, trim);
+      (rng() < 0.3 ? glow : b).polish(0.7).box(x, y + 4.75, -0.29, 1.05, 1, 0.05, rng() < 0.5 ? "#46545c" : "#5c6a6c").polish(0);
+      b.box(x, y + 4.75, -0.25, 0.05, 1, 0.03, trim);
+      b.quad([[x - 0.8, y + 5.4, 0.35], [x + 0.8, y + 5.4, 0.35], [x + 0.8, y + 5.72, -0.32], [x - 0.8, y + 5.72, -0.32]], pickOf(rng, ROOFS));
+    }
+    if (rng() < 0.5) b.box(w * 0.36, y + 3.75, -0.05, 0.75, 0.5, 0.34, "#d3d0c6");
+    if (rng() < 0.55) {
+      // Atap genting pelana, noknya sejajar jalan.
+      const [a, z0, z1, ym] = [w / 2 + 0.05, 0.35, -depth - 0.6, y + h + 1.7];
+      const mid = (z0 + z1) / 2;
+      const roof = pickOf(rng, ROOFS);
+      b.quad([[-a, y + h - 0.1, z0], [a, y + h - 0.1, z0], [a, ym, mid], [-a, ym, mid]], roof);
+      b.quad([[a, y + h - 0.1, z1], [-a, y + h - 0.1, z1], [-a, ym, mid], [a, ym, mid]], roof);
+      for (const x of [-1, 1]) b.quad(x > 0 ? [[a, y + h - 0.1, z0], [a, y + h - 0.1, z1], [a, ym, mid], [a, ym, mid]] : [[-a, y + h - 0.1, z1], [-a, y + h - 0.1, z0], [-a, ym, mid], [-a, ym, mid]], wall);
+    } else b.box(0, y + h + 0.25, -0.5, w, 0.6, 0.24, trim);
+    if (rng() < 0.4) this.pot(b, -w / 2 + 0.5, y, 0.25, rng);
   }
 
   private laundry(b: Builder, x: number, y: number, z: number, rng: () => number): void {
@@ -506,32 +600,33 @@ export class Decor {
         const h = 14 + rng() * rng() * 52;
         const d = side * (near + depth / 2);
         const { solid, tower } = this.part(mid);
-        const tone = pickOf(rng, ["#5b6fb0", "#7a68a8", "#4a5fa0", "#8a7fb8"]);
+        const tone = pickOf(rng, ["#b9c3c8", "#a4b4c0", "#c4c0b4", "#9fb3bd"]);
         tower.at(mid, d, (side * Math.PI) / 2).box(0, h / 2 + 4, 0, w - 2.4, h, depth, tone, { uv: 1 / 12 });
-        solid.at(mid, d, (side * Math.PI) / 2).box(0, 2.2, 0.3, w - 1.6, 4.4, depth, "#6d6a9a");
+        solid.at(mid, d, (side * Math.PI) / 2).box(0, 2.2, 0.3, w - 1.6, 4.4, depth, "#6f6b66");
         solid.box(0, h + 4.5, 0, w - 2, 0.9, depth + 0.4, "#474c52");
         const { glow } = this.part(mid);
-        glow.at(mid, d, (side * Math.PI) / 2).box(0, 2, depth / 2 + 0.32, w - 5, 2.2, 0.06, pickOf(rng, ["#8fe3ff", "#ffd58a", "#ffb0d9"]));
+        glow.at(mid, d, (side * Math.PI) / 2).box(0, 2, depth / 2 + 0.32, w - 5, 2.2, 0.06, pickOf(rng, ["#c9d3d6", "#e6c084", "#d9cdb8"]));
         s += w + 1.5 + rng() * 4;
       }
       for (let s = 552; s < 1018; s += 14) {
         const post = SAFE_POSTS.some((p) => p.side === side && s > p.from - 5 && s < p.to + 5);
-        if (!post) this.tree(s + rng() * 3, side * (walkEdge(s, side) + 3.6 + rng() * 1.5), rng, 1.15);
+        if (!post && Math.round((s - 552) / 14) % 2) this.palm(s + rng() * 3, side * (walkEdge(s, side) + 3 + rng()), rng);
+        else if (!post) this.tree(s + rng() * 3, side * (walkEdge(s, side) + 3.6 + rng() * 1.5), rng, 1.25);
       }
       for (let s = 545 + (side === 1 ? 15 : 0); s < 1022; s += 30) this.streetLamp(s, side);
     }
     this.minimart(612, -1, 5);
     this.minimart(842, 1, 5);
     const neon: readonly (readonly [number, -1 | 1, SignId, string, number])[] = [
-      [568, 1, "servis", "#3fc6ff", 6], [648, 1, "karaoke", "#ff4fb8", 9], [668, 1, "kopi", "#ffc83a", 6.4], [720, -1, "apotek", "#38ffa0", 6.6],
-      [742, 1, "martabak", "#ff7a3a", 6], [768, -1, "kos", "#8c9bff", 8], [870, 1, "karaoke", "#ff4fb8", 7.4], [912, -1, "kopi", "#ffc83a", 6.2],
-      [955, 1, "apotek", "#38ffa0", 7], [978, -1, "servis", "#3fc6ff", 6.4]
+      [568, 1, "servis", "#8fb4c4", 6], [648, 1, "karaoke", "#d0605c", 9], [668, 1, "kopi", "#e0ab52", 6.4], [720, -1, "apotek", "#6fb08a", 6.6],
+      [742, 1, "martabak", "#d97a45", 6], [768, -1, "kos", "#a9b0c4", 8], [870, 1, "karaoke", "#d0605c", 7.4], [912, -1, "kopi", "#e0ab52", 6.2],
+      [955, 1, "apotek", "#6fb08a", 7], [978, -1, "servis", "#8fb4c4", 6.4]
     ];
     for (const [s, side, id, color, y] of neon) {
       const d = side * (walkEdge(s, side) + 7.6);
       const { solid } = this.part(s);
-      solid.at(s, d, (side * Math.PI) / 2).box(0, y + 0.8, -0.2, 7, 1.9, 0.3, "#26234a");
-      solid.box(0, y / 2, -0.9, 0.3, y + 2, 0.3, "#3a3663");
+      solid.at(s, d, (side * Math.PI) / 2).box(0, y + 0.8, -0.2, 7, 1.9, 0.3, "#2a2b2e");
+      solid.box(0, y / 2, -0.9, 0.3, y + 2, 0.3, "#44464a");
       this.neonSign(s, d, (side * Math.PI) / 2, id, 0, y, 0, 1.6, color, 2.1);
     }
     // Pagar saluran: patok pendek supaya bibirnya terbaca di atas air.
@@ -592,6 +687,15 @@ export class Decor {
     solid.box(0, 6.6, 0.12, 9, 1.4, 0.12, "#22282d");
     sign.at(s, 0, Math.PI);
     this.sign(sign, id, 0, 6.05, 0.05, 1.08, false);
+    // Rangka baja dan lampu lalu lintas di kedua sisi papan.
+    for (let x = -r; x < l; x += 1.5) solid.rod([x, 6.7, 0], [x + 0.75, 7.35, 0], 0.045, 0.045, STEEL, 4).rod([x + 0.75, 7.35, 0], [x + 1.5, 6.7, 0], 0.045, 0.045, STEEL, 4);
+    solid.box((l - r) / 2, 7.4, 0, l + r, 0.16, 0.16, STEEL);
+    const { glow } = this.part(s);
+    glow.at(s, 0);
+    for (const x of [-5.6, 5.6]) {
+      solid.box(x, 5.75, -0.1, 0.46, 1.3, 0.34, "#1d2023");
+      for (const [i, c] of ["#3a1512", "#3d2f12", "#43e07a"].entries()) (i === 2 ? glow : solid).cyl(x, 6.15 - i * 0.4, -0.28, 0.14, 0.14, 0.04, c, 10, "z");
+    }
   }
 
   private footbridge(s: number): void {
@@ -621,14 +725,14 @@ export class Decor {
     solid.at(FINISH_S, 0);
     const e = walkEdge(FINISH_S, 1) + 0.4;
     const y = -baseDepth(FINISH_S, 0);
-    for (const x of [-e, e]) solid.box(x, y + 2.4, 0, 0.25, 4.8, 0.25, "#d9632b");
-    solid.box(0, y + 4.8, 0, e * 2 + 0.4, 0.3, 0.25, "#d9632b");
+    for (const x of [-e, e]) solid.box(x, y + 2.4, 0, 0.25, 4.8, 0.25, "#b55a32");
+    solid.box(0, y + 4.8, 0, e * 2 + 0.4, 0.3, 0.25, "#b55a32");
     sign.at(FINISH_S, 0, Math.PI);
     this.sign(sign, "posko", 0, y + 3.6, 0.06, 1.05);
     const ty = -baseDepth(1058, 3);
     solid.at(1058, 3.2, Math.PI);
     for (const x of [-1.6, 1.6]) for (const z of [-1.8, 1.8]) solid.box(x, ty + 1.2, z, 0.07, 2.4, 0.07, STEEL);
-    solid.gable(0, ty + 2.4, 0, 3.8, 0.9, 4.2, "#d9632b");
+    solid.gable(0, ty + 2.4, 0, 3.8, 0.9, 4.2, "#b55a32");
     solid.box(0, ty + 0.75, 0.4, 2, 0.06, 0.8, "#c9ced1");
     for (const x of [-0.8, 0.8]) solid.box(x, ty + 0.37, 0.4, 0.06, 0.74, 0.6, STEEL);
     glow.at(1058, 3.2, Math.PI).ball(0, ty + 2.2, 0, 0.14, 0.16, 0.14, WARM, 8, 5);
@@ -648,18 +752,18 @@ export class Decor {
       if (o.kind === "mobil") {
         const [x, up, z] = parkedCar(b, glow.at(o.s, o.d, o.turn, y), o.gaya ?? 0, o.macet ? "macet" : "mogok").tail;
         halo.at(o.s, o.d, o.turn + Math.PI, y);
-        for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff2f45");
+        for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff3a26");
         // Di antrean cukup mobil paling belakang yang menyinari jalan, supaya lampu jalan tetap kebagian.
         const behind = OBSTACLES.some((q) => q.macet && q.s < o.s && o.s - q.s < 7 && Math.abs(q.d - o.d) < 1);
-        if (!o.macet || !behind) this.lamp(o.s - 2.4, o.d, y + 0.7, "#ff2f45", 1.5);
+        if (!o.macet || !behind) this.lamp(o.s - 2.4, o.d, y + 0.7, "#ff3a26", 1.5);
       } else if (o.kind === "bus") {
         electricBus(b, glow.at(o.s, o.d, o.turn, y));
         this.sign(sign.at(o.s, o.d, o.turn, y), "rute", 0, 2.42, 5.36, 0.4, false);
         this.sign(sign.at(o.s, o.d, o.turn + Math.PI, y), "listrik", 0, 1.32, 5.38, 0.36, false);
         for (const side of [-1, 1]) this.sign(sign.at(o.s, o.d, o.turn + (side * Math.PI) / 2, y), "listrik", side * 3.9, 2.52, 1.25, 0.34, false);
         halo.at(o.s, o.d, o.turn + Math.PI, y);
-        for (const x of [-1.02, 1.02]) this.halo(halo, x, 1.0, 5.5, 2.4, 2, "#ff2f45");
-        this.lamp(o.s - 5.8, o.d, y + 0.8, "#ff2f45", 1.8);
+        for (const x of [-1.02, 1.02]) this.halo(halo, x, 1.0, 5.5, 2.4, 2, "#ff3a26");
+        this.lamp(o.s - 5.8, o.d, y + 0.8, "#ff3a26", 1.8);
       } else if (o.kind === "beton") {
         b.box(0, y + 0.12, 0, 0.62, 0.24, o.halfL * 2, "#b7b2a6");
         b.box(0, y + 0.58, 0, 0.4, 0.75, o.halfL * 2, "#c4bfb2", { taper: 0.94 });
@@ -679,7 +783,7 @@ export class Decor {
       const at = [TUNNEL.from + 2.6, d, Math.PI / 2, 7.05] as const;
       const [x, up, z] = parkedCar(solid.at(...at), glow.at(...at), style, "macet").tail;
       halo.at(at[0], at[1], at[2] + Math.PI, at[3]);
-      for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff2f45");
+      for (const side of [-x, x]) this.halo(halo, side, up, -z + 0.08, 1.7, 1.4, "#ff3a26");
     });
   }
 

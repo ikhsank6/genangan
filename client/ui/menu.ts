@@ -16,7 +16,7 @@ function settingsForm(store: SettingsStore): HTMLElement {
       h("div", { class: "pilihan" }, ...options.map(([, label], i) => h("label", {}, inputs[i], h("span", {}, label)))),
       note && h("p", { class: "catatan" }, note));
   };
-  const slider = (key: "volume" | "voiceVolume" | "look", label: string, min: number, max: number): HTMLElement => {
+  const slider = (key: "volume" | "voiceVolume", label: string, min: number, max: number): HTMLElement => {
     const out = h("output", {}, persen(now[key]));
     const input = h("input", { type: "range", min, max, step: 0.05, value: now[key], oninput: () => store.set({ [key]: Number(input.value) }) });
     sync.push(() => {
@@ -37,19 +37,18 @@ function settingsForm(store: SettingsStore): HTMLElement {
     slider("volume", "Volume suara permainan", 0, 1),
     slider("voiceVolume", "Volume suara teman", 0, 1),
     radios("voiceMode", "Mikrofon", "Mikrofon baru diminta saat pertama kali dipakai.", [["tekan", "Tahan untuk bicara"], ["terbuka", "Terus menyala"]]),
-    slider("look", "Kecepatan pandangan", 0.3, 2),
     check("reducedShake", "Kurangi guncangan kamera", "Kamera tetap tenang saat menabrak atau terperosok."));
   store.subscribe(() => sync.forEach((f) => f()));
   return el;
 }
 
 const KEYS: readonly (readonly [string, string, string])[] = [
-  ["Gas", "W", "Tahan Gas"],
-  ["Rem dan mundur", "S", "Tahan Rem"],
-  ["Belok", "A dan D", "Panah kiri dan kanan"],
-  ["Lompat", "Spasi", "Lompat, atau geser jempol dari Gas"],
-  ["Hidupkan mesin, bantu teman", "E, tekan berulang atau tahan", "Tombol yang menyala kuning"],
-  ["Klakson", "E", "Klakson"],
+  ["Gas", "Menyala sendiri", "Menyala sendiri"],
+  ["Belok", "A dan D, atau panah kiri dan kanan", "Panah kiri dan kanan"],
+  ["Lompat", "Spasi", "Lompat"],
+  ["Hidupkan mesin, bantu teman", "Spasi, ketuk terus atau tahan", "Tombol yang menyala kuning"],
+  ["Rem dan mundur", "S", "Tidak perlu, mundur sendiri kalau tertahan"],
+  ["Klakson", "H", "Tidak ada"],
   ["Roda perintah", "Tahan Q, lalu 1 sampai 8", "Perintah"],
   ["Bicara", "Tahan V", "Tahan Bicara"],
   ["Obrolan", "Enter", "Menu, lalu Tulis pesan"],

@@ -1,18 +1,15 @@
 import "./styles.css";
-import "./choose.css";
-import "./home.css";
-import "./lobby.css";
-import "./results.css";
+import "./layar.css";
 import "./hud.css";
 import type { ArmadaView } from "../../shared/state.ts";
 import type { AppActions, HudModel, Screen, SettingsStore, Ui } from "../contracts.ts";
 import { Chat } from "./chat.ts";
-import { ChooseScreen, Headline, StatStrip } from "./choose.ts";
 import { Dialogs } from "./dialog.ts";
 import { attr, button, cls, h, show, style, text } from "./dom.ts";
 import { Home } from "./home.ts";
 import { Hud } from "./hud.ts";
-import { Lobby } from "./lobby.ts";
+import { copyInvite } from "./invite.ts";
+import { Kain, Painting } from "./kain.ts";
 import { JakartaMap } from "./map.ts";
 import { Menu, type FriendRow } from "./menu.ts";
 import { Moments } from "./moments.ts";
@@ -22,6 +19,7 @@ import { Touch } from "./touch.ts";
 import { Wheel } from "./wheel.ts";
 
 const SAFETY = "Di dunia nyata, menerobos banjir berbahaya. Jangan dicoba.";
+const logo = (): HTMLElement => h("h1", { "aria-label": "Banjir Jakarta" }, new Painting("Banjir", "Jakarta").el);
 
 export function createUi(root: HTMLElement, actions: AppActions, settings: SettingsStore): Ui {
   let screen: Screen = "beranda";
@@ -67,7 +65,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     openMap: () => map.dialog.open(),
     openChat: () => chat.open(),
     toast: (t) => toast(t),
-    invite: () => (state ? { code: state.code, url: inviteUrl } : null),
+    invite: () => invite(),
     isHost: () => state !== null && state.hostId === myId,
     friends: () => {
       const list: FriendRow[] = [];
@@ -87,26 +85,33 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
 
   const chat = new Chat((t) => actions.chat(t), () => sync());
   const wheel = new Wheel((i) => actions.phrase(i));
-  const hud = new Hud(toggleMap, toggleMenu);
+  const hud = new Hud(toggleMenu);
   const moments = new Moments();
   const touch = new Touch(actions, () => settings.get().voiceMode === "terbuka", () => wheel.open(true));
   const stage = new StageLink(actions);
-  const home = new Home(actions, () => menu.settings.open(), (hex) => stage.color(hex));
-  const lobby = new Lobby({ actions, openInvite: () => menu.friends.open(), openMenu: toggleMenu, onPick: (type, style) => stage.vehicle(type, style) });
+  const invite = (): Parameters<typeof copyInvite>[0] | null => (state ? { code: state.code, url: inviteUrl } : null);
+  const home = new Home({
+    actions,
+    openSettings: () => menu.settings.open(),
+    openMenu: toggleMenu,
+    copyInvite: () => {
+      const now = invite();
+      if (now) void copyInvite(now, (t) => toast(t));
+    },
+    onColor: (hex) => stage.color(hex),
+    onPick: (pick) => stage.vehicle(pick)
+  });
   const results = new Results(actions, dialogs, () => menu.askLeave());
 
-  const errorHead = new Headline("");
+  const errorTitle = h("h2", { tabindex: "-1" });
+  const errorText = h("p", {});
   let onRetry: (() => void) | undefined;
-  const errorButton = button("", () => (onRetry ? onRetry() : location.reload()), "utama");
-  const errorScreen = new ChooseScreen("pesan", [], [errorHead.el, h("div", { class: "langkah" }, errorButton)]);
-  errorHead.asks("");
+  const errorButton = button("", () => (onRetry ? onRetry() : location.reload()), "utama", { class: "tombol-besar" });
+  const errorScreen = new Kain("pesan", logo(), [errorTitle, errorText, errorButton]);
 
-  const loadHead = new Headline("");
-  const loadStrip = new StatStrip(["Menyiapkan jalan"]);
-  const loadScreen = new ChooseScreen("muat", [], [loadHead.el, loadStrip.el]);
-  loadHead.asks("");
-  loadHead.set("Muat", SAFETY);
-  const screens = [home.screen, lobby.screen, results.screen, errorScreen, loadScreen];
+  const loadBar = h("progress", { max: 100, "aria-label": "Menyiapkan jalan" });
+  const loadScreen = new Kain("pesan", logo(), [h("h2", {}, "Menyiapkan jalan"), loadBar, h("p", {}, SAFETY)]);
+  const screens = [home.screen, results.screen, errorScreen, loadScreen];
 
   back.append(hud.tags.el, hud.el, moments.el, touch.el, chat.el, ...screens.map((x) => x.el), wheel.el);
 
@@ -114,15 +119,13 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
   function measure(): void {
     const w = root.clientWidth;
     const t = root.clientHeight;
-    const menuScreen = screen === "beranda" ? home.screen : screen === "lobi" ? lobby.screen : screen === "hasil" ? results.screen : null;
+    const menuScreen = screen === "beranda" || screen === "lobi" ? home.screen : screen === "hasil" ? results.screen : null;
     if (menuScreen) {
       const a = menuScreen.free(w, t);
       stage.frame(a.x, a.y, a.w, a.h, w, t);
-      hud.tags.area = { from: a.x + 10, to: a.x + a.w - 10, left: [a.y, a.y + a.h], right: [a.y, a.y + a.h] };
-      style(hud.tags.el, "clip-path", `inset(${a.y}px ${w - a.x - a.w}px ${t - a.y - a.h}px ${a.x}px)`);
+      if (menuScreen === home.screen) home.garage.place(a);
       return;
     }
-    style(hud.tags.el, "clip-path", "none");
     if (screen !== "main") return;
     const sides = { left: [0, t] as [number, number], right: [0, t] as [number, number] };
     // Di layar tegak kabar singkat hampir selebar layar, jadi menghalangi kedua sisi.
@@ -138,21 +141,20 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       }
     }
     hud.tags.area = { from: 12, to: w - 12, ...sides };
-    // Obrolan duduk tepat di atas angka air, atau di atas tombol sentuh.
-    const under = touching ? touch.groups[0] : hud.water;
-    style(root, "--atas-kiri", `${(t - under.getBoundingClientRect().top).toFixed(0)}px`);
+    // Obrolan duduk tepat di atas tombol sentuh, atau di sudut kiri bawah.
+    style(root, "--atas-kiri", touching ? `${(t - touch.groups[0].getBoundingClientRect().top).toFixed(0)}px` : "12px");
   }
   const watch = new ResizeObserver(() => measure());
-  for (const el of [root, ...[home, lobby, results].flatMap((x) => [x.screen.corner, x.screen.column]), ...hud.corners, chat.el, ...touch.groups, notes]) watch.observe(el);
+  for (const el of [root, ...home.screen.blocks, ...results.screen.blocks, ...hud.corners, chat.el, ...touch.groups, notes]) watch.observe(el);
 
   /** Menyamakan apa yang tampil dan siapa yang memegang papan ketik dengan keadaan sekarang. */
   function sync(): void {
     attr(root, "data-layar", screen);
     cls(root, "pakai-sentuh", touching);
     const room = inRoom();
-    const loading = room && loadPct < 100;
-    show(home.screen.el, screen === "beranda");
-    show(lobby.screen.el, screen === "lobi" && !loading);
+    // Layar depan mengabarkan kemajuannya di tombolnya sendiri.
+    const loading = screen === "main" && loadPct < 100;
+    show(home.screen.el, screen === "beranda" || screen === "lobi");
     show(results.screen.el, screen === "hasil");
     show(errorScreen.el, screen === "galat");
     show(loadScreen.el, loading);
@@ -177,6 +179,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     e.stopImmediatePropagation();
   };
   addEventListener("keydown", (e) => {
+    if (!dialogs.top && !chat.isOpen && !wheel.isOpen && (screen === "beranda" || screen === "lobi") && home.garage.key(e)) return stop(e);
     if (wheel.key(e) || dialogs.key(e)) return stop(e);
     if (e.code === "KeyM" && dialogs.top === map.dialog) {
       map.dialog.close();
@@ -231,12 +234,13 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       if (next !== "main") crew = null;
       if (data?.result) results.show(data.result, data.moments ?? [], myId);
       if (data?.error) {
-        errorHead.set(data.error.title, data.error.text);
+        text(errorTitle, data.error.title);
+        text(errorText, data.error.text);
         text(errorButton, data.error.retry ?? "Muat ulang halaman");
         onRetry = data.error.onRetry;
       }
       sync();
-      if (next === "beranda") home.shown();
+      if (next === "beranda" || next === "lobi") home.shown(next === "lobi");
       else if (next === "galat") errorButton.focus();
       else if (next === "hasil") results.focus();
       else if (next === "main" && document.activeElement instanceof HTMLElement) document.activeElement.blur();
@@ -245,8 +249,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       state = next;
       myId = id;
       inviteUrl = url;
-      lobby.update(next, id);
-      if (screen === "lobi") moments.countdown(next.phase === "countdown" ? next.countdownMs : 0);
+      home.update(next, id);
     },
     hud(m) {
       if (!inRoom()) return;
@@ -264,9 +267,6 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       if (known) for (const t of m.team) if (!known.has(t.id)) toast(`${t.name} menyusul`, "kabar");
       crew = new Set(m.team.map((t) => t.id));
     },
-    cutIn(c) {
-      if (inRoom()) moments.cutIn(c);
-    },
     chapter(id, name) {
       if (screen === "main") moments.chapter(id, name);
     },
@@ -274,7 +274,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     toast,
     loading(pct) {
       loadPct = pct;
-      loadStrip.set([{ value: String(Math.round(pct)), unit: "%", part: pct / 100, best: false }]);
+      loadBar.value = pct;
       home.loading(pct);
       stage.sync();
       sync();

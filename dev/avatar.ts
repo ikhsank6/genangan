@@ -3,8 +3,8 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import * as THREE from "three";
 import { COLORS, VEHICLE_TYPES, VEHICLES, type VehicleType } from "../shared/config.ts";
-import type { AvatarPose, AvatarView, Expression, Quality, Symbol3 } from "../client/contracts.ts";
-import { makeAvatar, PUSH, SEAT } from "../client/world/tokoh.ts";
+import type { AvatarPose, AvatarView, Expression, Quality } from "../client/contracts.ts";
+import { makeAvatar, PUSH, SEAT } from "../client/world/avatar.ts";
 import { createFx } from "../client/world/fx.ts";
 import { loadModels } from "../client/world/models.ts";
 import { makeVehicle } from "../client/world/vehicles.ts";
@@ -21,12 +21,12 @@ renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.info.autoReset = false;
 renderer.setPixelRatio(Math.min(2, devicePixelRatio));
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(night ? "#39357e" : "#d7a3bd");
-scene.fog = new THREE.FogExp2(night ? "#39357e" : "#d7a3bd", 0.0125);
-const sun = new THREE.DirectionalLight(night ? "#a9c0ff" : "#ffd0a0", night ? 1.1 : 2.6);
+scene.background = new THREE.Color(night ? "#2a2d39" : "#ab8d86");
+scene.fog = new THREE.FogExp2(night ? "#2a2d39" : "#ab8d86", 0.0125);
+const sun = new THREE.DirectionalLight(night ? "#8ea2c8" : "#ffc79a", night ? 0.6 : 1.9);
 sun.position.set(-6, 9, 8);
-scene.add(new THREE.HemisphereLight("#cfc8ff", "#8a6a9a", night ? 1.75 : 2.1), sun);
-const ground = new THREE.MeshBasicMaterial({ color: night ? "#4a4690" : "#a989b8" });
+scene.add(new THREE.HemisphereLight("#c6c0cc", "#5a4c46", night ? 1.2 : 1.8), sun);
+const ground = new THREE.MeshBasicMaterial({ color: night ? "#26272c" : "#6d6660" });
 const floor = new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), ground);
 floor.position.y = -0.002;
 scene.add(floor);
@@ -35,7 +35,7 @@ const camera = new THREE.PerspectiveCamera(num("fov", 30), 1, 0.1, 200);
 const base: AvatarPose = { act: "diam", riding: "motor", speed: 0, steer: 0, air: 0, depth: 0, expression: "biasa", talking: false, flair: 0, wave: 0, wind: 0.35, ghost: 0 };
 const actors: { view: AvatarView; pose: AvatarPose }[] = [];
 const tags: { el: HTMLElement; at: THREE.Vector3 }[] = [];
-const water = new THREE.MeshBasicMaterial({ color: "#6f8fe8", transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
+const water = new THREE.MeshBasicMaterial({ color: "#6a5340", transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide });
 
 function tag(text: string, x: number, y: number, z: number): void {
   const el = document.createElement("div");
@@ -81,7 +81,8 @@ function vehicle(type: VehicleType, style: number, x: number, patch: Partial<Ava
   m.position.set(x, 0, 0);
   m.rotation.y = turn;
   scene.add(m);
-  actor(i, { riding: type, ...patch }, ...(patch.act === "dorong" ? PUSH : SEAT)[type], m);
+  const [sx, sy, sz] = (patch.act === "dorong" ? PUSH : SEAT)[type];
+  actor(i, { riding: type, ...patch }, sx, sy, sz, m);
   if (patch.depth) pool(x, 0, patch.depth, 2.4, 5.4);
   tag(`${VEHICLES[type].label}, ${COLORS[i % COLORS.length].tokoh}`, x, -0.1, 1.6);
 }
@@ -141,20 +142,16 @@ else if (show === "naik" || show === "dorong") {
   camera.fov = 62;
   look(0, 2.5, 15, 1);
 } else {
-  const symbols: Symbol3[] = ["panik", "marah", "pusing", "kaget", "keringat", "hati", "uang"];
   let smoke = 0, puff = 0, burst = 0;
   tick = (t) => {
-    fx.speed(num("laju", 0.8));
     if (t > smoke) { smoke = t + 0.12; fx.smoke(-1.2, 0.7, 0, "hitam"); }
     if (t > puff) { puff = t + 0.12; fx.smoke(-3, 0.7, 0, "putih"); }
     if (t > burst) {
       burst = t + 0.9;
-      symbols.forEach((s, i) => fx.symbol(-4.4 + i * 1.45, 2.7, 0, s));
       fx.splash(0.9, 0.05, 0.6, 0.3);
       fx.splash(2.5, 0.05, 0.6, 1);
     }
   };
-  fx.ping(4.7, 0, -4, 8);
   look(0, 2.2, 9.5, 1.5);
 }
 
@@ -171,7 +168,7 @@ function step(dt: number): void {
   time += dt;
   tick(time);
   for (const a of actors) a.view.update(a.pose, dt, time);
-  fx.update(dt, camera);
+  fx.update(dt);
 }
 for (let i = 0; i < num("awal", 1.5) * 60; i++) step(1 / 60);
 

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { detailMap, SKY_GLSL, skyLight } from "./bahan.ts";
 
 export const MAX_WAKES = 10;
 export const MAX_LAMPS = 8;
@@ -22,21 +23,18 @@ void main() {
 const fragment = /* glsl */ `
 #define WAKES ${MAX_WAKES}
 #define LAMPS ${MAX_LAMPS}
-uniform float uTime, uRain, uFogDensity, uDetail;
-uniform vec3 uSky, uFog, uMud, uMudLight, uAmbient;
+uniform float uTime, uRain, uFogDensity, uFine;
+uniform vec3 uFog, uMud, uAmbient;
 uniform vec4 uWakes[WAKES];
 uniform vec3 uLamps[LAMPS];
 uniform vec3 uLampColor[LAMPS];
+uniform sampler2D uDetail;
 varying vec3 vWorld;
 varying vec4 vData;
 varying vec2 vFlow;
+${SKY_GLSL}
 
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-}
 /* Riak hujan: satu tetes per sel, melebar lalu hilang. */
 vec2 drops(vec2 p, float t) {
   vec2 cell = floor(p), f = fract(p);
@@ -52,70 +50,72 @@ void main() {
   if (depth < -0.02) discard;
   vec2 p = vWorld.xz;
   vec2 drift = p - vFlow * uTime * 0.9;
-  vec2 slope = vec2(noise(drift * 1.1 + uTime * 0.25) - 0.5, noise(drift * 1.1 + 17.0 - uTime * 0.2) - 0.5);
-  vec2 n = slope * 0.16 + vec2(noise(drift * 3.6 + uTime * 0.3) - 0.5, noise(drift * 3.6 + 9.0) - 0.5) * 0.10;
-  float open = 1.0 - vData.z;
   vec3 toCam = cameraPosition - vWorld;
   float dist = length(toCam);
   vec3 view = toCam / dist;
+  float open = 1.0 - vData.z;
 
-  float rings = 0.0;
-  if (uDetail > 0.5) {
-    vec2 r1 = drops(p * 2.0, uTime);
-    vec2 r2 = drops(p * 3.1 + 5.0, uTime * 1.2);
-    n += (r1 + r2) * 0.30 * uRain * open;
-    rings = smoothstep(0.25, 0.55, length(r1) + length(r2)) * uRain * open * smoothstep(26.0, 8.0, dist);
+  float a = texture2D(uDetail, drift * 0.055 + vec2(uTime * 0.010, 0.0)).g;
+  float b = texture2D(uDetail, drift.yx * 0.061 - vec2(0.0, uTime * 0.012)).g;
+  float c = texture2D(uDetail, drift * 0.17 - vec2(uTime * 0.020, uTime * 0.013)).g;
+  float d = texture2D(uDetail, drift.yx * 0.19 + vec2(uTime * 0.017, 0.0)).g;
+  /* Riak jauh diredam supaya kaki langit tidak berkerlip. */
+  float calm = 1.0 / (1.0 + dist * 0.035);
+  vec2 n = (vec2(a, b) - 0.5) * 0.10 + (vec2(c, d) - 0.5) * 0.16 * calm;
+
+  if (uFine > 0.5 && dist < 20.0) {
+    vec2 rings = drops(p * 4.2, uTime) + drops(p * 6.1 + 5.0, uTime * 1.2);
+    n += rings * 0.26 * uRain * open * smoothstep(20.0, 5.0, dist);
   }
   float foam = 0.0;
   for (int i = 0; i < WAKES; i++) {
     vec4 w = uWakes[i];
     if (w.w <= 0.0) continue;
-    vec2 d = p - w.xy;
-    float r = length(d);
-    float fade = exp(-r * 0.5) * w.w;
-    /* Jarak digoyang derau dan lengkungnya diputus supaya terbaca sebagai riak, bukan lingkaran utuh. */
-    float wave = sin((r + 0.55 * (noise(p * 1.6 + uTime * 0.5) - 0.5)) * 5.0 - uTime * 9.0);
-    n += normalize(d + 1e-4) * wave * fade * 0.32;
-    foam = max(foam, step(0.965 - fade * 0.09, wave * 0.5 + 0.5) * step(0.10, fade) * step(0.44, noise(p * 2.3 - uTime * 0.4)));
-    foam = max(foam, step(r, w.z + 0.16 * noise(p * 6.0 + uTime)) * step(0.15, w.w));
+    vec2 q = p - w.xy;
+    float r = length(q);
+    float fade = exp(-r * 0.55) * w.w;
+    float wave = sin((r + (c - 0.5) * 0.9) * 4.6 - uTime * 8.0);
+    n += normalize(q + 1e-4) * wave * fade * 0.30;
+    foam = max(foam, smoothstep(w.z + 0.55, w.z * 0.4, r + (d - 0.5) * 0.9) * min(1.0, w.w) * smoothstep(0.42, 0.72, c));
+    foam = max(foam, smoothstep(0.55, 1.0, wave) * fade * 0.55 * smoothstep(0.45, 0.65, d));
   }
+  /* Arus: buih tipis memanjang searah alirannya. */
   float moving = step(0.1, length(vFlow));
-  float streak = noise(vec2(dot(drift, vec2(vFlow.y, -vFlow.x)) * 2.6, dot(drift, vFlow) * 0.30));
-  foam = max(foam, step(0.80, streak) * moving * 0.75);
+  float streak = texture2D(uDetail, vec2(dot(drift, vec2(vFlow.y, -vFlow.x)) * 0.55, dot(drift, vFlow) * 0.06)).g;
+  foam = max(foam, smoothstep(0.60, 0.86, streak) * moving * 0.45);
 
   vec3 normal = normalize(vec3(-n.x, 1.0, -n.y));
-  float facing = 1.0 - max(dot(view, normal), 0.0);
-  /* Pantulan langit dibuat bertingkat, bukan gradasi halus. */
-  float fresnel = 0.10 + 0.30 * smoothstep(0.52, 0.55, facing) + 0.26 * smoothstep(0.76, 0.79, facing) + 0.16 * smoothstep(0.90, 0.92, facing);
-  vec3 mud = mix(uMudLight, uMud, 0.45 * smoothstep(0.20, 0.23, depth - vData.y * 0.06 + slope.x * 0.05) + 0.55 * smoothstep(0.40, 0.44, depth + slope.y * 0.06));
-  vec3 color = mix(mud * uAmbient, uSky * mix(0.35, 1.0, open), fresnel);
-  float glint = smoothstep(0.17, 0.18, slope.x + slope.y * 0.5) * open;
-  color = mix(color, uSky * 1.15, glint * 0.28);
+  float fresnel = 0.04 + 0.80 * pow(1.0 - clamp(dot(view, normal), 0.0, 1.0), 3.6);
+  vec3 ray = reflect(-view, normal);
+  vec3 sky = skyAt(vec3(ray.x, abs(ray.y) + 0.02, ray.z)) * mix(0.18, 1.0, open);
+  vec3 mud = uMud * uAmbient * (0.82 + 0.36 * a) * mix(0.55, 1.0, open);
+  /* Air keruh: garis jalan masih terbaca di air dangkal, sebetis sudah pekat. */
+  float body = 1.0 - exp(-max(depth, 0.0) * 7.5);
+  vec3 color = mix(mud, sky, fresnel / max(body + (1.0 - body) * fresnel, 1e-3));
+  float alpha = body + (1.0 - body) * fresnel;
 
-  /* Lampu memanjang ke arah kamera seperti di aspal basah, tepinya dipatahkan riak. */
+  /* Lampu memanjang ke arah kamera, tepinya dipatahkan riak. */
   for (int i = 0; i < LAMPS; i++) {
-    vec3 c = uLampColor[i];
-    if (c.r + c.g + c.b <= 0.0) continue;
-    vec2 toLamp = uLamps[i].xz - p;
+    vec3 shade = uLampColor[i];
+    if (shade.r + shade.g + shade.b <= 0.0) continue;
     vec2 line = normalize(uLamps[i].xz - cameraPosition.xz + 1e-4);
-    float across = abs(dot(toLamp, vec2(line.y, -line.x)) + n.x * 5.0 + sin(dot(p, line) * 5.0 + uTime * 2.0) * 0.10);
+    vec2 side = vec2(line.y, -line.x);
+    float across = dot(uLamps[i].xz - p, side) + dot(n, side) * 7.0;
     float height = uLamps[i].y - vWorld.y;
     float eye = cameraPosition.y - vWorld.y;
     float total = length(uLamps[i].xz - cameraPosition.xz);
-    float centre = total * eye / (eye + height);
-    float along = dot(p - cameraPosition.xz, line) - centre;
-    float reach = exp(-abs(along) * (along > 0.0 ? 0.22 : 0.34));
-    float width = 0.30 + height * 0.05;
-    float core = smoothstep(width, width * 0.72, across) * step(0.16, reach + n.y * 0.7);
-    float halo = smoothstep(width * 4.0, 0.0, across) * reach;
-    color += c * (core * 0.95 * smoothstep(0.1, 0.4, reach + 0.15) + halo * 0.30);
+    float along = dot(p - cameraPosition.xz, line) - total * eye / (eye + height) + dot(n, line) * 9.0;
+    float width = 0.16 + height * 0.06;
+    float beam = exp(-across * across / (width * width)) + 0.22 * exp(-across * across / (width * width * 14.0));
+    float glow = beam * exp(-abs(along) * (along > 0.0 ? 0.30 : 0.24)) * (0.55 + 0.9 * smoothstep(0.35, 0.65, c));
+    glow *= 0.6 / (1.0 + max(0.0, height - 1.5) * 0.22);
+    color += shade * glow;
+    alpha = max(alpha, min(1.0, glow));
   }
-  color = mix(color, mix(uSky, vec3(1.0), 0.72) * uAmbient, clamp(foam * 0.72 + rings * 0.55, 0.0, 0.85));
-  float edge = step(depth, 0.035 + 0.02 * noise(p * 5.0 + uTime * 0.6));
-  color = mix(color, mix(uSky, vec3(1.0), 0.6) * uAmbient, edge * 0.45);
-  float alpha = clamp(smoothstep(-0.02, 0.22, depth) * 0.95 + foam * 0.5 + rings * 0.3 + fresnel * 0.3, 0.0, 0.98) * smoothstep(-0.02, 0.0, depth);
+  color = mix(color, mix(mud, sky, 0.55) + 0.16 * uAmbient, clamp(foam, 0.0, 1.0) * 0.62);
+  alpha = clamp(max(alpha, foam * 0.55), 0.0, 1.0) * smoothstep(-0.02, 0.012, depth);
   float fog = 1.0 - exp(-uFogDensity * uFogDensity * dist * dist);
-  gl_FragColor = vec4(mix(color, uFog, fog), mix(alpha, 1.0, fog));
+  gl_FragColor = vec4(mix(color, uFog, fog), alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -128,9 +128,9 @@ export function waterMaterial(): WaterMaterial {
     transparent: true,
     depthWrite: false,
     uniforms: {
-      uTime: { value: 0 }, uMinutes: { value: 0 }, uRain: { value: 0.6 }, uDetail: { value: 1 }, uFogDensity: { value: 0.015 },
-      uSky: { value: new THREE.Color("#8ea3b8") }, uFog: { value: new THREE.Color("#6f8296") },
-      uMud: { value: new THREE.Color("#5d3a2c") }, uMudLight: { value: new THREE.Color("#b98352") }, uAmbient: { value: new THREE.Color("#ffffff") },
+      uTime: { value: 0 }, uMinutes: { value: 0 }, uRain: { value: 0.6 }, uFine: { value: 1 }, uFogDensity: { value: 0.015 },
+      uFog: { value: new THREE.Color("#6f8296") }, uMud: { value: new THREE.Color("#86694a") }, uAmbient: { value: new THREE.Color("#ffffff") },
+      uDetail: detailMap, ...skyLight,
       uWakes: { value: Array.from({ length: MAX_WAKES }, () => new THREE.Vector4()) },
       uLamps: { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Vector3(0, -999, 0)) },
       uLampColor: { value: Array.from({ length: MAX_LAMPS }, () => new THREE.Color(0)) }
@@ -159,7 +159,7 @@ void main() {
   float swirl = smoothstep(0.25, 0.9, arms) * smoothstep(1.0, 0.45, r) * smoothstep(0.0, 0.18, r);
   float hole = smoothstep(0.36, 0.06, r);
   float ring = vShown * smoothstep(0.05, 0.0, abs(r - 0.72)) * step(0.0, sin(a * 10.0));
-  vec3 color = mix(vec3(0.86, 0.80, 0.66), vec3(0.03, 0.02, 0.02), hole);
+  vec3 color = mix(vec3(0.52, 0.45, 0.37), vec3(0.03, 0.02, 0.02), hole);
   color = mix(color, vec3(1.0, 0.77, 0.18), ring);
   gl_FragColor = vec4(color, max(max(swirl * mix(0.34, 0.6, vShown), hole * mix(0.4, 0.9, vShown)), ring));
   #include <colorspace_fragment>
@@ -189,7 +189,7 @@ export function rainMesh(count: number): THREE.Mesh<THREE.InstancedBufferGeometr
     transparent: true,
     depthWrite: false,
     side: THREE.DoubleSide,
-    uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uAmount: { value: 0.6 }, uColor: { value: new THREE.Color("#c9d6e4") } },
+    uniforms: { uTime: { value: 0 }, uCenter: { value: new THREE.Vector3() }, uAmount: { value: 0.6 }, uColor: { value: new THREE.Color("#b9bfc8") } },
     vertexShader: /* glsl */ `
       attribute vec3 aSeed;
       uniform float uTime, uAmount;

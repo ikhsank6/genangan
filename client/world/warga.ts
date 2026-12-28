@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { baseDepth, headingAt, lerp, OBSTACLES, RAMPS, SAFE_POSTS, toWorld, walkEdge, type Obstacle } from "../../shared/map.ts";
 import type { Quality } from "../contracts.ts";
-import { ANKLE, B, CHEST, HEAD_Y, HIP, LEG_X, lineSolid, NECK, PARENT, reach, REST, SHIN, SHOULDER_X, SHOULDER_Y, skull, solid, THIGH, UPPER, FORE } from "./avatar.ts";
+import { B, PARENT, reach } from "./avatar.ts";
+import { surface } from "./bahan.ts";
 import { mulberry } from "./builder.ts";
 import { Shape } from "./props.ts";
 import { KERB, kerbTop } from "./terrain.ts";
@@ -30,11 +31,57 @@ interface Seat {
 }
 interface Walk { side: -1 | 1; from: number; to: number; pace: number; offset: number; phase: number }
 
+// ---------- Ukuran tubuh, meter ----------
+
+const HIP = 0.87;
+const CHEST = 0.11; // di atas pinggul
+const NECK = 0.34; // di atas dada
+const SHOULDER_X = 0.165;
+const SHOULDER_Y = 0.29;
+const UPPER = 0.25;
+const FORE = 0.235;
+const LEG_X = 0.085;
+const THIGH = 0.4;
+const SHIN = 0.4;
+const ANKLE = 0.07;
+const HEAD_Y = 1.52;
+
+const REST: P3[] = [
+  [0, HIP, 0], [0, CHEST, 0], [0, NECK, 0],
+  [SHOULDER_X, SHOULDER_Y, 0], [0, -UPPER, 0], [-SHOULDER_X, SHOULDER_Y, 0], [0, -UPPER, 0],
+  [LEG_X, 0, 0], [0, -THIGH, 0], [0, -SHIN, 0], [-LEG_X, 0, 0], [0, -THIGH, 0], [0, -SHIN, 0]
+];
+/** Kepala dibentuk besar supaya mudah diatur, lalu dikecilkan ke ukuran manusia di tulangnya. */
+const HEAD_SCALE = 0.79;
+const solid = surface();
+
+/** Titik di permukaan kepala untuk arah (x, y, z). Dagu meruncing, belakang kepala bulat. */
+function headPoint(x: number, y: number, z: number, grow: number, out: THREE.Vector3): THREE.Vector3 {
+  const low = Math.max(0, -y);
+  const narrow = 1 - 0.46 * low ** 1.7;
+  const back = z < 0 ? 1 - 0.35 * low : 1 - 0.16 * low ** 2;
+  return out.set(x * 0.142 * narrow * grow, HEAD_Y + y * 0.162 * grow, 0.005 + z * 0.146 * back * grow);
+}
+
+function skull(grow: number, seg: number, rings: number, move?: (n: THREE.Vector3) => number): THREE.BufferGeometry {
+  const g = new THREE.SphereGeometry(1, seg, rings);
+  const p = g.getAttribute("position");
+  const n = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    n.fromBufferAttribute(p, i).normalize();
+    const k = grow * (move?.(n) ?? 1);
+    headPoint(n.x, n.y, n.z, k, n);
+    p.setXYZ(i, n.x, n.y, n.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 // ---------- Rupa ----------
 
-const SKIN = ["#e3a876", "#cf8d5c", "#b87a4c", "#f0bd8c", "#a9693f"];
-const HAIR = ["#231d3d", "#2f2030", "#3a2a2a"];
-const INKY = "#241a3d";
+const SKIN = ["#b07a52", "#9c6743", "#8a5838", "#bd8a63", "#7c4e32"];
+const HAIR = ["#1a1614", "#211b18", "#2a221d"];
+const INKY = "#1b1512";
 const BONES = 13;
 /** Kerangka satu orang: tulang tubuh ditambah satu tulang untuk barang di tangan. */
 const ITEM = BONES;
@@ -42,19 +89,19 @@ const PER = BONES + 1;
 
 interface Look { kind: Kind; skin: string; hair: string; top: string; bottom: string; trim: string }
 const TOPS: Record<Kind, readonly string[]> = {
-  bapak: ["#f3efe4", "#7fb2e8", "#f2c14e"], mas: ["#ff8d66", "#4fb3a5", "#5d6fd0", "#f4f1fa"], ibu: ["#d96a9a", "#8c6fc4", "#3f9f86", "#e0913c"],
-  mbak: ["#f7d6e2", "#9be0d0", "#ffd98a"], kakek: ["#b5713a", "#7a5a8f"], pekerja: ["#3f6fb5", "#c4553f", "#4c5a86"]
+  bapak: ["#b9b4a6", "#6f8296", "#8d7a4e"], mas: ["#8a4a3a", "#4c6a63", "#3f4656", "#a7a39a", "#25272b"], ibu: ["#7d4a58", "#5b4f6b", "#4a6555", "#8f6a45"],
+  mbak: ["#b59b98", "#86988f", "#b09a72"], kakek: ["#6d4a32", "#55485a"], pekerja: ["#3d5470", "#7a4438", "#464b58"]
 };
 const BOTTOMS: Record<Kind, readonly string[]> = {
-  bapak: ["#3b6a8f", "#8a4a5e", "#4a7a55"], mas: ["#4b4f7a", "#5d4a3f"], ibu: ["#d96a9a"], mbak: ["#44508a", "#7a4a6a"], kakek: ["#4d4a5f"], pekerja: ["#33365a", "#4a4038"]
+  bapak: ["#3a4e5e", "#5c3a42", "#3e5244"], mas: ["#2f3746", "#4a3f36"], ibu: ["#7d4a58"], mbak: ["#2f3a52", "#4b3640"], kakek: ["#3a3840"], pekerja: ["#2a2d38", "#3b342e"]
 };
 function lookOf(kind: Kind, rng: () => number): Look {
   const pick = <T>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
   const top = pick(TOPS[kind]);
-  return { kind, skin: pick(SKIN), hair: kind === "kakek" ? "#e9e6ee" : pick(HAIR), top, bottom: kind === "ibu" ? top : pick(BOTTOMS[kind]), trim: pick(["#ffd34d", "#ff6f61", "#63c7e8", "#f4f1fa"]) };
+  return { kind, skin: pick(SKIN), hair: kind === "kakek" ? "#a9a6a0" : pick(HAIR), top, bottom: kind === "ibu" ? top : pick(BOTTOMS[kind]), trim: pick(["#a88b45", "#8f4b42", "#55707c", "#aaa69c"]) };
 }
 
-/** Bagian tubuh yang mendapat garis tepi. `b` = tulang pertama orang ini. */
+/** Badan dan barang bawaan. `b` = tulang pertama orang ini. */
 function body(s: Shape, k: Look, b: number, hold: Hold): void {
   const { skin, hair, top, bottom, kind } = k;
   const bone = (id: number): { bone: number } => ({ bone: b + id });
@@ -111,7 +158,7 @@ function body(s: Shape, k: Look, b: number, hold: Hold): void {
       s.ball([0, 1.6, -0.17], [0.05, 0.05, 0.045], k.trim, H, 7, 4);
       s.limb([0, 1.58, -0.19], [0, 1.33, -0.2], 0.055, 0.018, hair, H, 7);
     }
-    if (kind === "bapak") s.tube([0, 1.66, -0.005], 0.158, 0.15, 0.11, 1.02, "#2b2850", H, 12);
+    if (kind === "bapak") s.tube([0, 1.66, -0.005], 0.158, 0.15, 0.11, 1.02, "#22242a", H, 12);
     if (kind === "pekerja") {
       s.ball([0, 1.6, 0], [0.165, 0.12, 0.168], k.trim, H, 10, 5);
       s.limb([-0.07, 1.6, 0.17], [0.07, 1.6, 0.17], 0.06, 0.06, k.trim, H, 7, 0.3);
@@ -120,47 +167,46 @@ function body(s: Shape, k: Look, b: number, hold: Hold): void {
   item(s, hold, b + ITEM);
 }
 
-/** Wajah dan detail kecil, tanpa garis tepi. */
+/** Wajah dan detail kecil. */
 function face(s: Shape, k: Look, b: number): void {
   const H = { bone: b + B.head };
   for (const side of [1, -1]) {
-    s.ball([side * 0.054, 1.505, 0.137], [0.016, 0.026, 0.012], INKY, H, 7, 5);
-    s.ball([side * 0.05, 1.516, 0.147], [0.006, 0.008, 0.004], "#ffffff", H, 5, 3);
-    s.box([side * 0.056, 1.553, 0.134], [0.044, 0.009, 0.012], k.kind === "kakek" ? "#c9c4d6" : INKY, { ...H, rot: [0, side * 0.35, side * -0.12] });
+    s.ball([side * 0.05, 1.51, 0.136], [0.017, 0.008, 0.01], INKY, H, 6, 4);
+    s.box([side * 0.052, 1.537, 0.136], [0.042, 0.007, 0.012], k.kind === "kakek" ? "#97938c" : INKY, { ...H, rot: [0, side * 0.35, side * -0.12] });
   }
-  s.ball([0, 1.468, 0.152], [0.012, 0.012, 0.014], k.skin, H, 5, 4);
-  s.box([0, 1.425, 0.139], [0.045, 0.008, 0.01], "#8a3a3a", H);
-  if (k.kind === "kakek") s.box([0, 1.445, 0.146], [0.07, 0.016, 0.014], "#e9e6ee", H);
+  s.ball([0, 1.468, 0.152], [0.017, 0.024, 0.02], k.skin, H, 5, 4);
+  s.box([0, 1.425, 0.139], [0.045, 0.008, 0.01], "#6b3a30", H);
+  if (k.kind === "kakek") s.box([0, 1.445, 0.146], [0.07, 0.016, 0.014], "#a9a6a0", H);
 }
 
 /** Barang di tangan. Titik nol = genggaman, sumbu +y = arah barang. */
 function item(s: Shape, hold: Hold, bone: number): void {
   const o = { bone };
   if (hold === "payung") {
-    s.limb([0, -0.1, 0], [0, 0.78, 0], 0.009, 0.008, "#d9dcee", o, 5);
-    const tints = ["#ff6f61", "#fff3df"];
+    s.limb([0, -0.1, 0], [0, 0.78, 0], 0.009, 0.008, "#a9abae", o, 5);
+    const tints = ["#8a3f38", "#c2baa8"];
     s.add(new THREE.ConeGeometry(0.62, 0.24, 10, 1, true).toNonIndexed(), new THREE.Matrix4().makeTranslation(0, 0.68, 0), tints[0], { ...o, shade: (x, _y, z) => tints[Math.floor((Math.atan2(z, x) / Math.PI + 1) * 5) % 2] });
     // Bagian dalam payung, sisi baliknya.
     const under = new THREE.ConeGeometry(0.62, 0.22, 10, 1, true);
     under.setIndex([...under.getIndex()!.array].reverse());
-    s.add(under, new THREE.Matrix4().makeTranslation(0, 0.665, 0), "#b9564f", o);
-  } else if (hold === "hp") s.box([0, 0.03, 0.012], [0.075, 0.15, 0.012], "#2b2850", o);
+    s.add(under, new THREE.Matrix4().makeTranslation(0, 0.665, 0), "#5e302c", o);
+  } else if (hold === "hp") s.box([0, 0.03, 0.012], [0.075, 0.15, 0.012], "#22242a", o);
   else if (hold === "kopi") {
-    s.tube([0, 0.02, 0.01], 0.03, 0.036, 0.09, 1, "#f4f1fa", o, 8);
+    s.tube([0, 0.02, 0.01], 0.03, 0.036, 0.09, 1, "#d6d3ca", o, 8);
     s.tube([0, 0.062, 0.01], 0.03, 0.03, 0.01, 1, "#5a3420", o, 8);
   } else if (hold === "mangkuk") {
-    s.tube([0, 0.0, 0.02], 0.045, 0.085, 0.07, 1, "#f4f1fa", o, 10);
-    s.tube([0, 0.034, 0.02], 0.07, 0.074, 0.012, 1, "#ffd45e", o, 10);
+    s.tube([0, 0.0, 0.02], 0.045, 0.085, 0.07, 1, "#d6d3ca", o, 10);
+    s.tube([0, 0.034, 0.02], 0.07, 0.074, 0.012, 1, "#c9a05a", o, 10);
   } else if (hold === "joran") {
     s.limb([0, -0.3, 0], [0, 2.1, 0], 0.014, 0.005, "#c9a24b", o, 6);
-    s.tube([0, -0.02, 0], 0.02, 0.02, 0.2, 1, "#33315c", o, 7);
+    s.tube([0, -0.02, 0], 0.02, 0.02, 0.2, 1, "#26282e", o, 7);
   } else if (hold === "sendok") {
     s.limb([0, 0.1, 0], [0, -0.32, 0], 0.009, 0.009, "#c9ced1", o, 5);
     s.ball([0, -0.34, 0.01], [0.05, 0.025, 0.05], "#c9ced1", o, 7, 4);
   } else if (hold === "kresek") {
-    s.limb([0, -0.04, 0], [0, -0.16, 0], 0.02, 0.05, "#ff8a8a", o, 6);
-    s.ball([0, -0.24, 0], [0.09, 0.11, 0.07], "#ff8a8a", o, 8, 5);
-  } else if (hold === "kartu") for (const a of [-0.35, 0, 0.35]) s.box([a * -0.14, 0.05, 0.012 + a * 0.01], [0.045, 0.085, 0.006], a ? "#f4f1fa" : "#ffe08a", { ...o, rot: [0, 0, a] });
+    s.limb([0, -0.04, 0], [0, -0.16, 0], 0.02, 0.05, "#a8605a", o, 6);
+    s.ball([0, -0.24, 0], [0.09, 0.11, 0.07], "#a8605a", o, 8, 5);
+  } else if (hold === "kartu") for (const a of [-0.35, 0, 0.35]) s.box([a * -0.14, 0.05, 0.012 + a * 0.01], [0.045, 0.085, 0.006], a ? "#d6d3ca" : "#cbb987", { ...o, rot: [0, 0, a] });
 }
 
 const NONE = new THREE.Matrix4();
@@ -403,7 +449,6 @@ const stool = (h: number, tint: string): Extra => (s, o) => {
 class Crowd {
   readonly center = new THREE.Vector3();
   private readonly mesh: THREE.SkinnedMesh;
-  private readonly line: THREE.SkinnedMesh;
   private readonly people: Person[];
   private readonly reach: number;
 
@@ -427,26 +472,22 @@ class Crowd {
       bones.push(frame);
       frames.push(frame);
     });
-    const inked = shape.drawn;
     looks.forEach((k, i) => face(shape, k, i * PER));
     const inverses = bones.map((b) => (frames.includes(b) ? new THREE.Matrix4() : b.matrixWorld.clone().invert()));
     for (const f of frames) f.updateMatrixWorld(true);
 
     const geometry = shape.geometry();
-    const ink = new THREE.BufferGeometry();
-    for (const name of ["position", "aSmooth", "skinIndex", "skinWeight"]) ink.setAttribute(name, geometry.getAttribute(name));
-    ink.setIndex(geometry.getIndex());
-    ink.setDrawRange(0, inked);
     const skeleton = new THREE.Skeleton(bones, inverses);
     // Kerangka tidak dimasukkan ke adegan, jadi yang jauh tidak ikut dihitung.
-    [this.mesh, this.line] = [new THREE.SkinnedMesh(geometry, solid), new THREE.SkinnedMesh(ink, lineSolid)].map((m) => {
-      m.bind(skeleton, new THREE.Matrix4());
-      m.matrixAutoUpdate = false;
-      m.boundingSphere = new THREE.Sphere();
-      scene.add(m);
-      return m;
-    });
-    for (const p of this.people) p.update(0, 0, []);
+    this.mesh = new THREE.SkinnedMesh(geometry, solid);
+    this.mesh.bind(skeleton, new THREE.Matrix4());
+    this.mesh.matrixAutoUpdate = false;
+    this.mesh.boundingSphere = new THREE.Sphere();
+    scene.add(this.mesh);
+    for (const p of this.people) {
+      p.bones[B.head].scale.setScalar(HEAD_SCALE);
+      p.update(0, 0, []);
+    }
     const box = new THREE.Box3();
     for (const p of this.people) {
       const w = p.seat.walk;
@@ -458,13 +499,12 @@ class Crowd {
     }
     box.getCenter(this.center);
     this.reach = box.getSize(v1).length() / 2 + 2.5;
-    for (const m of [this.mesh, this.line]) m.boundingSphere!.set(this.center, this.reach);
+    this.mesh.boundingSphere!.set(this.center, this.reach);
   }
 
-  update(dt: number, t: number, eye: THREE.Vector3, people: readonly { x: number; z: number }[], sight: number, inked: boolean): void {
+  update(dt: number, t: number, eye: THREE.Vector3, people: readonly { x: number; z: number }[], sight: number): void {
     const away = Math.hypot(eye.x - this.center.x, eye.z - this.center.z) - this.reach;
     this.mesh.visible = away < sight;
-    this.line.visible = inked && this.mesh.visible;
     if (!this.mesh.visible) return;
     for (const p of this.people) p.update(dt, t, people);
   }
@@ -595,15 +635,11 @@ export function createWarga(scene: THREE.Scene, porches: readonly Porch[], quali
   }
 
   let sight = SIGHT[quality];
-  let inked = quality !== "rendah";
   return {
     update(dt, eye, people) {
       const t = (Date.now() / 1000) % 86_400;
-      for (const c of crowds) c.update(dt, t, eye, people, sight, inked);
+      for (const c of crowds) c.update(dt, t, eye, people, sight);
     },
-    setQuality(k) {
-      sight = SIGHT[k];
-      inked = k !== "rendah";
-    }
+    setQuality(k) { sight = SIGHT[k]; }
   };
 }

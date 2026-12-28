@@ -1,19 +1,14 @@
 import { clamp } from "../shared/map.ts";
-import type { SettingsStore, TouchSink } from "./contracts.ts";
+import type { TouchSink } from "./contracts.ts";
 
-const LOOK = 0.0042;
-const LOOK_TOUCH = 0.0064;
-const TURN_MAX = 2.9;
-const PITCH_MIN = -0.3;
-const PITCH_MAX = 0.7;
-/** Setelah didiamkan selama ini, pandangan kembali ke depan. */
-const LOOK_HOLD = 0.8;
 const ASSIST_MS = 220;
+/** Tombol aksi. Panah atas dan W ikut, karena tidak ada tombol gas. */
+const ACT = new Set(["Space", "KeyE", "KeyW", "ArrowUp"]);
 
 export interface InputHooks {
-  /** Satu ketukan tombol E. */
+  /** Satu ketukan untuk menghidupkan mesin sendiri atau teman. Tanpa keduanya, klakson. */
   assist(): void;
-  /** Ada mesin yang bisa dihidupkan. Kalau tidak, menahan E hanya membunyikan klakson sekali. */
+  /** Ada mesin yang bisa dihidupkan. Kalau tidak ada, tombol aksi melompat. */
   helping(): boolean;
   /** `pick` = pakai pilihan yang sedang disorot saat roda ditutup. */
   wheel(open: boolean, pick: boolean): void;
@@ -29,45 +24,38 @@ export interface InputHooks {
 
 /** Papan ketik, mouse, dan sentuhan menjadi satu keadaan yang dibaca loop permainan. */
 export class Input {
-  /** −1 rem dan mundur .. 1 gas. */
-  throttle = 0;
+  /** Gas menyala sendiri. Ini hanya rem dan mundur. */
+  brake = false;
   /** −1 kiri .. 1 kanan. */
   steer = 0;
-  /** Geseran pandangan sementara dari arah kendaraan. */
-  lookX = 0;
-  lookY = 0;
+  /** Pemain sedang tidak di depan layar, jadi gas otomatis dilepas sampai ia menyentuh sesuatu. */
+  away = false;
   readonly touch: TouchSink;
   private readonly keys = new Set<string>();
-  private pad = { steer: 0, gas: 0 };
+  private pad = 0;
   private jump = false;
   private captured = "";
   private wheelOpen = false;
   private assistTimer = 0;
-  private drag = -1;
-  private idle = 0;
 
-  constructor(canvas: HTMLCanvasElement, private readonly settings: SettingsStore, private readonly hooks: InputHooks) {
+  constructor(canvas: HTMLCanvasElement, private readonly hooks: InputHooks) {
     this.touch = {
-      steer: (v) => { this.pad.steer = clamp(v, -1, 1); },
-      gas: (v) => { this.pad.gas = clamp(v, -1, 1); },
-      jump: () => this.pressJump(),
-      assist: (down) => this.assist(down)
+      steer: (v) => { this.pad = clamp(v, -1, 1); },
+      act: (down) => this.act(down)
     };
     window.addEventListener("keydown", this.onKeyDown, true);
     window.addEventListener("keyup", this.onKeyUp, true);
-    window.addEventListener("blur", () => this.release());
-    canvas.style.touchAction = "none";
-    canvas.addEventListener("pointerdown", (e) => {
-      if (this.captured || !hooks.playing() || this.drag >= 0) return;
-      this.drag = e.pointerId;
-      canvas.setPointerCapture(e.pointerId);
+    window.addEventListener("blur", () => {
+      this.release();
+      this.away = true;
     });
-    window.addEventListener("pointermove", this.onPointerMove);
-    for (const type of ["pointerup", "pointercancel"] as const) window.addEventListener(type, (e) => { if (e.pointerId === this.drag) this.drag = -1; });
+    for (const type of ["focus", "pointerdown", "keydown"] as const) window.addEventListener(type, () => { this.away = false; }, true);
+    canvas.style.touchAction = "none";
+    window.addEventListener("pointermove", (e) => { if (this.wheelOpen && !this.captured && e.pointerType === "mouse") this.hooks.wheelMove(e.movementX, e.movementY); });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
-  /** Obrolan, menu, atau peta terbuka: semua tombol dilepas dan kendaraan melaju sampai berhenti sendiri. */
+  /** Obrolan, menu, atau peta terbuka: semua tombol dilepas dan kendaraan berhenti sendiri. */
   capture(by: string): void {
     if (by === this.captured) return;
     this.captured = by;
@@ -76,27 +64,19 @@ export class Input {
   /** Melepas semua tombol, misalnya saat jendela kehilangan fokus. */
   release(): void {
     this.keys.clear();
-    this.pad = { steer: 0, gas: 0 };
+    this.pad = 0;
     this.jump = false;
-    this.drag = -1;
-    this.assist(false);
+    this.act(false);
     this.closeWheel(false);
     this.hooks.talk(false);
   }
-  /** Pandangan langsung kembali ke depan. */
-  face(): void {
-    this.lookX = this.lookY = 0;
-  }
+  /** Tidak ada menu yang menahan kendaraan. */
+  get free(): boolean { return !this.captured && !this.away; }
 
-  update(dt: number): void {
+  update(): void {
     const on = (...codes: string[]): number => (!this.captured && codes.some((c) => this.keys.has(c)) ? 1 : 0);
-    this.steer = clamp(on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + this.pad.steer, -1, 1);
-    this.throttle = clamp(on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown") + this.pad.gas, -1, 1);
-    this.idle = this.drag >= 0 ? 0 : this.idle + dt;
-    if (this.idle < LOOK_HOLD) return;
-    const keep = Math.exp(-dt * 5);
-    this.lookX *= keep;
-    this.lookY *= keep;
+    this.steer = clamp(on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + this.pad, -1, 1);
+    this.brake = on("KeyS", "ArrowDown") > 0;
   }
 
   /** true paling banyak sekali untuk tiap tekanan. */
@@ -105,13 +85,15 @@ export class Input {
     this.jump = false;
     return was;
   }
-  private pressJump(): void {
-    if (this.hooks.playing() && !this.captured) this.jump = true;
-  }
 
-  private assist(down: boolean): void {
+  /** Satu tombol untuk semuanya: menghidupkan mesin kalau ada yang mogok, selain itu melompat. Menahannya sama dengan mengetuk berulang. */
+  private act(down: boolean): void {
     clearInterval(this.assistTimer);
     if (!down || this.captured || !this.hooks.playing()) return;
+    if (!this.hooks.helping()) {
+      this.jump = true;
+      return;
+    }
     this.hooks.assist();
     this.assistTimer = window.setInterval(() => { if (this.hooks.helping()) this.hooks.assist(); }, ASSIST_MS);
   }
@@ -139,15 +121,15 @@ export class Input {
       e.preventDefault();
       return this.hooks.chat();
     }
-    if (e.code === "Space" && play) {
+    if (ACT.has(e.code) && play) {
       // Tombol yang dipilih dengan Tab tetap bisa ditekan dengan spasi.
-      if (button?.matches(":focus-visible")) return;
+      if (e.code === "Space" && button?.matches(":focus-visible")) return;
       button?.blur();
       e.preventDefault();
-      if (!e.repeat) this.pressJump();
+      if (!e.repeat) this.act(true);
       return;
     }
-    if (/^(Arrow|Key[WASD]$)/.test(e.code)) {
+    if (/^(Arrow|Key[ASD]$)/.test(e.code)) {
       this.keys.add(e.code);
       if (e.code.startsWith("Arrow") && play) e.preventDefault();
       return;
@@ -158,7 +140,7 @@ export class Input {
       return this.hooks.wheel(true, false);
     }
     if (e.code === "KeyV") return this.hooks.talk(true);
-    if (e.code === "KeyE") return this.assist(true);
+    if (e.code === "KeyH" && play) return this.hooks.assist();
     const digit = /^Digit([1-8])$/.exec(e.code)?.[1];
     if (!digit || !this.wheelOpen) return;
     this.closeWheel(false);
@@ -166,19 +148,8 @@ export class Input {
   };
   private onKeyUp = (e: KeyboardEvent): void => {
     this.keys.delete(e.code);
-    if (e.code === "KeyE") this.assist(false);
+    if (ACT.has(e.code)) this.act(false);
     else if (e.code === "KeyV") this.hooks.talk(false);
     else if (e.code === "KeyQ") this.closeWheel(true);
-  };
-
-  // ---------- Mouse dan jari ----------
-
-  private onPointerMove = (e: PointerEvent): void => {
-    if (this.captured) return;
-    if (this.wheelOpen && e.pointerType === "mouse") return this.hooks.wheelMove(e.movementX, e.movementY);
-    if (e.pointerId !== this.drag) return;
-    const k = (e.pointerType === "mouse" ? LOOK : LOOK_TOUCH) * this.settings.get().look;
-    this.lookX = clamp(this.lookX - e.movementX * k, -TURN_MAX, TURN_MAX);
-    this.lookY = clamp(this.lookY + e.movementY * k, PITCH_MIN, PITCH_MAX);
   };
 }
