@@ -366,6 +366,8 @@ def person(name, spec):
     grids = {n: Grid(l, layers) for n, l in layers.items() if "isi" in l}
     P, N, C, J, W, S, note = [], [], [], [], [], [], []
     inked, plain = [], []
+    # Lapis yang bergerak sendiri, seperti alis, tidak meninggalkan bayangan tetap di kulit.
+    casting = []
     base = 0
     for key, l in layers.items():
         if "jaring" in l:
@@ -396,16 +398,20 @@ def person(name, spec):
         W.append(w)
         J.append(np.full(len(p), l.get("j", 0)))
         (inked if l["g"] else plain).append(f + base)
+        if not l.get("gerak"):
+            casting.append(f + base)
         base += len(p)
     points, normals, color = np.concatenate(P), np.concatenate(N), np.concatenate(C)
     ink = sum(len(f) for f in inked)
     faces = np.concatenate(inked + plain)
     kind = np.concatenate(J)
     # Bayangan lekukan condong ke merah tua, bukan abu-abu, supaya kulit dan kain tetap hidup.
-    light = smoothstep(0.25, 0.95, openness(points, normals, faces))[:, None]
+    light = smoothstep(0.25, 0.95, openness(points, normals, np.concatenate(casting)))[:, None]
     light = np.where(kind[:, None] == 2, 1, light)
     # Rongga mata yang sempit tetap menerima cahaya pantul dari pipi.
     light = np.where(kind[:, None] == 1, 0.45 + 0.55 * light, light)
+    # Kain cukup diteduhkan: bayangan pekat di jaring yang jarang terlihat seperti noda.
+    light = np.where(kind[:, None] >= 3, 0.5 + 0.5 * light, light)
     color = color * (np.array([0.62, 0.46, 0.52]) * (1 - light) + light)
     assert len(points) < 65536
     scale = float(np.abs(points).max()) / 32767

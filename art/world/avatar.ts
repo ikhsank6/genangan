@@ -155,7 +155,6 @@ interface Uniforms {
   /** Pusat mata kiri dan jari-jari bola matanya. */
   uEye: { value: THREE.Vector4 };
   uIris: { value: THREE.Color };
-  uBaju: { value: number };
   /** Arah lirik, lalu besar iris. */
   uLook: { value: THREE.Vector3 };
 }
@@ -180,47 +179,17 @@ function skinMaterial(uniforms: Uniforms, faded: boolean): THREE.MeshLambertMate
         uniform vec4 uHead;
         uniform vec4 uEye;
         uniform vec3 uIris;
-        uniform float uBaju;
         uniform vec3 uLook;`)
       .replace("#include <color_fragment>", /* glsl */ `#include <color_fragment>
         float lit = 0.0;
-        // Kerutan kain merapat di pinggang dan melengkung ke arah jahitan samping.
-        float bawahLeher = uHead.y - vRest.y;
-        // Jahitan mengikuti kain ketika bahu berputar, tanpa dua permukaan saling menembus.
-        if (vKind > 2.5) {
-          float depan = smoothstep(0.02, 0.055, vRest.z);
-          float x = abs(vRest.x);
-          if (uBaju == 1.0 || uBaju == 2.0) {
-            float zip = 1.0 - smoothstep(0.003, 0.006, x);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018, 0.022, 0.028), zip * depan);
-          }
-          if (uBaju == 1.0 && x < 0.195) {
-            float tali = abs(bawahLeher - 0.369 + 0.9 * vRest.x);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.024, 0.028, 0.038), 1.0 - smoothstep(0.018, 0.021, tali));
-          }
-          if (uBaju >= 3.0) {
-            float tepi = mix(0.113, 0.18, smoothstep(0.16, 0.32, bawahLeher));
-            float rompi = 1.0 - smoothstep(tepi - 0.004, tepi, x);
-            float leher = max(0.009, 0.086 - 0.46 * (bawahLeher - 0.135));
-            rompi *= mix(1.0, smoothstep(leher, leher + 0.003, x), depan);
-            float pita = abs(abs(bawahLeher - 0.435) - 0.055);
-            vec3 kaus = uBaju == 3.0 ? vec3(0.082,0.091,0.104) : vec3(0.152,0.144,0.097);
-            vec3 kain = mix(vec3(0.72,0.73,0.67), diffuseColor.rgb, smoothstep(0.014,0.018,pita));
-            diffuseColor.rgb = mix(kaus, kain, rompi);
-          }
-          if (uBaju == 2.0) {
-            float pundak = bawahLeher - 0.31 + x * 0.22;
-            diffuseColor.rgb = mix(vec3(0.025,0.035,0.053), diffuseColor.rgb, smoothstep(-0.002,0.002,pundak));
-            diffuseColor.rgb += vec3(0.29,0.37,0.4) * (1.0 - smoothstep(0.003,0.006,abs(pundak)));
-          }
-        }
-        if (vRest.z < -0.04 && bawahLeher > 0.18 && bawahLeher < 0.69 && vKind > 2.5) {
-          float lipat = bawahLeher + 0.52 * vRest.x * vRest.x + 0.018 * sin(25.0 * vRest.x + 14.0 * bawahLeher);
-          float garis = sin(lipat * 102.0 + sin(lipat * 67.0)) * 0.15 + sin(lipat * 185.0) * 0.06;
-          float tepi = smoothstep(0.05, 0.19, abs(vRest.x));
-          float kuat = smoothstep(0.18, 0.28, bawahLeher) * (1.0 - smoothstep(0.58, 0.69, bawahLeher));
-          diffuseColor.rgb *= 1.0 + kuat * (garis - tepi * 0.22);
-          lit += kuat * max(0.0, garis) * 0.7;
+        // Ponco plastik: belahan depan dengan kancing jepret, dan tepi bawah yang dikelim.
+        if (vKind > 3.5) {
+          float turun = uHead.y - vRest.y;
+          float depan = smoothstep(0.03, 0.06, vRest.z) * smoothstep(0.14, 0.17, turun);
+          float belah = 1.0 - smoothstep(0.003, 0.006, abs(vRest.x - 0.02));
+          diffuseColor.rgb *= 1.0 - 0.45 * belah * depan;
+          float jarak = length(vec2(vRest.x, (fract(turun * 9.0) - 0.5) / 9.0));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.6, 0.62, 0.64), (1.0 - smoothstep(0.007, 0.01, jarak)) * depan * step(0.2, turun));
         }
         {
           // Mulut dibentangkan mengitari kepala supaya tidak melar di pipi.
@@ -245,7 +214,9 @@ function skinMaterial(uniforms: Uniforms, faded: boolean): THREE.MeshLambertMate
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0), spark);
           lit = 0.04 + spark * 0.5;
         }`)
-      .replace("#include <opaque_fragment>", "outgoingLight += diffuseColor.rgb * lit;\n#include <opaque_fragment>");
+      .replace("#include <opaque_fragment>", /* glsl */ `outgoingLight += diffuseColor.rgb * lit;
+        if (vKind > 3.5) outgoingLight += vec3(0.2, 0.22, 0.25) * pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.5);
+        #include <opaque_fragment>`);
   };
   return material;
 }
@@ -396,7 +367,6 @@ class Avatar implements AvatarView {
     this.uniforms = {
       uAtlas: { value: mouthAtlas(this.id) }, uCell: { value: new THREE.Vector2() },
       uHead: { value: new THREE.Vector4(...data.pusat, data.kepala) }, uEye: { value: new THREE.Vector4(...data.mata, data.bola) },
-      uBaju: { value: this.id === "merah" ? 1 : this.id === "biru" ? 2 : this.id === "kuning" ? 3 : this.id === "oranye" ? 4 : 0 },
       uIris: { value: new THREE.Color(GAYA[this.id].iris) }, uLook: { value: new THREE.Vector3(0, 0, 1) }
     };
     this.skin = skinMaterial(this.uniforms, false);
@@ -657,7 +627,7 @@ class Avatar implements AvatarView {
     this.head(-0.16, Math.sin(t * 3) * 0.1, Math.sin(t * 3) * 0.08);
     this.foot(1, size.legX + 0.06, hop * 0.07, 0.03, hop * 0.35);
     this.foot(-1, size.legX + 0.06, hop * 0.07, 0, hop * 0.35);
-    for (const s of [1, -1] as const) this.hand(s, 0.45, 0.72 + hop * 0.12, 0.18, 0.9, this.id === "merah" || this.id === "ungu" ? 1 : 0.05);
+    for (const s of [1, -1] as const) this.hand(s, 0.45, 0.72 + hop * 0.12, 0.18, 0.9, 0.16);
     aim[KN] = 0.3;
   }
 

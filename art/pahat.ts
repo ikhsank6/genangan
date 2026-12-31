@@ -23,7 +23,7 @@ export interface Lapis {
   t: readonly number[];
   /** Mendapat garis tepi. */
   g: boolean;
-  /** 1 = kulit muka, 2 = bola mata, 3 = baju. Dipakai bahan di avatar.ts. */
+  /** 1 = kulit muka, 2 = bola mata, 3 = baju, 4 = ponco plastik. Dipakai bahan di avatar.ts. */
   j?: number;
   pangkat?: number;
   lunak?: number;
@@ -32,6 +32,8 @@ export interface Lapis {
   dari?: string; geser?: number;
   /** Lapis yang tidak dianggap menutupi lapis ini. */
   lihat?: readonly string[];
+  /** Bergerak sendiri di atas kulit, jadi bayangannya tidak ikut dilukis ke kulit. */
+  gerak?: boolean;
   /** Sapuan warna lembut: bentuk, warna, lebar pudar, kekuatan. */
   sapu?: { b: Dasar; w: string; l: number; a: number }[];
   jaring?: { p: number[]; i: number[]; n: number[]; w: string[] };
