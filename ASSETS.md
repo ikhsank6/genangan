@@ -27,8 +27,19 @@ Jika rekaman harus dilepas, hapus berkasnya dari `client/sounds/`. Permainan oto
 
 | Aset | Letak |
 |---|---|
-| Bentuk dasar kendaraan dan orang, dihaluskan di Blender lewat `npm run model` | `art/`, hasilnya di `client/models/` |
-| Jalan, bangunan, warga, benda, dan efek | `client/world/` |
+| Bentuk dasar kendaraan dan orang, dihaluskan di Blender lewat `npm run model` | `art/`, hasilnya di `art/models/` |
+| Foto model beserta letak lampu, dibuat dengan `art/foto.ts` lewat `dev/foto.html` | `client/gambar/lembar.webp`, `client/gambar/lembar.json`, `client/gambar/wajah.webp`, `client/gambar/tokoh/` |
+| Jalan, bangunan, warga, benda, dan efek | `client/jalan/` |
 | Ikon dan gambar kendaraan di menu | `client/ui/icons.ts`, `client/ui/portraits.ts` |
 | Skema peta Jakarta, bentuk perkiraan dan bukan data survei | `client/ui/map-data.ts` |
 | Suara sintesis | `client/audio.ts` |
+
+## Tekstur lingkungan
+
+Gambar asli dibuat dengan ImageGen bawaan OpenAI, disimpan sebagai WebP lokal dan dipotong per bidang oleh `client/jalan/gambar.ts`.
+
+| Berkas di `client/gambar/` | Arahan gambar |
+|---|---|
+| `tepi-jalan.webp` | Dua kolom dan tiga baris. Baliho fiktif Kopi Malam dan Si Oren di atas empat fasad ruko Jakarta saat senja. Warung nasi, bengkel motor, toko serba ada dan fotokopi. |
+| `bangunan.webp` | Empat tampak depan tanpa perspektif, dengan cahaya senja yang sama. Kaca gedung kantor, beton bercak hujan dan dua rumah dua lantai. |
+| `pohon.webp` | Dua pohon peneduh dan satu kelapa pada latar transparan. Cahaya mendung dan warna daun hijau tua. |
