@@ -366,8 +366,10 @@ export const CUES: Record<Cue, CueSpec> = {
       for (const [t, d] of [[0, 0.16], [0.24, 0.34]] as const) for (const f of [415, 523]) k.tone(f, t, d, 0.6, { type: "sawtooth", filter: 2600, attack: 0.008, hold: d - 0.05 });
     }
   },
-  lompat: { length: 0.42, peak: 0.42, wander: 0.06, draw: (k) => { k.tone(190, 0, 0.26, 1, { to: 620, type: "triangle" }); k.noise(700, 0, 0.2, 0.45, { to: 2600, q: 0.8, attack: 0.02 }); } },
   cebur: { length: 0.8, peak: 0.65, wander: 0.08, draw: (k) => { k.thump(0, 140, 0.4); k.splash(0, 1.4); } },
+  // Gulungan air yang mendekat, pecah, lalu surut.
+  ombak: { length: 1.5, peak: 0.85, wander: 0.05, draw: (k) => { k.noise(260, 0, 0.7, 1, { to: 1100, q: 0.6, attack: 0.16 }); k.thump(0.2, 96, 0.8); k.splash(0.18, 2.2, 1.3); k.noise(3000, 0.4, 0.95, 0.4, { type: "highpass", to: 1400, attack: 0.05 }); } },
+  aksi: { length: 0.5, peak: 0.46, draw: (k) => { k.noise(900, 0, 0.16, 0.5, { to: 3400, q: 0.9, attack: 0.03 }); k.wood(0.05, 780, 0.8); k.metal(0.12, 1175, 0.34, 0.7); } },
   ambil: { length: 0.3, peak: 0.42, draw: (k) => { k.tone(420, 0, 0.12, 1, { to: 980, type: "triangle" }); k.tone(1240, 0.09, 0.14, 0.5); } },
   ambilBesar: { length: 0.9, peak: 0.5, draw: (k) => { [659, 880, 1319].forEach((f, i) => k.metal(i * 0.08, f, 0.5, 0.75)); k.tone(420, 0, 0.14, 0.7, { to: 1100, type: "triangle" }); } },
   // Plastik diremas, lalu ditiup menggembung.

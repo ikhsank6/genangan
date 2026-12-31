@@ -12,7 +12,7 @@ const pick = (id: string): string => $<HTMLSelectElement>(id).value;
 // ---------- Setelan tiruan ----------
 
 const listeners = new Set<(s: Settings) => void>();
-let values: Settings = { quality: "sedang", volume: 0.8, voiceVolume: 1, look: 1, voiceMode: "tekan", toggleHold: false, reducedShake: false } as Settings;
+let values: Settings = { volume: 0.8, voiceVolume: 1, look: 1, voiceMode: "tekan", toggleHold: false, reducedShake: false } as Settings;
 const settings: SettingsStore = {
   get: () => values,
   set: (patch: Partial<Settings>) => { values = { ...values, ...patch }; for (const f of listeners) f(values); },

@@ -1,5 +1,5 @@
 import type { VehicleType } from "../../../shared/config.ts";
-import { clamp, depthAt, FINISH_S, roadEdge, shallowLane, toRoute, toWorld, wrapAngle } from "../../../shared/map.ts";
+import { clamp, FINISH_S, shallowLane, toRoute, toWorld, wrapAngle } from "../../../shared/map.ts";
 import { safePath } from "../../src/sim/holes.ts";
 import { Simulation, type PlayerSim } from "../../src/sim/Simulation.ts";
 
@@ -15,14 +15,12 @@ export function playAll(picks: readonly VehicleType[], seed: number, maxSeconds 
   });
   sim.begin(seed);
   const path = safePath(sim.holes, shallowLane)!;
-  // Perahu mencari sisi yang dalam.
-  const deep = safePath(sim.holes, deepSide)!;
   let seq = 0;
   for (let t = 0; t < maxSeconds * 30 && !sim.outcome; t++) {
     seq++;
     [...sim.players.values()].forEach((p, i) => {
       if (lazy.includes(i)) return;
-      drive(sim, p, p.pick === "perahu" ? deep : path, seq, i, sloppy);
+      drive(sim, p, path, seq, i, sloppy);
       const near = p.mode === "mogok" || sim.nearestStalled(p);
       if (near && t % 7 === 0) sim.assist(p.id);
     });
@@ -32,11 +30,6 @@ export function playAll(picks: readonly VehicleType[], seed: number, maxSeconds 
   return { sim, ms: sim.elapsedMs };
 }
 
-export function deepSide(s: number): number {
-  let best = 0;
-  for (let d = -6; d <= 6; d += 0.5) if (Math.abs(d) < roadEdge(s, d < 0 ? -1 : 1) - 1.2 && depthAt(s, d, 0) > depthAt(s, best, 0) + 0.02) best = d;
-  return best;
-}
 export function drive(sim: Simulation, p: PlayerSim, path: readonly number[], seq: number, lane = 0, sloppy = 0): void {
   const r = toRoute(p.x, p.z);
   const look = r.s + 4 + Math.abs(p.speed) * 0.5;
@@ -48,5 +41,5 @@ export function drive(sim: Simulation, p: PlayerSim, path: readonly number[], se
   const off = wrapAngle(Math.atan2(goal.x - p.x, goal.z - p.z) - p.yaw);
   // Yang tertahan mundur sebentar.
   const stuck = Math.abs(p.speed) < 0.3 && p.mode === "jalan" && sim.elapsedMs > 3000 && seq % 90 < 30;
-  sim.input(p.id, { seq, throttle: p.arrivedMs ? 0 : stuck ? -1 : 1, steer: clamp(-off * 2.4, -1, 1) * (stuck ? -1 : 1), jump: false });
+  sim.input(p.id, { seq, throttle: p.arrivedMs ? 0 : stuck ? -1 : 1, steer: clamp(-off * 2.4, -1, 1) * (stuck ? -1 : 1) });
 }

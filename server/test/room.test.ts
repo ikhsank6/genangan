@@ -1,4 +1,4 @@
-import { HOLES, ITEMS } from "../../shared/config.ts";
+import { HOLES, ITEMS, MOTOR_STYLES } from "../../shared/config.ts";
 import { FINISH_S, headingAt, toRoute, toWorld } from "../../shared/map.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KICKED } from "../src/ArmadaRoom.ts";
@@ -54,11 +54,11 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     const { rooms: [a, b] } = await crew(2);
     await depart(a, [b], ["motor", "suv"]);
     let seq = 0;
-    const timer = setInterval(() => a.send("input", { seq: ++seq, throttle: 1, steer: 0, jump: false }), 33);
+    const timer = setInterval(() => a.send("input", { seq: ++seq, throttle: 1, steer: 0 }), 33);
     const from = me(a).z;
     await sleep(2000);
     clearInterval(timer);
-    a.send("input", { seq: ++seq, throttle: 0, steer: 0, jump: false });
+    a.send("input", { seq: ++seq, throttle: 0, steer: 0 });
     await sleep(100);
     const real = simOf(a).players.get(a.sessionId)!;
     const [va, vb] = [a, b].map((r) => r.state.players.get(a.sessionId)!);
@@ -249,10 +249,10 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     put(sim.players.get(a.sessionId)!, FINISH_S + 0.2, 0);
     put(sim.players.get(b.sessionId)!, FINISH_S + 0.2, 3);
     await until(() => !!result);
-    expect(result).toMatchObject({ outcome: "menang", stars: 1 });
+    expect(result).toMatchObject({ outcome: "menang", stars: 2, cat: false });
     expect(result.players.map((p: any) => p.pick).sort()).toEqual(["motor", "perahu"]);
     const saved = await h.api("GET", `/runs/${result.runId}`);
-    expect(saved.body).toMatchObject({ outcome: "menang", teamSize: 2, stars: 1, score: result.points });
+    expect(saved.body).toMatchObject({ outcome: "menang", teamSize: 2, stars: 2, score: result.points });
     expect(saved.body.players[0]).toMatchObject({ vehicle: "motor", stalls: 0 });
     expect(JSON.stringify(saved.body)).not.toContain(guests[0].id);
     expect((await h.api("GET", "/me", { token: guests[0].token })).body.played).toBe(1);
@@ -288,7 +288,8 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     await choose("suv", 4, 4);
     await choose("gerobak", 3, 0);
     await choose("motor", 3, 3);
-    await choose("motor", 4, 0);
+    await choose("motor", 4, 4);
+    await choose("motor", MOTOR_STYLES.length, 0);
     for (const m of [{ type: "suv", style: 99 }, { type: "suv", style: -1 }, { type: "suv", style: 1.5 }, { type: "tank" }, { type: "" }, {}, null]) a.send("pick", m as any);
     await sleep(150);
     expect([me(a).pick, me(a).style, me(a).status]).toEqual(["motor", 0, "lobi"]);
@@ -299,24 +300,24 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     expect(me(a).pick).toBe("suv");
   });
 
-  it("titipan yang diambil hilang di semua layar dan masuk nilai bersama", async () => {
+  it("titipan yang diambil hilang di semua layar dan menambah poin pengambilnya", async () => {
     const { rooms: [a, b] } = await crew(2);
     const events: any[] = [];
     b.onMessage("taken", (m: any) => events.push(m));
     await depart(a, [b], ["motor", "motor"]);
     const sim = simOf(a);
-    await until(() => b.state.items.size === sim.items.size && b.state.total === sim.total);
+    await until(() => b.state.items.size === sim.items.size);
     const box = [...sim.items.values()].find((i) => i.kind === "obat")!;
     const { s, d } = toRoute(box.x, box.z);
     put(sim.players.get(a.sessionId)!, s, d);
-    await until(() => b.state.items.get(box.id)!.taken && b.state.score >= ITEMS.obat.value);
-    expect(events).toContainEqual({ id: a.sessionId, itemId: box.id, kind: "obat" });
-    expect(b.state.players.get(a.sessionId)!.items).toBe(b.state.score);
+    await until(() => b.state.items.get(box.id)!.taken && b.state.players.get(a.sessionId)!.points >= ITEMS.obat.value);
+    expect(events).toContainEqual({ id: a.sessionId, itemId: box.id, kind: "obat", points: ITEMS.obat.value });
+    expect(b.state.players.get(a.sessionId)!.items).toBe(1);
   });
 
   it("pesan rusak diabaikan dan pembanjir diputus tanpa mengganggu yang lain", async () => {
     const { rooms: [a, b] } = await crew(2);
-    for (const m of [{ seq: "x", throttle: 1 }, { seq: 1, throttle: 99, steer: 0, jump: false }, { seq: 1, throttle: 1, steer: Number.NaN, jump: false }, { seq: 1, throttle: 1, steer: 0, jump: "ya" }, null, [], "gas"]) b.send("input", m as any);
+    for (const m of [{ seq: "x", throttle: 1 }, { seq: 1, throttle: 99, steer: 0 }, { seq: 1, throttle: 1, steer: Number.NaN }, { seq: 1, throttle: 1, steer: "kiri" }, null, [], "gas"]) b.send("input", m as any);
     b.send("phrase", { index: 99 });
     b.send("bantu", { id: { jahat: true } });
     b.send("kick", { id: 5 } as any);

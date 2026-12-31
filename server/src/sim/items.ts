@@ -1,6 +1,6 @@
-import { ITEMS, type ItemKind } from "../../../shared/config.ts";
-import { clamp, distanceToBox, OBSTACLE_BOXES, OBSTACLES, RAMPS, roadEdge, shallowLane, toWorld, type RoutePoint } from "../../../shared/map.ts";
-import type { Rng } from "./holes.ts";
+import { VEHICLES, type ItemKind } from "../../../shared/config.ts";
+import { clamp, distanceToBox, FINISH_S, OBSTACLE_BOXES, OBSTACLES, roadEdge, shallowLane, toWorld, type RoutePoint } from "../../../shared/map.ts";
+import { safePath, type Rng } from "./holes.ts";
 
 export interface ItemSim { id: string; kind: ItemKind; x: number; z: number; y: number; taken: boolean; /** Detik sampai muncul lagi. */ back: number }
 
@@ -10,6 +10,8 @@ const STEP = 2.4;
 const ROWS = [30, 72, 112, 176, 222, 262, 296, 362, 396, 442, 478, 512, 566, 592, 640, 668, 706, 748, 784, 850, 886, 924, 982];
 const RISKY: readonly { from: number; to: number; side: -1 | 1 }[] = [{ from: 190, to: 330, side: 1 }, { from: 400, to: 500, side: -1 }, { from: 650, to: 730, side: 1 }, { from: 860, to: 940, side: 1 }];
 const KRESEK = [338, 416, 556, 772];
+/** Ojek gerobak menunggu di luar jalur dangkal, tepat sebelum airnya dalam: `[s, d]`. */
+const ANGKUT = [[234, 1.6], [388, 2.6], [652, -2.2], [812, -1.4], [908, 2.2]] as const;
 
 const free = (s: number, d: number, holes: readonly RoutePoint[], gap = 1.1): boolean => {
   const p = toWorld(s, d);
@@ -32,26 +34,28 @@ export function scatterItems(rng: Rng, holes: readonly RoutePoint[]): ItemSim[] 
     return clamp(want, lo, hi);
   };
   for (const from of ROWS) {
-    const lean = (rng() - 0.5) * (from < 340 ? 4 : 1);
+    const lean = (rng() - 0.5) * (from < 215 ? 4 : 1);
     for (let i = 0; i < ROW; i++) {
       const s = from + i * STEP;
       add("nasi", s, near(s, shallowLane(s) + lean + Math.sin(i * 0.8) * 0.4));
     }
   }
-  // Lengkung nasi di udara sesudah tiap papan.
-  for (const r of RAMPS) for (let i = 0; i < 3; i++) add("nasi", r.s + r.len + 1 + i * 1.8, r.d, r.h + 1.1 - (i - 0.6) ** 2 * 0.22);
   for (const { from, to, side } of RISKY) {
     const s = from + rng() * (to - from);
     add("obat", s, near(s, side * (roadEdge(s, side) - 1.6)));
   }
-  // Kucingnya menunggu di atap salah satu mobil yang macet.
-  const roofs = OBSTACLES.filter((o) => o.macet && RAMPS.some((r) => Math.abs(r.d - o.d) < 0.5 && o.s > r.s && o.s - r.s < 30));
-  const roof = roofs[Math.floor(rng() * roofs.length)];
+  // Kucingnya menunggu di atap salah satu mobil yang macet, yang sisinya bisa dilewati mobil.
+  const roofs = OBSTACLES.filter((o) => o.macet && o.kind === "mobil" && o.s < FINISH_S - 40);
+  const start = Math.floor(rng() * roofs.length);
+  const roof = [...roofs.slice(start), ...roofs.slice(0, start)].find((o) => [-1, 1].some((side) => {
+    const beside = o.d + side * (o.halfW + VEHICLES.suv.halfW + 0.4);
+    return Math.abs((safePath(holes, () => beside)?.[Math.round(o.s)] ?? Infinity) - beside) < 0.4;
+  })) ?? roofs[start];
   add("kucing", roof.s, roof.d, roof.h + 0.2);
   for (const at of KRESEK) {
     const s = at + (rng() - 0.5) * 6;
     add("kresek", s, near(s, shallowLane(s)));
   }
+  for (const [s, d] of ANGKUT) add("angkut", s, near(s, d));
   return items;
 }
-export const totalOf = (items: Iterable<ItemSim>): number => [...items].reduce((n, i) => n + ITEMS[i.kind].value, 0);

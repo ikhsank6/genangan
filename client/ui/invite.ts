@@ -12,7 +12,7 @@ export async function copyInvite(i: Invite, toast: (text: string) => void): Prom
 export async function shareInvite(i: Invite, toast: (text: string) => void): Promise<void> {
   if (!navigator.share) return copyInvite(i, toast);
   try {
-    await navigator.share({ title: "Banjir Jakarta: Survival Armada", text: `Ikut armadaku, kodenya ${i.code}.`, url: i.url });
+    await navigator.share({ title: document.title, text: `Ikut armadaku, kodenya ${i.code}.`, url: i.url });
   } catch (e) {
     if (!(e instanceof DOMException && e.name === "AbortError")) await copyInvite(i, toast);
   }

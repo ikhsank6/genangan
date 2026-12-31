@@ -1,38 +1,33 @@
-import * as THREE from "three";
-import { colorHex, DT, INTERP_MS, ITEMS, PHRASES, SHIELD, TICK_RATE, VEHICLES, type ItemKind } from "../shared/config.ts";
-import { clamp, currentAt, FINISH_S, groundY, OBSTACLE_BOXES, OBSTACLES, sectorAt, SECTORS, smoothstep, toRoute, waterRise } from "../shared/map.ts";
-import { canTake, type RideWorld } from "../shared/ride.ts";
+import { colorHex, DT, INTERP_MS, ITEMS, PHRASES, SHIELD, TICK_RATE, TRICKS, VEHICLES, type ItemKind } from "../shared/config.ts";
+import { clamp, currentAt, FINISH_S, OBSTACLE_BOXES, OBSTACLES, sectorAt, SECTORS, toRoute } from "../shared/map.ts";
+import { trucksAt } from "../shared/ombak.ts";
+import { board, canTake, type RideWorld } from "../shared/ride.ts";
 import type { ArmadaView, InputMessage, Phase, PlayerView, RideEvent, RideMode } from "../shared/state.ts";
 import { ChaseCam, roofedAt } from "./camera.ts";
-import type {
-  AudioEngine, AudioFrame, AvatarAct, CreateFx, Cue, Fx, HudModel, MakeAvatar, MomentKind, Session, SettingsStore, Ui, Voice, VoicePeer
-} from "./contracts.ts";
+import type { AudioEngine, AudioFrame, Cue, HudModel, MomentKind, Session, SettingsStore, Ui, Voice, VoicePeer } from "./contracts.ts";
 import { hudModel, stalledNear } from "./hud.ts";
 import { Input } from "./input.ts";
+import { Layar } from "./jalan/layar.ts";
 import { Journal, placeAt } from "./journal.ts";
 import { Pilot } from "./pilot.ts";
 import { Predictor } from "./predict.ts";
 import { COUGH_AT, Rider } from "./rider.ts";
-import { HOME, poseOf, Rig, StageSet } from "./stage.ts";
-import { ItemField, setBubbleTime, TrashField } from "./world/props.ts";
-import { createWarga, type Warga } from "./world/warga.ts";
-import { MAX_WAKES, swirlMesh } from "./world/water.ts";
-import { World } from "./world/world.ts";
+import { StageSet, type StageAct } from "./stage.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
-const MAX_SWIRLS = 24;
 /** Klakson dari antrean hanya dari mobil yang agak jauh, supaya pelan. Jaraknya yang mengecilkan suaranya. */
 const QUEUE_HORN = { near: 15, far: 45, gap: 6, spread: 8 };
+/** Truk dari depan membunyikan klakson sekali pada jarak ini, meter. */
+const TRUCK_HORN = 42;
 /** Kejadian yang sama tidak dirayakan lagi secepat ini, supaya tebakan yang dikoreksi server tidak berbunyi dua kali. */
 const AGAIN_SECONDS = 1.2;
+/** Ombak sendiri bisa ditebak dan diumumkan server. Ombak berikutnya baru datang jauh setelah ini. */
+const WAVE_SECONDS = 4;
 const CRANK_SOUND_SECONDS = 0.45;
-const HELP = PHRASES.indexOf("Tolong!");
 
-export interface GameParts { makeAvatar: MakeAvatar; createFx: CreateFx }
 interface Sitting { session: Session; voice: Voice | null; off: (() => void)[] }
 
 const stillness = matchMedia("(prefers-reduced-motion: reduce)");
-const matrix = new THREE.Matrix4();
 
 function hash(text: string): number {
   let h = 7;
@@ -41,17 +36,11 @@ function hash(text: string): number {
 }
 
 export class Game {
-  readonly world: World;
   readonly input: Input;
-  readonly stage: StageSet;
+  readonly stage = new StageSet();
   private ui!: Ui;
-  private readonly fx: Fx;
-  private readonly warga: Warga;
-  private readonly rig: Rig;
+  private readonly layar: Layar;
   private readonly cam: ChaseCam;
-  private readonly items: ItemField;
-  private readonly trash: TrashField;
-  private readonly swirls = swirlMesh(MAX_SWIRLS);
   private readonly riders = new Map<string, Rider>();
   private readonly predictor = new Predictor();
   private readonly pilot = new Pilot();
@@ -83,19 +72,12 @@ export class Game {
   private last = 0;
   private time = 0;
   private hornIn = QUEUE_HORN.gap;
+  /** Truk terakhir yang klaksonnya sudah berbunyi. */
+  private honked = -1;
 
-  constructor(canvas: HTMLCanvasElement, private readonly settings: SettingsStore, private readonly audio: AudioEngine, private readonly parts: GameParts) {
-    const { quality } = settings.get();
-    this.world = new World(canvas, quality);
-    const { scene, camera } = this.world;
-    this.fx = parts.createFx(scene, quality);
-    this.warga = createWarga(scene, this.world.porches, quality);
-    this.items = new ItemField(scene);
-    this.trash = new TrashField(scene);
-    this.rig = new Rig(camera);
-    this.cam = new ChaseCam(camera);
-    this.stage = new StageSet(parts.makeAvatar, () => this.rig.move());
-    scene.add(this.swirls, this.stage.root);
+  constructor(canvas: HTMLCanvasElement, private readonly settings: SettingsStore, private readonly audio: AudioEngine) {
+    this.layar = new Layar(canvas);
+    this.cam = new ChaseCam(this.layar.kamera);
     this.input = new Input(canvas, {
       assist: () => {
         this.send("bantu");
@@ -119,12 +101,7 @@ export class Game {
       map: () => this.ui.toggleMap(),
       playing: () => this.phase === "playing" || this.phase === "countdown"
     });
-    settings.subscribe((s) => {
-      this.world.setQuality(s.quality);
-      this.fx.setQuality(s.quality);
-      this.warga.setQuality(s.quality);
-    });
-    window.addEventListener("resize", () => this.world.resize());
+    window.addEventListener("resize", () => this.layar.ukur());
     // Loop gambar berhenti di tab tersembunyi. Tanpa ini server memakai gas terakhir sampai pemain kembali.
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) return;
@@ -138,13 +115,17 @@ export class Game {
   start(ui: Ui): void {
     this.ui = ui;
     this.last = performance.now();
-    this.world.renderer.setAnimationLoop((now) => this.frame(now));
+    const loop = (now: number): void => {
+      requestAnimationFrame(loop);
+      this.frame(now);
+    };
+    requestAnimationFrame(loop);
   }
 
   // ---------- Masuk dan keluar ruang ----------
 
   /** Pemanggil membuat `voice` lebih dulu supaya konfigurasi suara dari server tidak terlewat. */
-  async enter(session: Session, voice: Voice | null): Promise<void> {
+  enter(session: Session, voice: Voice | null): void {
     this.exit();
     const off: (() => void)[] = [];
     this.sitting = { session, voice, off };
@@ -156,13 +137,7 @@ export class Game {
       this.link = link;
       this.clock = NaN;
     }));
-    this.ui.loading(60);
-    session.send("loaded", { pct: 60 });
     this.onPatch();
-    // Shader dikompilasi sebelum pemain dianggap siap, supaya gerakan pertama tidak tersendat.
-    const compiled = this.world.renderer.compileAsync(this.world.scene, this.world.camera).then(() => undefined, () => undefined);
-    await Promise.race([compiled, new Promise((r) => setTimeout(r, 4000))]);
-    if (this.sitting?.session !== session) return;
     this.ui.loading(100);
     this.ready = true;
     session.send("loaded", { pct: 100 });
@@ -176,7 +151,6 @@ export class Game {
     s.voice?.close();
     this.audio.duck(false);
     this.input.release();
-    for (const r of this.riders.values()) r.dispose();
     this.riders.clear();
     this.muted.clear();
     this.clearRoad();
@@ -184,8 +158,6 @@ export class Game {
     this.lobbyKey = "";
     this.clock = NaN;
     this.ready = false;
-    this.world.setElapsed(0);
-    this.rig.move();
   }
 
   private clearRoad(): void {
@@ -194,6 +166,10 @@ export class Game {
     this.sector = 0;
     this.won = false;
     this.myMode = "jalan";
+    this.honked = -1;
+    this.layar.titipan.bersih();
+    this.layar.sampah.bersih();
+    this.layar.efek.bersih();
   }
 
   private get state(): ArmadaView | null { return this.sitting?.session.state ?? null; }
@@ -244,15 +220,11 @@ export class Game {
     if (s.phase !== this.phase) this.changePhase(s.phase);
     s.players.forEach((p) => {
       let r = this.riders.get(p.id);
-      if (!r) this.riders.set(p.id, (r = new Rider(this.world.scene, this.parts.makeAvatar)));
+      if (!r) this.riders.set(p.id, (r = new Rider()));
       r.dress(p);
       r.track.push(t, p);
     });
-    for (const [id, r] of this.riders) {
-      if (s.players.get(id)) continue;
-      r.dispose();
-      this.riders.delete(id);
-    }
+    for (const id of this.riders.keys()) if (!s.players.get(id)) this.riders.delete(id);
     this.reconcile(s);
     this.updateLobby(s, session);
   }
@@ -260,11 +232,8 @@ export class Game {
   private changePhase(phase: Phase): void {
     const from = this.phase;
     this.phase = phase;
-    // Hitung mundur dan jalan memakai kamera yang sama. Selain itu kameranya pindah ke atau dari panggung.
-    if (!(from === "countdown" && phase === "playing")) {
-      this.rig.move();
-      this.cam.reset();
-    }
+    // Hitung mundur dan jalan memakai kamera yang sama.
+    if (!(from === "countdown" && phase === "playing")) this.cam.reset();
     if (phase === "lobby") {
       this.clearRoad();
       this.lobbyKey = "";
@@ -301,7 +270,7 @@ export class Game {
     const others: RideWorld["others"][number][] = [];
     s.hazards?.forEach((h) => holes.push({ x: h.x, z: h.z }));
     s.debris.forEach((d) => trash.push({ x: d.x, z: d.z }));
-    s.players.forEach((p) => { if (p.id !== me.id && p.status !== "memuat") others.push({ x: p.x, z: p.z, yaw: p.yaw, y: p.y, pick: p.pick }); });
+    s.players.forEach((p) => { if (p.id !== me.id && p.status !== "memuat") others.push({ x: p.x, z: p.z, yaw: p.yaw, pick: p.pick }); });
     this.scenery = { elapsedMs: s.elapsedMs, holes, trash, others };
     this.predictor.reconcile(me, me.pick, this.scenery, TICK_MS, this.lag / DT);
     this.noticeMode(me);
@@ -316,7 +285,7 @@ export class Game {
     const { x, z, mode } = predictor.body;
     const { throttle, steer } = this.pilot.drive({ x, z, mode, brake: input.brake, steer: input.steer, free: input.free }, DT);
     this.gas = throttle;
-    const m: InputMessage = { seq: ++this.seq, throttle, steer: Math.round(steer * 1000) / 1000, jump: input.takeJump() };
+    const m: InputMessage = { seq: ++this.seq, throttle, steer: Math.round(steer * 1000) / 1000 };
     this.send("input", m);
     this.scenery.elapsedMs = this.elapsed();
     predictor.step(m, me.pick, this.scenery, (e) => {
@@ -326,7 +295,7 @@ export class Game {
     this.noticeMode(me);
     // Server juga mengumumkannya, tetapi bunyi dan letupannya tidak perlu menunggu.
     s.items.forEach((i) => {
-      if (!i.taken && canTake(predictor.body, me.pick, i) && this.items.pop(i.id)) this.taken(me.id, i.kind);
+      if (!i.taken && canTake(predictor.body, me.pick, i) && this.layar.titipan.pop(i.id)) this.taken(me.id, i.kind);
     });
   }
 
@@ -347,80 +316,61 @@ export class Game {
     this.last = now;
     this.time += dt;
     this.input.update();
-    this.world.moving.length = 0;
-    setBubbleTime(this.time);
     const s = this.state;
     const me = this.me;
     const self = me && this.riders.get(me.id);
     const elapsed = this.elapsed();
-    if (s) this.world.setElapsed(elapsed);
     const road = s && me && self && (s.phase === "countdown" || s.phase === "playing");
-    for (const r of this.riders.values()) r.visible = !!road;
     if (road) this.drawRoad(s, me, self, elapsed, dt);
     else this.drawStage(s, me, elapsed, dt);
-    this.rig.apply(dt, this.calm);
     if (s && me && self) {
       this.updateSound(s, me, self, elapsed, dt);
       if (s.phase !== "results") {
         this.ui.hud(hudModel({
           state: s, me, body: this.predictor.body, self, riders: this.riders, voice: this.sitting?.voice ?? null, muted: this.muted, link: this.link, elapsed,
-          camera: this.world.camera, staged: !road
+          layar: this.layar, staged: !road
         }));
       }
     }
-    this.fx.update(dt);
-    this.warga.update(dt, this.world.camera.position, road ? [...this.riders.values()].map((r) => r.at) : []);
-    this.world.render(dt);
   }
 
-  /** Layar depan dan hasil: kendaraan dan pengendaranya di panggung yang sama. */
+  /** Layar depan dan hasil: kendaraan dan pengendaranya di depan jalan yang macet. */
   private drawStage(s: ArmadaView | null, me: PlayerView | null, elapsed: number, dt: number): void {
-    const { stage, world } = this;
+    const { stage, layar, calm } = this;
     if (me) stage.color(colorHex(me.color));
     if (me && s?.phase === "results") stage.vehicle({ type: me.pick, style: me.style });
-    if (this.calm) stage.flair = 0;
-    this.items.clear();
-    this.trash.clear();
-    this.swirls.count = 0;
-    const act: AvatarAct = s?.phase !== "results" ? "naik" : this.won ? "senang" : "sedih";
-    const base = poseOf(HOME);
-    stage.show(base, act, elapsed, this.time, dt);
-    this.rig.portrait(base, stage.area, stage.frameOf);
-    const lamp = stage.headlight;
-    if (lamp) world.moving.push({ x: lamp.x, y: lamp.y, z: lamp.z, color: 0xfff0c8, power: 1.2, flicker: 0 });
-    world.focus.set(base.x, 0, base.z);
-    const wakes = world.water.uniforms.uWakes.value as THREE.Vector4[];
-    wakes.forEach((w, i) => (i ? w.set(0, 0, 0, 0) : w.set(base.x, base.z, 0.2, 0.16)));
+    const act: StageAct = s?.phase !== "results" ? "naik" : this.won ? "senang" : "sedih";
+    stage.aim(layar.kamera);
+    layar.lukis({
+      elapsed, waktu: this.time, dt, tenang: stillness.matches, truk: false, pengendara: [], saya: null,
+      depan: (g, k) => stage.lukis(g, k, act, dt, calm)
+    });
   }
 
   private drawRoad(s: ArmadaView, me: PlayerView, self: Rider, elapsed: number, dt: number): void {
-    this.stage.hide();
     this.lag += dt;
     while (this.lag >= DT) {
       this.lag -= DT;
       this.step();
     }
-    const { predictor, world, fx, time, cam } = this;
+    const { predictor, layar, time, cam } = this;
     predictor.fade(dt);
     const past = performance.now() + (this.clock || 0) - INTERP_MS;
-    const voice = this.sitting?.voice;
     s.players.forEach((p) => {
       const r = this.riders.get(p.id);
       if (!r) return;
       const mine = p.id === me.id;
       if (mine) predictor.shown(this.lag / DT, r.at);
       else r.track.at(past, r.at);
-      r.draw(p, mine ? predictor.body : p, { world, fx, elapsed, time, dt, talking: voice?.speaking(p.id) ?? false });
+      r.update(mine ? predictor.body : p, { fx: layar.efek, elapsed, time, dt });
     });
     const { at } = self;
-    cam.update({ x: at.x, y: self.y, z: at.z, yaw: at.yaw, speed: at.speed, type: me.pick }, elapsed, time, dt, this.calm);
-    cam.focus(world.focus);
-    this.rig.take(cam.fov);
-    const eye = world.camera.position;
-    this.items.update(s.items, eye, elapsed, time, dt);
-    this.trash.update(s.debris, eye, elapsed, time, dt);
-    this.drawSwirls(s, elapsed);
-    this.drawWakes(s, elapsed);
+    cam.update({ x: at.x, y: self.y, z: at.z, yaw: at.yaw, speed: at.speed, type: me.pick, hauled: predictor.body.haul > 0 }, elapsed, time, dt, this.calm);
+    layar.lukis({
+      elapsed, waktu: time, dt, tenang: stillness.matches, truk: true, pengendara: [...this.riders.values()], saya: at,
+      items: s.items, debris: s.debris, hazards: s.hazards ?? undefined
+    });
+    this.honkTrucks(at, elapsed);
     this.turnPage(self, s);
   }
 
@@ -432,42 +382,12 @@ export class Game {
     this.sector = id;
     this.audio.play("sektor");
     this.ui.chapter(id, name);
-    if (id !== SECTORS[0].id) return;
-    const session = this.sitting?.session;
-    // Setelah kartu babaknya hilang, karena keduanya tampil di tempat yang sama.
-    setTimeout(() => {
-      if (this.phase === "playing" && this.sitting?.session === session) this.ui.toast("Ikuti nasi bungkus, di situ airnya dangkal", "kabar");
-    }, 2100);
-  }
-
-  private drawSwirls(s: ArmadaView, elapsed: number): void {
-    let n = 0;
-    s.hazards?.forEach((h) => {
-      if (n >= MAX_SWIRLS) return;
-      const r = toRoute(h.x, h.z);
-      matrix.makeTranslation(h.x, Math.max(waterRise(r.s, elapsed), groundY(r.s, r.d)) + 0.025, h.z);
-      this.swirls.setMatrixAt(n++, matrix);
-    });
-    this.swirls.count = n;
-    this.swirls.instanceMatrix.needsUpdate = true;
-    (this.swirls.material as THREE.ShaderMaterial).uniforms.uTime.value = this.time;
-  }
-
-  private drawWakes(s: ArmadaView, elapsed: number): void {
-    const wakes = this.world.water.uniforms.uWakes.value as THREE.Vector4[];
-    let n = 0;
-    s.players.forEach((p) => {
-      const r = this.riders.get(p.id);
-      if (!r || n >= MAX_WAKES || r.depth(elapsed) < 0.03) return;
-      wakes[n++].set(r.at.x, r.at.z, VEHICLES[p.pick].halfW * 0.8, Math.min(1, 0.14 + Math.abs(r.at.speed) / 6));
-    });
-    for (; n < MAX_WAKES; n++) wakes[n].w = 0;
   }
 
   // ---------- Suara ----------
 
   private updateSound(s: ArmadaView, me: PlayerView, self: Rider, elapsed: number, dt: number): void {
-    const eye = this.world.camera.position;
+    const eye = this.layar.kamera;
     const here = toRoute(self.at.x, self.at.z);
     const engines: AudioFrame["engines"][number][] = [];
     const swirls: AudioFrame["swirls"][number][] = [];
@@ -494,12 +414,21 @@ export class Game {
     const roofed = riding && roofedAt(here.s);
     const { yaw } = this.cam;
     this.audio.update({
-      x: eye.x, y: eye.y, z: eye.z, yaw, rain: this.world.rainLevel, roofed: roofed ? 1 : 0, engines, swirls, steps, current: riding ? Math.hypot(flow.x, flow.z) : 0
+      x: eye.x, y: eye.y, z: eye.z, yaw, rain: this.layar.hujan, roofed: roofed ? 1 : 0, engines, swirls, steps, current: riding ? Math.hypot(flow.x, flow.z) : 0
     }, dt);
     const voice = this.sitting?.voice;
     if (!voice) return;
     voice.update({ x: self.at.x, z: self.at.z, yaw, roofed }, peers);
     this.audio.duck(peers.some((p) => voice.speaking(p.id)));
+  }
+
+  /** Truk dari depan memberi tahu sebelum ombaknya sampai. */
+  private honkTrucks(at: { x: number; z: number }, elapsed: number): void {
+    for (const t of trucksAt(elapsed)) {
+      if (t.n <= this.honked || !t.onRoad || Math.hypot(t.x - at.x, t.z - at.z) > TRUCK_HORN) continue;
+      this.honked = t.n;
+      this.audio.play("klakson", { x: t.x, y: 1.4, z: t.z });
+    }
   }
 
   /** Pengemudi di antrean macet yang tidak sabar. */
@@ -538,21 +467,12 @@ export class Game {
   /** Kejadian di satu kendaraan: dari tebakan untuk diri sendiri, dari server untuk yang lain. */
   private rideEvent(p: PlayerView, e: RideEvent): void {
     const r = this.riders.get(p.id);
-    if (!r || !this.once(`${p.id}:${e}`, e === "mogok" || e === "lubang" || e === "lepas" ? AGAIN_SECONDS : 0.2)) return;
-    const { fx } = this;
+    if (!r || !this.once(`${p.id}:${e}`, e === "ombak" ? WAVE_SECONDS : e === "mogok" || e === "lubang" || e === "lepas" ? AGAIN_SECONDS : 0.2)) return;
+    const fx = this.layar.efek;
     const elapsed = this.elapsed();
     const { label, halfL } = VEHICLES[p.pick];
     const bump = (v: number): void => { if (this.isMe(p.id)) this.cam.bump(v); };
     switch (e) {
-      case "lompat":
-        this.sound(p.id, "lompat");
-        return r.splash(fx, p.pick, elapsed, 0.5);
-      case "mendarat": {
-        const wet = r.depth(elapsed) > 0.05;
-        this.sound(p.id, wet ? "cebur" : "guncang");
-        if (wet) for (const along of [-0.7, 0.7]) r.splash(fx, p.pick, elapsed, 1, along * halfL);
-        return bump(0.09);
-      }
       case "mogok":
         this.sound(p.id, "mogok");
         if (!this.isMe(p.id)) this.ui.toast(`${label} ${p.name} mogok kemasukan air`);
@@ -575,6 +495,14 @@ export class Game {
       case "sampah":
         this.sound(p.id, "guncang");
         return r.splash(fx, p.pick, elapsed, 0.4);
+      case "ombak":
+        this.sound(p.id, "ombak");
+        for (const along of [-0.8, 0, 0.8]) r.splash(fx, p.pick, elapsed, 1, along * halfL);
+        if (this.isMe(p.id)) this.ui.toast("Kena ombak truk");
+        return bump(0.22);
+      case "lolos":
+        // Dirayakan lewat pesan "trick", karena poinnya dari server.
+        return;
     }
   }
 
@@ -584,8 +512,12 @@ export class Game {
     const mine = this.isMe(id);
     // Ambilan sendiri tanpa posisi, supaya nada yang naik terdengar sama kerasnya.
     const at = r && !mine ? { x: r.at.x, y: r.y, z: r.at.z } : undefined;
-    this.audio.play(kind === "nasi" ? "ambil" : kind === "kresek" ? "kresek" : kind === "kucing" ? "meong" : "ambilBesar", at);
+    this.audio.play(kind === "nasi" ? "ambil" : kind === "kresek" || kind === "angkut" ? "kresek" : kind === "kucing" ? "meong" : "ambilBesar", at);
     if (kind === "kresek" && mine) this.predictor.body.shield = Math.max(this.predictor.body.shield, SHIELD.kresek);
+    if (kind === "angkut" && mine) {
+      board(this.predictor.body);
+      this.ui.toast("Motormu naik gerobak. Rem kalau mau turun", "kabar");
+    }
     if (!r || kind === "nasi" || kind === "kresek") return;
     r.happyFor = 2.5;
   }
@@ -612,14 +544,14 @@ export class Game {
     });
     on("phrase", (e) => {
       const r = this.riders.get(e.id);
-      if (r) r.wave = 1.4;
       if (!this.muted.has(e.id)) audio.say(e.index, (hash(e.id) & 1) as 0 | 1, r && { x: r.at.x, y: r.y, z: r.at.z });
       this.speak(e.id, PHRASES[e.index] ?? "", 3.5);
     });
     on("horn", (e) => { this.sound(e.id, "klakson"); });
     on("ride", (e) => {
       const p = player(e.id);
-      if (p && !this.isMe(e.id)) this.rideEvent(p, e.kind);
+      // Ombak sendiri juga diterima dari server, karena tebakannya bisa meleset satu langkah.
+      if (p && (!this.isMe(e.id) || e.kind === "ombak")) this.rideEvent(p, e.kind);
     });
     on("cranked", (e) => {
       const r = this.riders.get(e.id);
@@ -637,8 +569,17 @@ export class Game {
       ui.toast(`${by.name} menghidupkan ${VEHICLES[p.pick].label.toLowerCase()} ${p.name}`, "kabar");
       this.note("bantu", by, (place) => `${by.name} menolong ${p.name} yang mogok ${place}`);
     });
+    on("trick", (e) => {
+      const r = this.riders.get(e.id);
+      if (r) r.happyFor = Math.max(r.happyFor, 1.2);
+      if (!this.isMe(e.id)) return;
+      audio.play("aksi");
+      ui.scored(TRICKS[e.kind].label, e.points, e.combo);
+    });
     on("taken", (e) => {
-      if (this.items.pop(e.itemId) || !this.isMe(e.id)) this.taken(e.id, e.kind);
+      // Nasi bungkus terlalu sering untuk diumumkan satu per satu. Angkanya tetap naik.
+      if (this.isMe(e.id) && e.points > 0 && e.kind !== "nasi") ui.scored(ITEMS[e.kind].label, e.points, 1);
+      if (this.layar.titipan.pop(e.itemId) || !this.isMe(e.id)) this.taken(e.id, e.kind);
       const p = player(e.id);
       if (e.kind !== "kucing" || !p) return;
       const cat = ITEMS.kucing.label.toLowerCase();

@@ -2,7 +2,7 @@ import type { AppActions, Choice, Stage } from "../contracts.ts";
 
 type Area = Parameters<Stage["frame"]>[0];
 
-/** Mengingat permintaan terakhir untuk panggung 3D. Panggungnya baru ada setelah dunia selesai dimuat, jadi semuanya dikirim ulang saat ia muncul. */
+/** Mengingat permintaan terakhir untuk panggung kendaraan. Panggungnya baru ada setelah dunia selesai dimuat, jadi semuanya dikirim ulang saat ia muncul. */
 export class StageLink {
   private target: Stage | null = null;
   private area: Area = { x: 0, y: 0, w: 1, h: 1 };

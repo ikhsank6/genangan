@@ -9,7 +9,7 @@ function settingsForm(store: SettingsStore): HTMLElement {
   const now = store.get();
   const sync: (() => void)[] = [];
 
-  const radios = <K extends "quality" | "voiceMode">(key: K, legend: string, note: string, options: readonly (readonly [string, string])[]): HTMLElement => {
+  const radios = <K extends "voiceMode">(key: K, legend: string, note: string, options: readonly (readonly [string, string])[]): HTMLElement => {
     const inputs = options.map(([value]) => h("input", { type: "radio", name: `atur-${key}`, value, checked: now[key] === value, onchange: () => store.set({ [key]: value }) }));
     sync.push(() => inputs.forEach((i) => { i.checked = i.value === store.get()[key]; }));
     return h("fieldset", { class: "atur" }, h("legend", {}, legend),
@@ -33,7 +33,6 @@ function settingsForm(store: SettingsStore): HTMLElement {
   };
 
   const el = h("div", { class: "pengaturan" },
-    radios("quality", "Kualitas gambar", "Pilih rendah jika permainan tersendat.", [["rendah", "Rendah"], ["sedang", "Sedang"], ["tinggi", "Tinggi"]]),
     slider("volume", "Volume suara permainan", 0, 1),
     slider("voiceVolume", "Volume suara teman", 0, 1),
     radios("voiceMode", "Mikrofon", "Mikrofon baru diminta saat pertama kali dipakai.", [["tekan", "Tahan untuk bicara"], ["terbuka", "Terus menyala"]]),
@@ -42,17 +41,20 @@ function settingsForm(store: SettingsStore): HTMLElement {
   return el;
 }
 
+const GOAL = "Sampai di Flyover Kuningan sebelum jam 19.00. Kendaraanmu maju sendiri, jadi kamu hanya belok dan mengerem.";
+/** Yang perlu diketahui sebelum main. Tombol lain ada di daftar di bawahnya. */
+const GUIDE: readonly { key: string; tap: string; what: string; why: string }[] = [
+  { key: "A D", tap: "Setir", what: "Belok", why: "Pilih air yang terang, itu dangkal. Nasi bungkus menunjukkan jalurnya. Pusaran air itu lubang, hindari." },
+  { key: "Spasi", tap: "Rem", what: "Rem", why: "Pelan saat ada ombak truk. Tahan terus untuk mundur." },
+  { key: "Spasi", tap: "Hidupkan", what: "Hidupkan mesin", why: "Air dalam bikin mogok. Ketuk terus sampai airnya turun. Teman yang mogok di dekatmu juga bisa dibantu." }
+];
 const KEYS: readonly (readonly [string, string, string])[] = [
-  ["Gas", "Menyala sendiri", "Menyala sendiri"],
-  ["Belok", "A dan D, atau panah kiri dan kanan", "Panah kiri dan kanan"],
-  ["Lompat", "Spasi", "Lompat"],
-  ["Hidupkan mesin, bantu teman", "Spasi, ketuk terus atau tahan", "Tombol yang menyala kuning"],
-  ["Rem dan mundur", "S", "Tidak perlu, mundur sendiri kalau tertahan"],
+  ["Mundur", "Tahan Spasi atau S", "Tahan Rem"],
   ["Klakson", "H", "Tidak ada"],
   ["Roda perintah", "Tahan Q, lalu 1 sampai 8", "Perintah"],
   ["Bicara", "Tahan V", "Tahan Bicara"],
   ["Obrolan", "Enter", "Menu, lalu Tulis pesan"],
-  ["Peta", "M", "Menu, lalu Peta Jakarta"],
+  ["Peta banjir", "M", "Menu, lalu Peta banjir"],
   ["Menu", "Esc", "Menu"]
 ];
 
@@ -76,7 +78,7 @@ export interface MenuDeps {
 export class Menu {
   readonly main: Dialog;
   readonly settings: Dialog;
-  private readonly controls: Dialog;
+  readonly guide: Dialog;
   readonly friends: Dialog;
   private readonly note = h("p", { class: "catatan" });
   /** Di papan ketik cukup menekan Enter. */
@@ -85,7 +87,7 @@ export class Menu {
   constructor(private readonly deps: MenuDeps) {
     const { dialogs } = deps;
     this.settings = dialogs.make({ title: "Pengaturan" }, settingsForm(deps.settings));
-    this.controls = dialogs.make({ title: "Kontrol", onOpen: () => this.controls.body.replaceChildren(this.table()) });
+    this.guide = dialogs.make({ title: "Cara main", onOpen: () => this.guide.body.replaceChildren(...this.manual()) });
     this.friends = dialogs.make({ title: "Ajak teman", onOpen: () => this.drawFriends() });
     this.main = dialogs.make({ title: "Menu", className: "dialog-kecil", onOpen: () => {
       text(this.note, deps.playing() ? "Permainan tetap berjalan. Air juga tetap naik." : "");
@@ -96,11 +98,11 @@ export class Menu {
         button("Lanjut", () => this.main.close(), "utama", { "data-fokus": true }),
         button("Ajak teman", () => this.friends.open()),
         this.write,
-        button("Peta Jakarta", () => { this.main.close(); deps.openMap(); }),
+        button("Peta banjir", () => { this.main.close(); deps.openMap(); }),
         button("Pengaturan", () => this.settings.open()),
-        button("Kontrol", () => this.controls.open()),
+        button("Cara main", () => this.guide.open()),
         button("Keluar dari armada", () => this.askLeave(), "bahaya")));
-    for (const d of [this.settings, this.controls, this.friends, this.main]) keepKeys(d.el);
+    for (const d of [this.settings, this.guide, this.friends, this.main]) keepKeys(d.el);
   }
 
   askLeave(): void {
@@ -108,9 +110,15 @@ export class Menu {
       "Keluar", () => { this.deps.dialogs.closeAll(); this.deps.actions.leave(); });
   }
 
-  private table(): HTMLElement {
+  private manual(): HTMLElement[] {
     const touch = this.deps.touch();
-    return h("table", { class: "kontrol" }, h("tbody", {}, ...KEYS.map(([what, key, tap]) => h("tr", {}, h("th", { scope: "row" }, what), h("td", {}, touch ? tap : key)))));
+    const table = h("table", { class: "kontrol" }, h("tbody", {}, ...KEYS.map(([what, key, tap]) => h("tr", {}, h("th", { scope: "row" }, what), h("td", {}, touch ? tap : key)))));
+    return [
+      h("p", { class: "panduan-tujuan" }, GOAL),
+      h("ul", { class: "panduan" }, ...GUIDE.map((g) => h("li", {}, h("kbd", {}, touch ? g.tap : g.key), h("div", {}, h("b", {}, g.what), h("p", {}, g.why))))),
+      h("p", {}, "Tiga bintang: sampai, sampai sebelum 19.00, dan kucing oren di atap mobil ikut selamat. Lewat saja di sampingnya. Mepet mobil dan lolos ombak menambah poin."),
+      h("details", {}, h("summary", {}, "Tombol lain"), table)
+    ];
   }
 
   private drawFriends(): void {

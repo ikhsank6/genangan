@@ -101,5 +101,5 @@ console.log(JSON.stringify({
   cpuSatuIntiPersen: Math.round(cpu * 100), trafikPerPemainKBs: Math.round((bytes / elapsed / (rooms * 4) / 1024) * 10) / 10
 }, null, 2));
 const pass = allRoomsMs <= 1000 / TICK_RATE && cpu <= 0.7 && h.drops === 0;
-console.log(pass ? "LULUS sasaran PRD bagian 10" : "BELUM memenuhi sasaran PRD bagian 10");
+console.log(pass ? "LULUS sasaran docs/gameplay.md 12.4" : "BELUM memenuhi sasaran docs/gameplay.md 12.4");
 stop(pass ? 0 : 2);

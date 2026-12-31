@@ -1,4 +1,4 @@
-import type { ItemKind, VehicleType } from "./config.ts";
+import type { ItemKind, TrickKind, VehicleType } from "./config.ts";
 
 export type Phase = "lobby" | "countdown" | "playing" | "results";
 export type PlayerStatus = "memuat" | "lobi" | "main" | "putus";
@@ -21,7 +21,7 @@ export interface PlayerView {
   yaw: number;
   speed: number;
   steer: number;
-  /** Tinggi roda di atas jalan, meter. Lebih dari 0 berarti di udara, di papan, atau di atap mobil. */
+  /** Tinggi roda di atas jalan, meter. Lebih dari 0 hanya sesaat, sesudah polisi tidur dan lubang. */
   y: number;
   vy: number;
   mode: RideMode;
@@ -31,8 +31,13 @@ export interface PlayerView {
   hold: number;
   /** Detik tersisa kebal air dan lubang. */
   shield: number;
+  /** Detik tersisa di atas ojek gerobak. */
+  haul: number;
   /** Titipan yang diambil pemain ini. */
   items: number;
+  points: number;
+  /** Pengali poin, 1 sampai COMBO_MAX. */
+  combo: number;
   /** Waktu tiba di flyover, 0 = belum. */
   arrivedMs: number;
   /** Input terakhir yang sudah dihitung server. */
@@ -57,9 +62,8 @@ export interface ArmadaView {
   countdownMs: number;
   /** Sisa waktu untuk yang belum sampai, dihitung sejak orang pertama tiba. 0 = belum ada yang tiba. */
   lastCallMs: number;
-  /** Nilai titipan yang terkumpul bersama, dan jumlah seluruhnya. */
-  score: number;
-  total: number;
+  /** Kucing oren sudah diselamatkan. */
+  cat: boolean;
   players: ReadonlyMapLike<PlayerView>;
   items: ReadonlyMapLike<ItemView>;
   debris: ReadonlyMapLike<DebrisView>;
@@ -72,7 +76,7 @@ export interface ReadonlyMapLike<T> {
   forEach(cb: (value: T, key: string) => void): void;
 }
 
-export interface InputMessage { seq: number; throttle: number; steer: number; jump: boolean }
+export interface InputMessage { seq: number; throttle: number; steer: number }
 
 export interface ResultPlayer {
   id: string;
@@ -84,6 +88,10 @@ export interface ResultPlayer {
   /** Jarak terjauh di rute, meter. */
   reached: number;
   items: number;
+  points: number;
+  /** Kombo tertinggi dan jumlah aksinya. */
+  combo: number;
+  tricks: number;
   helped: number;
   stalls: number;
 }
@@ -91,16 +99,16 @@ export interface MatchResult {
   runId: string;
   outcome: Outcome;
   stars: number;
-  /** Titipan yang terkumpul dan seluruhnya, lalu nilai akhirnya. */
-  score: number;
-  total: number;
+  /** Poin seregu, sudah termasuk `early` untuk yang tiba sebelum 19.00. */
   points: number;
+  early: number;
+  cat: boolean;
   durationMs: number;
   players: ResultPlayer[];
 }
 
-/** Kejadian di kendaraan. Dipakai server untuk disiarkan dan klien untuk prediksi suara. */
-export type RideEvent = "lompat" | "mendarat" | "mogok" | "lubang" | "lepas" | "tabrak" | "polisiTidur" | "sampah";
+/** Kejadian di kendaraan. `ombak` = tersapu, `lolos` = dilewati dengan pelan. Dipakai server untuk disiarkan dan klien untuk prediksi suara. */
+export type RideEvent = "mogok" | "lubang" | "lepas" | "tabrak" | "polisiTidur" | "sampah" | "ombak" | "lolos";
 
 /** Kejadian dari server yang butuh suara, efek, atau pemberitahuan. */
 export interface ServerEvents {
@@ -119,7 +127,9 @@ export interface ServerEvents {
   cranked: { id: string; by: string };
   /** Mesin hidup lagi. `by` = teman yang membantu, kosong kalau sendiri. */
   started: { id: string; by: string };
-  taken: { id: string; itemId: string; kind: ItemKind };
+  taken: { id: string; itemId: string; kind: ItemKind; points: number };
+  /** Aksi yang berhasil. `combo` = pengali yang dipakai. */
+  trick: { id: string; kind: TrickKind; points: number; combo: number };
   arrived: { id: string; ms: number };
   lastCall: { seconds: number };
 }

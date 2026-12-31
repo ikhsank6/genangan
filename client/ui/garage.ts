@@ -1,4 +1,4 @@
-import { RIDE, STYLES, styleFor, VEHICLES, VEHICLE_TYPES, type VehicleSpec, type VehicleType } from "../../shared/config.ts";
+import { STYLES, styleFor, VEHICLES, VEHICLE_TYPES, type VehicleSpec, type VehicleType } from "../../shared/config.ts";
 import type { Choice } from "../contracts.ts";
 import { cls, h, style, text } from "./dom.ts";
 import { icon } from "./icons.ts";
@@ -16,8 +16,7 @@ const RATES: readonly Rate[] = [
   { label: "Laju", of: (s) => s.fast, say: kmh },
   { label: "Di air dalam", of: (s) => s.deep, say: kmh },
   // Yang tidak bermesin tidak bisa mogok.
-  { label: "Tahan air", of: (s) => s.limit ?? Infinity, say: (v) => (v === Infinity ? "bebas" : cm(v)) },
-  { label: "Lompat", of: (s) => s.jump ** 2 / (2 * RIDE.gravity), say: cm }
+  { label: "Tahan air", of: (s) => s.limit ?? Infinity, say: (v) => (v === Infinity ? "tidak bisa mogok" : cm(v)) }
 ];
 /** Ruasnya dihitung terhadap nilai tertinggi di antara kendaraan. */
 const TOP = RATES.map((r) => Math.max(...VEHICLE_TYPES.map((t) => r.of(VEHICLES[t])).filter(Number.isFinite)));
@@ -33,7 +32,7 @@ function saved(): Choice {
   return LINEUP[0];
 }
 
-/** Pilihan kendaraan di kanan: panah di kedua sisi kendaraannya, lalu nama dan empat nilai di bawahnya. */
+/** Pilihan kendaraan di kanan: panah di kedua sisi kendaraannya, lalu nama dan tiga nilai di bawahnya. */
 export class Garage {
   readonly el: HTMLElement;
   now: Choice = saved();
@@ -56,7 +55,7 @@ export class Garage {
     }));
     this.bars = RATES.map(() => ({ pips: h("i", { class: "ruas" }), value: h("b", {}) }));
     this.el = h("section", { class: "garasi", "aria-label": "Kendaraan" }, this.prev, this.next,
-      h("div", { class: "kain kain-garasi" }, kinds, h("div", { class: "garasi-nama", "aria-live": "polite" }, this.name, this.line),
+      h("div", { class: "papan-garasi" }, kinds, h("div", { class: "garasi-nama", "aria-live": "polite" }, this.name, this.line),
         h("dl", {}, ...RATES.map((r, i) => h("div", {}, h("dt", {}, r.label), h("dd", {}, this.bars[i].pips, this.bars[i].value))))));
     this.draw();
   }
@@ -69,7 +68,7 @@ export class Garage {
     return true;
   }
 
-  /** Panahnya diletakkan di tengah tinggi kendaraan, di luar kain. */
+  /** Panahnya diletakkan di tengah tinggi kendaraan, di luar papan. */
   place(area: { x: number; y: number; w: number; h: number }): void {
     const box = this.el.getBoundingClientRect();
     const y = `${(area.y + area.h * 0.56 - box.top).toFixed(0)}px`;

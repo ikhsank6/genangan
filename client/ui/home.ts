@@ -1,12 +1,17 @@
 import { CODE_ALPHABET, CODE_LENGTH, COLORS, colorHex, NAME, VEHICLES, type ColorId } from "../../shared/config.ts";
 import type { ArmadaView, PlayerView } from "../../shared/state.ts";
 import { NetError, type AppActions, type Choice } from "../contracts.ts";
+import { penungguOf } from "./cerita.ts";
 import { attr, busy, button, h, keepKeys, show, style, text } from "./dom.ts";
 import { Garage } from "./garage.ts";
-import { Kain, Painting } from "./kain.ts";
+import { icon } from "./icons.ts";
+import { balon, Layar } from "./layar.ts";
 import { faceImage, setFace } from "./portraits.ts";
 
 const SEATS = 4;
+
+/** Isi rambu judul di layar depan, muat, dan galat. */
+export const judul = (): HTMLElement[] => [h("h1", {}, "OTW!"), h("p", {}, "Terjang Banjir"), h("p", { class: "rambu-arah" }, icon("lurus"), h("b", {}, "Flyover Kuningan"), h("span", {}, "sebelum 19.00"))];
 
 /** Menerima kode, atau tautan undangan yang ditempel utuh. */
 function cleanCode(raw: string): string {
@@ -38,20 +43,23 @@ export interface HomeDeps {
   actions: AppActions;
   openSettings(): void;
   openMenu(): void;
+  openGuide(): void;
+  openMap(): void;
   copyInvite(): void;
-  /** Warga dan kendaraan yang sedang dipilih, untuk adegan 3D di kanan. */
+  /** Warga dan kendaraan yang sedang dipilih, untuk pemandangan jalan di kanan. */
   onColor(hex: string): void;
   onPick(c: Choice): void;
 }
 type Trip = "sendiri" | "ajak" | "ikut";
 
-/** Satu layar depan: siapa kamu, naik apa, berangkat. Di dalam ruang, kolom warga berganti menjadi daftar teman. */
+/** Satu layar depan: siapa kamu, siapa yang menunggu, berangkat. Di dalam ruang, isinya berganti menjadi daftar teman. */
 export class Home {
-  readonly screen: Kain;
+  readonly screen: Layar;
   readonly garage: Garage;
-  private readonly faces = new Map<ColorId, { input: HTMLInputElement; img: HTMLImageElement }>();
-  private readonly who = h("p", { class: "siapa", "aria-live": "polite" });
-  private readonly name = h("input", { type: "text", class: "isian", autocomplete: "nickname", spellcheck: "false", maxlength: NAME.max, "aria-describedby": "depan-galat" });
+  private readonly faces = new Map<ColorId, { input: HTMLInputElement; img: HTMLElement }>();
+  private readonly who = h("span", {});
+  private readonly plea = h("span", {});
+  private readonly name = h("input", { type: "text", class: "isian plat", autocomplete: "nickname", spellcheck: "false", maxlength: NAME.max, "aria-describedby": "depan-galat" });
   private readonly code = h("input", { type: "text", class: "isian", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "depan-galat" });
   private readonly codeField = h("label", { class: "isi" }, "Kode dari teman", this.code);
   private readonly me: HTMLElement;
@@ -85,7 +93,7 @@ export class Home {
       this.faces.set(c.id, { input, img });
       return h("label", {}, input, h("span", { class: "wajah" }, img), h("span", { class: "warga-nama" }, c.tokoh));
     }));
-    this.me = h("div", { class: "diri" }, people, this.who, h("label", { class: "isi" }, "Nama kamu", this.name), this.codeField);
+    this.me = h("div", { class: "diri" }, people, h("div", { "aria-live": "polite" }, balon(this.who, this.plea)), h("label", { class: "isi" }, "Nama kamu", this.name), this.codeField);
     this.crew = h("div", { class: "regu" }, h("ul", { "aria-label": "Yang ikut" }, ...this.seats.map((x) => x.el)),
       h("p", { class: "ajak-kode" }, h("span", {}, "Kode"), this.roomCode, button("Salin tautan", deps.copyInvite)), this.note);
     this.invite = button("Ajak teman", () => void this.go("ajak"));
@@ -99,9 +107,10 @@ export class Home {
       if (this.room) actions.start();
       else void this.go(this.joining ? "ikut" : "sendiri");
     } }, this.me, this.crew, this.main, this.error, this.reload,
-      h("div", { class: "kecil" }, this.invite, this.swap, this.leave, button("Pengaturan", () => (this.room ? deps.openMenu() : deps.openSettings()))));
+      h("div", { class: "kecil" }, this.invite, this.swap, this.leave),
+      h("div", { class: "tautan" }, button("Cara main", deps.openGuide, "teks"), button("Peta banjir", deps.openMap, "teks"), button("Pengaturan", () => (this.room ? deps.openMenu() : deps.openSettings()), "teks")));
     keepKeys(form, (e) => e.key.startsWith("Arrow"));
-    this.screen = new Kain("depan", h("h1", { "aria-label": "Banjir Jakarta" }, new Painting("Banjir", "Jakarta").el),
+    this.screen = new Layar("depan", judul(),
       [form, h("p", { class: "pengingat" }, "Ini hanya permainan. Di dunia nyata, jangan terobos banjir. ", this.progress)], this.garage.el);
 
     this.code.addEventListener("input", () => {
@@ -150,7 +159,9 @@ export class Home {
   private pick(id: ColorId): void {
     this.picked = id;
     const who = COLORS.find((c) => c.id === id)!;
-    text(this.who, who.kalimat);
+    const waiting = penungguOf(id);
+    text(this.who, waiting.nama);
+    text(this.plea, waiting.awal);
     this.name.placeholder = who.tokoh;
     for (const c of COLORS) {
       const f = this.faces.get(c.id)!;
@@ -175,7 +186,7 @@ export class Home {
     show(this.swap, !room);
     show(this.leave, room);
     text(this.swap, joining ? "Main sendiri" : "Punya kode");
-    if (!this.busy) this.main.textContent = joining && !room ? "Ikut teman" : "Berangkat";
+    if (!this.busy) this.main.textContent = joining && !room ? "Ikut teman" : room ? "Berangkat" : "OTW, berangkat";
   }
 
   private async go(trip: Trip): Promise<void> {

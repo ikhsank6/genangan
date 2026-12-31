@@ -9,7 +9,7 @@ let h: Harness;
 beforeAll(async () => { h = await Harness.start({ maxRooms: 3, roomsPerIp: 2 }); });
 afterAll(async () => { await h.server.stop(); });
 
-describe("REST API (PRD 8)", () => {
+describe("REST API", () => {
   it("memvalidasi nama dan warna", async () => {
     const bad = async (body: unknown) => (await h.api("POST", "/sessions", { body })).body.error?.code;
     expect(await bad({ name: "A", color: "merah" })).toBe("INVALID_INPUT");
@@ -82,8 +82,8 @@ describe("teks", () => {
 
 describe("database", () => {
   const run = (outcome: "menang" | "evakuasi", stars: number, helped: number): MatchResult => ({
-    runId: "r1", outcome, stars, score: 90, total: 157, points: 1500, durationMs: 200_000,
-    players: [{ id: "s1", name: "Sari", color: "merah", pick: "motor", style: 0, arrivedMs: 200_000, reached: 1030, items: 90, helped, stalls: 0 }]
+    runId: "r1", outcome, stars, cat: true, early: 0, points: 1500, durationMs: 200_000,
+    players: [{ id: "s1", name: "Sari", color: "merah", pick: "motor", style: 0, arrivedMs: 200_000, reached: 1030, points: 1500, combo: 3, tricks: 6, items: 90, helped, stalls: 0 }]
   });
   it("menghapus tamu lama tetapi menyimpan riwayat permainannya", () => {
     const db = new Database(":memory:");

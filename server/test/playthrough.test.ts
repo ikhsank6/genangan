@@ -7,15 +7,17 @@ describe("satu perjalanan penuh", { timeout: 60_000 }, () => {
     for (const seed of [11, 12, 13]) {
       const { sim, ms } = playAll([type], seed);
       expect(sim.outcome, `seed ${seed}`).toBe("menang");
-      expect(ms / 1000).toBeGreaterThan(120);
-      expect(ms / 1000).toBeLessThan(360);
+      expect(ms / 1000).toBeGreaterThan(100);
+      expect(ms / 1000).toBeLessThan(240);
     }
   });
   it("berempat dengan kendaraan berbeda, sebagian menyetir ceroboh, tetap selesai", () => {
     for (const seed of [21, 22, 23]) {
       const { sim } = playAll(["motor", "suv", "gerobak", "perahu"], seed, 720, [], 3);
       expect(sim.outcome, `seed ${seed}`).toBe("menang");
-      expect(sim.score / sim.total).toBeGreaterThan(0.35);
+      const got = [...sim.players.values()];
+      expect(got.reduce((n, p) => n + p.items, 0)).toBeGreaterThan(50);
+      expect(got.reduce((n, p) => n + p.aksi.count, 0)).toBeGreaterThan(8);
     }
   });
   it("satu orang yang diam tidak membuat yang lain gagal", () => {

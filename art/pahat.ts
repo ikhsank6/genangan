@@ -23,7 +23,7 @@ export interface Lapis {
   t: readonly number[];
   /** Mendapat garis tepi. */
   g: boolean;
-  /** 1 = kulit muka, 2 = bola mata. Dipakai bahan di avatar.ts. */
+  /** 1 = kulit muka, 2 = bola mata, 3 = baju. Dipakai bahan di avatar.ts. */
   j?: number;
   pangkat?: number;
   lunak?: number;

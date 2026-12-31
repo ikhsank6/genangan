@@ -50,7 +50,7 @@ export class Track {
 }
 
 const copy = (b: RideBody): RideBody =>
-  ({ x: b.x, z: b.z, yaw: b.yaw, speed: b.speed, steer: b.steer, y: b.y, vy: b.vy, mode: b.mode, wet: b.wet, hold: b.hold, shield: b.shield });
+  ({ x: b.x, z: b.z, yaw: b.yaw, speed: b.speed, steer: b.steer, y: b.y, vy: b.vy, mode: b.mode, wet: b.wet, hold: b.hold, shield: b.shield, haul: b.haul });
 
 /** Kendaraan sendiri dihitung di sini dengan aturan server, supaya tombolnya terasa seketika. */
 export class Predictor {

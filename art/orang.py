@@ -404,6 +404,8 @@ def person(name, spec):
     # Bayangan lekukan condong ke merah tua, bukan abu-abu, supaya kulit dan kain tetap hidup.
     light = smoothstep(0.25, 0.95, openness(points, normals, faces))[:, None]
     light = np.where(kind[:, None] == 2, 1, light)
+    # Rongga mata yang sempit tetap menerima cahaya pantul dari pipi.
+    light = np.where(kind[:, None] == 1, 0.45 + 0.55 * light, light)
     color = color * (np.array([0.62, 0.46, 0.52]) * (1 - light) + light)
     assert len(points) < 65536
     scale = float(np.abs(points).max()) / 32767

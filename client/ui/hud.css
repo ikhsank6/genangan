@@ -1,24 +1,52 @@
 /* Layar bermain: garis rute di atas, air yang naik dari bawah, dan satu tombol. Sisanya milik jalan. */
-.hud, .kejadian { position: absolute; inset: 0; color: var(--kain); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hud, .kejadian { position: absolute; inset: 0; color: var(--putih); font-weight: 600; font-variant-numeric: tabular-nums; }
 .hud > * { position: absolute; }
 /* Di lobi hanya keadaan sambungan yang tampil. */
 .hud.di-lobi > :not(.bawah), .hud.di-lobi :is(.ajakan, .petunjuk) { display: none; }
 
-/* Garis rute: jalan dilihat dari atas, dengan wajah semua orang di tempatnya */
-.atas { inset: 0 0 auto; display: grid; gap: 14px; padding: calc(var(--tepi-atas) + 10px) calc(var(--tepi-kanan) + 6px) 0 calc(var(--tepi-kiri) + 6px); }
-.rute { position: relative; height: 12px; margin-inline: 20px; border-radius: 6px; background: repeating-linear-gradient(90deg, var(--kain) 0 14px, transparent 0 28px) 0 50% / 100% 2px no-repeat #343a45; box-shadow: 0 0 0 2px var(--kain); }
-.titik { position: absolute; top: 50%; display: grid; justify-items: center; width: 34px; transform: translate(-50%, -17px); transition: left 200ms linear; }
-.titik .wajah { width: 34px; }
-.titik > span:last-child { margin-top: 3px; padding: 1px 6px; border-radius: 3px; background: var(--biru-tua); font-size: 13px; line-height: 1.3; white-space: nowrap; }
+/* Baris atas: jam LED dan poin di kiri, garis rute dengan wajah semua orang di tengah, dua tombol bulat di kanan */
+.atas { inset: 0 0 auto; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 6px 36px; padding: calc(var(--tepi-atas) + 2px) calc(var(--tepi-kanan) + 4px) 0 calc(var(--tepi-kiri) + 4px); }
+.atas-kiri { display: grid; justify-items: start; gap: 4px; }
+.jam { position: relative; display: flex; align-items: baseline; gap: 12px; overflow: hidden; padding: 6px 14px 7px; border-radius: 8px; background: var(--led-latar); color: var(--led); }
+.jam b { font-size: 30px; font-weight: 800; line-height: 1.15; letter-spacing: .02em; }
+/* Butir lampu: kisi gelap tipis di atas angkanya. */
+.jam::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgb(20 18 13 / .5) 0 1px, transparent 0 3px), repeating-linear-gradient(90deg, rgb(20 18 13 / .5) 0 1px, transparent 0 3px); }
+.jam span { position: relative; z-index: 1; font-size: 14px; font-weight: 700; }
+.jam.telat span { padding: 1px 8px; border-radius: 6px; background: var(--merah); color: var(--putih); }
+/* Tulisan langsung di atas jalan diberi tepi gelap, supaya terbaca di depan lampu mana pun. */
+.poin, .tujuan { -webkit-text-stroke: 5px var(--tinta); paint-order: stroke fill; }
+.poin { display: flex; align-items: baseline; gap: 7px; padding-left: 4px; font-size: 17px; font-weight: 700; }
+.poin b { font-size: 34px; font-weight: 800; line-height: 1.2; letter-spacing: -.02em; }
+.poin i { align-self: center; padding: 1px 10px; border-radius: 6px; background: var(--putih); color: var(--tinta); font-size: 20px; font-style: normal; font-weight: 800; -webkit-text-stroke: 0; }
+.atas-tengah { display: grid; justify-items: center; gap: 16px; padding-top: 20px; }
+.rute-baris { display: flex; align-items: center; gap: 22px; width: 100%; }
+.rute { position: relative; flex: 1; height: 8px; margin-left: 22px; border-radius: 4px; background: repeating-linear-gradient(90deg, var(--putih) 0 12px, transparent 0 22px) 0 50% / 100% 3px no-repeat, var(--tinta); box-shadow: 0 0 0 3px var(--tinta); }
+.rute::after { content: ""; position: absolute; right: -10px; top: -5px; width: 18px; height: 18px; border: 4px solid var(--putih); border-radius: 50%; background: var(--rambu); box-shadow: 0 0 0 3px var(--tinta); }
+.tujuan { font-size: 16px; font-weight: 800; white-space: nowrap; }
+.titik { position: absolute; top: 50%; display: grid; justify-items: center; gap: 2px; width: 34px; transform: translate(-50%, -17px); transition: left 200ms linear; }
+.titik .wajah { width: 34px; background: var(--putih); }
+.titik > span:last-child { max-width: 220px; overflow: hidden; padding: 0 7px; text-overflow: ellipsis; border-radius: 6px; background: var(--tinta); font-size: 13px; font-weight: 700; white-space: nowrap; }
 .titik > span:last-child:empty { display: none; }
+.titik > .awal { justify-self: start; }
+.titik > .akhir { justify-self: end; }
+/* Memberi tempat untuk nama teman di bawah garis rute. */
+.hud.ramai .atas-tengah { gap: 36px; }
+#ui:has(.hud.ramai) .kabar-lapis { top: calc(var(--tepi-atas) + 130px); }
 .titik.genting > span:last-child { background: var(--merah); }
-.titik.bicara .wajah { outline: 2px solid var(--kain); }
-.titik.saya { z-index: 1; width: 42px; transform: translate(-50%, -21px); }
-.titik.saya .wajah { width: 42px; }
-.atas-baris { display: flex; align-items: center; gap: 8px; }
-.atas-baris p { padding: 5px 12px; border-radius: 3px; background: var(--kain); color: var(--biru); font-weight: 700; line-height: 1.35; }
-.atas-baris .tempat { margin-right: auto; }
-.atas-baris .sisa { background: var(--merah); color: var(--kain); }
+.titik.bicara .wajah { outline: 2px solid var(--putih); }
+.titik.saya { z-index: 1; width: 40px; transform: translate(-50%, -20px); }
+.titik.saya .wajah { width: 40px; }
+.tempat { display: flex; align-items: baseline; gap: 12px; padding: 5px 16px 6px; border-radius: 8px; background: var(--rambu); box-shadow: inset 0 0 0 2px var(--rambu), inset 0 0 0 3.5px var(--putih); white-space: nowrap; }
+.tempat b { font-weight: 800; }
+.tempat span { font-size: 14px; }
+.tempat span:empty { display: none; }
+.sisa { padding: 5px 14px; border-radius: 8px; background: var(--merah); font-weight: 700; }
+.atas-kanan { display: flex; gap: 10px; }
+.bulat { pointer-events: auto; display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--putih); border-radius: 50%; background: var(--tinta); color: var(--putih); cursor: pointer; touch-action: manipulation; }
+.bulat .ikon { width: 22px; height: 22px; }
+.bulat:active { background: var(--rambu); }
+.bulat:focus-visible { outline-color: var(--putih); }
+@media (hover: hover) { .bulat:hover { background: var(--rambu); } }
 
 /* Air di layar = air di mesin. Papan duganya di tepi kiri. */
 .genang { inset: auto 0 0; height: 34vh; pointer-events: none; }
@@ -28,22 +56,30 @@
 .genang-isi path { fill: rgb(134 104 72 / .62); animation: riak 5s linear infinite; }
 .genang-isi .buih { fill: none; stroke: #e6d8c2; stroke-width: 3; }
 @keyframes riak { to { transform: translateX(-200px); } }
-.duga { position: absolute; left: 0; bottom: 0; width: 18px; height: calc(100% - 22px); background: repeating-linear-gradient(0deg, var(--biru) 0 2px, transparent 0 10%) 100% 0 / 60% 100% no-repeat, linear-gradient(var(--merah) 0 35%, var(--kain) 0); }
-.genang-kata { position: absolute; left: 30px; bottom: calc(var(--isi, 0) * (100% - 22px) + 12px); padding: 4px 12px; border-radius: 3px; background: var(--merah); font-size: 18px; font-weight: 700; transition: bottom 180ms ease-out; }
+.duga { position: absolute; left: 0; bottom: 0; width: 18px; height: calc(100% - 22px); background: repeating-linear-gradient(0deg, var(--rambu) 0 2px, transparent 0 10%) 100% 0 / 60% 100% no-repeat, linear-gradient(var(--merah) 0 35%, var(--putih) 0); }
+.genang-kata { position: absolute; left: 30px; bottom: calc(max(var(--isi, 0) * (100% - 22px), 60px) + 12px); padding: 4px 12px; border-radius: 8px; background: var(--merah); font-size: 18px; font-weight: 700; transition: bottom 180ms ease-out; }
 .genang-kata:empty { display: none; }
+.genang.aman .genang-kata { background: var(--rambu); }
 .genang.mogok .genang-kata { font-size: 30px; font-weight: 800; }
 .genang-batas { position: absolute; left: 0; right: 0; bottom: calc(var(--batas, .4) * (100% - 22px)); border-top: 3px dashed var(--lampu); }
-.genang-batas span { position: absolute; left: 30px; top: 5px; padding: 2px 8px; border-radius: 3px; background: var(--biru-tua); font-size: 14px; }
+.genang-batas span { position: absolute; left: 30px; top: 5px; padding: 2px 8px; border-radius: 8px; background: var(--tinta); font-size: 14px; }
 
 /* Tengah bawah: hanya saat ada yang perlu dikerjakan */
-.bawah { left: 50%; bottom: calc(var(--tepi-bawah) + 22px); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 100%; transform: translateX(-50%); }
-.hud kbd { display: inline-block; padding: 2px 11px 3px; border-radius: 5px; background: var(--kain); color: var(--biru-tua); font: inherit; font-weight: 800; box-shadow: 0 4px 0 var(--biru-tua); }
-.ajakan { display: flex; align-items: center; gap: 14px; padding: 10px 18px 12px 12px; border-radius: 6px; background: var(--biru-tua); font-size: 22px; font-weight: 700; }
+.bawah { left: 50%; bottom: calc(var(--tepi-bawah) + 2px); display: grid; justify-items: center; gap: 12px; width: max-content; max-width: 100%; transform: translateX(-50%); }
+.hud kbd { background: var(--putih); color: var(--tinta); }
+.ajakan { display: flex; align-items: center; gap: 14px; padding: 10px 18px 12px 12px; border-radius: 12px; background: var(--tinta); font-size: 22px; font-weight: 700; }
 .ajakan kbd { padding: 8px 26px 10px; background: var(--lampu); box-shadow: 0 4px 0 #a97a00; }
-.petunjuk { display: flex; gap: 8px; padding: 8px 14px 11px; border-radius: 6px; background: var(--biru-tua); }
+/* Spidometer: bahannya sama dengan jam LED di kiri atas. */
+.laju { right: calc(var(--tepi-kanan) + 4px); bottom: calc(var(--tepi-bawah) + 2px); display: grid; justify-items: center; width: 136px; padding: 44px 0 11px; border-radius: 68px 68px 16px 16px; background: var(--led-latar); line-height: 1; }
+.laju svg { position: absolute; top: 4px; left: 4px; width: calc(100% - 8px); }
+.laju path { fill: none; stroke: #4a4232; stroke-width: 9; }
+.laju .nyala { stroke: var(--led); }
+.laju b { font-size: 42px; font-weight: 800; letter-spacing: -.02em; }
+.laju span { font-size: 14px; font-weight: 700; }
+.petunjuk { left: calc(var(--tepi-kiri) + 24px); bottom: calc(var(--tepi-bawah) + 2px); display: flex; gap: 8px; padding: 8px 14px 10px; border-radius: 10px; background: var(--tinta); }
 .petunjuk span { display: flex; align-items: center; gap: 9px; }
 .petunjuk span:last-child { margin-left: 14px; }
-.sambung, .mik { padding: 5px 12px; border-radius: 3px; background: var(--biru-tua); }
+.sambung, .mik { padding: 5px 12px; border-radius: 8px; background: var(--tinta); }
 
 /* ---------- Label nama ---------- */
 .label-lapis { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -52,52 +88,93 @@
 .label.genting .label-baris { background: var(--merah); }
 .label-baris.balik .panah { order: 1; }
 .label-ikon { display: contents; }
-.label-kata { max-width: 230px; padding: 5px 12px; background: var(--kain); color: var(--biru); font-weight: 600; overflow-wrap: anywhere; }
+.label-kata { max-width: 230px; padding: 5px 12px; background: var(--putih); color: var(--tinta); font-weight: 600; overflow-wrap: anywhere; }
 
-/* ---------- Spanduk nama jalan dan hitung mundur ---------- */
+/* ---------- Rambu nama jalan, percakapan, poin baru, dan hitung mundur ---------- */
 .kejadian { overflow: hidden; pointer-events: none; }
-.spanduk { position: absolute; top: 19%; left: 50%; display: grid; gap: 2px; width: max-content; max-width: calc(100% - 28px); padding: 14px 34px 16px; border-block: 5px solid var(--merah); text-align: center; transform: translateX(-50%); animation: turun 260ms cubic-bezier(.2, .8, .3, 1) both; filter: drop-shadow(0 6px 10px rgb(8 18 48 / .35)); }
-.spanduk strong { color: var(--merah); font-size: clamp(26px, 4.6vw, 50px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; }
-.spanduk span { font-size: 17px; }
-@keyframes turun { from { transform: translate(-50%, -60%); opacity: 0; } }
-.hitung { position: absolute; inset: 0; display: grid; place-content: center; color: var(--kain); font-size: 34vh; font-weight: 800; -webkit-text-stroke: 10px var(--biru-tua); paint-order: stroke fill; }
+.nama-jalan { position: absolute; top: 14%; left: 50%; width: max-content; max-width: calc(100% - 28px); transform: translateX(-50%); animation: turun 240ms cubic-bezier(.2, .8, .3, 1) both; }
+.nama-jalan .rambu { display: grid; gap: 4px; padding: 18px 34px 20px; text-align: center; }
+.nama-jalan strong { font-size: clamp(25px, 3.6vw, 42px); font-weight: 800; line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.nama-jalan span { font-size: 17px; font-weight: 600; }
+@keyframes turun { from { transform: translate(-50%, -40%); opacity: 0; } }
+.percakapan { display: grid; gap: 6px; width: min(320px, calc(100vw - 40px)); text-align: left; }
+.percakapan .balon { justify-self: start; }
+.percakapan .balon-saya { justify-self: end; }
+.skor-baru { position: absolute; top: 33%; left: 50%; display: flex; align-items: baseline; gap: 10px; padding: 6px 16px; border-radius: 10px; background: var(--tinta); font-size: 20px; font-weight: 700; white-space: nowrap; transform: translateX(-50%); }
+.skor-baru b { font-size: 28px; font-weight: 800; }
+.skor-baru i { padding: 0 9px; border-radius: 6px; background: var(--putih); color: var(--tinta); font-style: normal; font-weight: 800; }
+.hitung { position: absolute; inset: 0; display: grid; place-content: center; color: var(--putih); font-size: 34vh; font-weight: 800; -webkit-text-stroke: 10px var(--tinta); paint-order: stroke fill; }
+
+/* Rambu besar sudah menyebut nama jalannya. */
+.ui-lapis:has(.nama-jalan:not([hidden])) .tempat { visibility: hidden; }
 
 /* ---------- Tombol sentuh ---------- */
-.sentuh { position: absolute; inset: auto calc(var(--tepi-kanan) + 8px) calc(var(--tepi-bawah) + 8px) calc(var(--tepi-kiri) + 12px); display: flex; justify-content: space-between; align-items: end; color: var(--kain); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.sentuh { position: absolute; inset: auto calc(var(--tepi-kanan) + 8px) calc(var(--tepi-bawah) + 8px) calc(var(--tepi-kiri) + 12px); display: flex; justify-content: space-between; align-items: end; color: var(--putih); user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sentuh-kiri { display: grid; gap: 12px; }
-.sentuh-baris, .sentuh-belok { display: flex; gap: 10px; }
-.sentuh-tombol { pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 60px; min-height: 48px; padding: 4px 10px; border: 2px solid var(--kain); border-radius: 8px; background: rgb(14 35 82 / .82); font-size: 14px; font-weight: 700; line-height: 1.2; touch-action: none; }
-.sentuh-tombol.ditekan { background: var(--kain); color: var(--biru-tua); }
-.belok { width: 82px; height: 88px; }
-.belok .ikon { width: 38px; height: 38px; }
-.belok.balik .ikon { transform: scaleX(-1); }
-.aksi { flex-direction: column; gap: 1px; width: 124px; height: 124px; border-width: 3px; border-radius: 50%; font-size: 20px; }
+.sentuh-baris { display: flex; gap: 10px; }
+.sentuh-tombol { pointer-events: auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 60px; min-height: 48px; padding: 4px 10px; border: 2px solid var(--putih); border-radius: 8px; background: rgb(14 35 82 / .82); font-size: 14px; font-weight: 700; line-height: 1.2; touch-action: none; }
+.sentuh-tombol.ditekan { background: var(--putih); color: var(--tinta); }
+/* Joystick: alasnya lonjong karena hanya ke kiri dan kanan. Daerah sentuhnya lebih luas dari gambarnya. */
+.setir { pointer-events: auto; margin: -26px -14px -18px -20px; padding: 26px 14px 18px 20px; touch-action: none; }
+.setir-alas { position: relative; display: flex; align-items: center; justify-content: space-between; width: 188px; height: 92px; padding: 0 15px; border: 3px solid var(--putih); border-radius: 46px; background: rgb(14 31 56 / .74); }
+.setir-alas .ikon { width: 26px; height: 26px; }
+.setir-alas .balik { transform: scaleX(-1); }
+.setir-kenop { position: absolute; top: 7px; left: calc(50% - 36px); width: 72px; height: 72px; border: 3px solid var(--tinta); border-radius: 50%; background: radial-gradient(circle, var(--putih) 0 17px, var(--rambu) 18px 26px, var(--putih) 27px); transition: transform 110ms ease-out; }
+.setir.ditekan .setir-kenop { transition: none; }
+.setir.ke-kiri .balik, .setir.ke-kanan .ikon:not(.balik) { color: var(--lampu); }
+
+.aksi { pointer-events: auto; display: grid; place-content: center; justify-items: center; gap: 2px; width: 116px; height: 116px; margin-bottom: 6px; padding: 6px; border: 3px solid var(--putih); border-radius: 50%; background: var(--rambu); box-shadow: 0 6px 0 var(--rambu-tua); color: var(--putih); font-size: 18px; line-height: 1.15; touch-action: none; }
+.aksi .ikon { width: 38px; height: 38px; }
 .aksi b { font-weight: 800; }
-.aksi span { max-width: 100%; overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.aksi span { max-width: 92px; overflow: hidden; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.aksi.ajak span { max-width: 84px; }
 .aksi span:empty { display: none; }
-.aksi.ajak { border-color: var(--biru-tua); background: var(--lampu); color: var(--biru-tua); }
-.aksi.ajak.ditekan { transform: scale(.94); }
+.aksi.ditekan { background: var(--putih); color: var(--rambu); }
+.aksi.ajak { border-color: var(--tinta); background: var(--lampu); box-shadow: 0 6px 0 #b8860f; color: var(--tinta); }
+.aksi.ajak .ikon { width: 32px; height: 32px; }
+.aksi.ditekan { transform: translateY(5px); box-shadow: 0 1px 0 var(--rambu-tua); }
 
 /* Tombol sentuhnya sendiri sudah bertulisan. */
 .pakai-sentuh :is(.ajakan, .petunjuk) { display: none; }
+/* Di HP spidometer di samping tombol rem, atau di atasnya kalau layarnya tegak. */
+.pakai-sentuh .laju { right: calc(var(--tepi-kanan) + 142px); width: 108px; padding: 35px 0 8px; border-radius: 54px 54px 14px 14px; }
+.pakai-sentuh .laju b { font-size: 32px; }
+.pakai-sentuh .laju span { font-size: 13px; }
+@media (max-aspect-ratio: 1/1) {
+  .pakai-sentuh .bawah { bottom: calc(var(--tepi-bawah) + 250px); }
+  .pakai-sentuh .laju { right: calc(var(--tepi-kanan) + 12px); bottom: calc(var(--tepi-bawah) + 144px); }
+}
 .pakai-sentuh .genang-kata { bottom: calc(100% + 8px); }
 .pakai-sentuh .genang-batas span { left: 50%; width: max-content; max-width: 60vw; transform: translateX(-50%); }
 
 @media (max-width: 700px) {
-  .atas-baris { gap: 6px; font-size: 14px; }
-  .atas-baris p { padding: 4px 8px; }
-  .atas-baris .tombol { padding-inline: 12px; }
+  .atas { grid-template-columns: minmax(0, 1fr) auto; gap: 14px 8px; }
+  .atas-tengah { grid-row: 2; grid-column: 1 / -1; gap: 14px; padding-top: 12px; }
+  .atas-kiri { display: flex; align-items: center; gap: 8px; }
+  .jam { flex: none; flex-direction: column; gap: 0; padding: 4px 10px; }
+  .jam b { font-size: 21px; }
+  .jam span { font-size: 13px; line-height: 1.25; white-space: nowrap; }
+  .poin { flex-wrap: wrap; gap: 0 5px; padding: 0; font-size: 14px; }
+  .poin b { font-size: 25px; line-height: 1.1; }
+  .poin i { font-size: 16px; }
+  .rute { margin-right: 14px; }
+  .tujuan { display: none; }
   .titik .wajah { width: 30px; }
-  .titik.saya .wajah { width: 38px; }
-  .spanduk { padding-inline: 20px; }
-  .spanduk span { font-size: 15px; }
+  .titik.saya .wajah { width: 36px; }
+  .tempat { gap: 8px; max-width: 100%; padding-inline: 12px; font-size: 14px; }
+  .tempat span { overflow: hidden; font-size: 13px; text-overflow: ellipsis; }
+  .nama-jalan { top: 21%; }
+  .nama-jalan .rambu { padding: 14px 22px 16px; }
+  .nama-jalan span { font-size: 15px; }
+  .kabar-lapis { top: calc(var(--tepi-atas) + 134px); }
+  .hud.ramai .atas-tengah { gap: 32px; }
+  #ui:has(.hud.ramai) .kabar-lapis { top: calc(var(--tepi-atas) + 154px); }
   .label { font-size: 14px; }
-  .belok { width: 74px; }
-  .aksi { width: 112px; height: 112px; }
+  .setir-alas { width: 176px; }
 }
 @media (max-height: 500px) {
-  .atas { gap: 10px; }
-  .kabar-lapis { top: calc(var(--tepi-atas) + 74px); }
+  .kabar-lapis { top: calc(var(--tepi-atas) + 104px); }
+  .nama-jalan { top: 20%; }
   .sentuh-kiri { display: flex; flex-direction: row-reverse; align-items: flex-end; gap: 12px; }
   .sentuh-baris { flex-direction: column; }
 }

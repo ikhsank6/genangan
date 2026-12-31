@@ -1,104 +1,72 @@
-import * as THREE from "three";
-import { colorHex, SHIELD, styleFor, VEHICLES, type VehicleType } from "../shared/config.ts";
-import { clamp, groundY, headingAt, localToWorld, rampAt, RAMPS, toRoute, waterRise } from "../shared/map.ts";
+import { SHIELD, styleFor, VEHICLES, type VehicleType } from "../shared/config.ts";
+import { clamp, groundY, localToWorld, toRoute, waterRise, wrapAngle } from "../shared/map.ts";
 import type { PlayerView, RideMode } from "../shared/state.ts";
 import { damp } from "./camera.ts";
-import type { AvatarView, Expression, Fx, MakeAvatar } from "./contracts.ts";
+import type { Expression } from "./contracts.ts";
+import type { Efek } from "./jalan/efek.ts";
+import { lukis, PENDAR, pantul } from "./jalan/gambar.ts";
+import { bayangan, type Isi, type Suasana } from "./jalan/isi.ts";
+import type { Kamera } from "./jalan/kamera.ts";
 import { ride, Track } from "./predict.ts";
-import { PUSH, SEAT } from "./world/avatar.ts";
-import { makeBubble } from "./world/props.ts";
-import { makeVehicle, type VehicleModel } from "./world/vehicles.ts";
-import type { World } from "./world/world.ts";
 
 const BOAT_DRAFT = 0.2;
+/** Tinggi bak ojek gerobak. */
+const BAK = 0.5;
 /** Mesin mulai batuk sebelum mogok, supaya pemain sempat menepi. */
 export const COUGH_AT = 65;
-/** Gelembung kresek di sekitar mesin: tinggi, depan, jari-jari. */
-const BUBBLE: Record<VehicleType, readonly [number, number, number]> = {
-  motor: [0.45, -0.35, 0.62], suv: [0.75, 1.5, 1.15], gerobak: [0.5, 0, 0.9], perahu: [0.3, 0, 0.9]
-};
-const AXLE: Record<VehicleType, number> = { motor: 0.65, suv: 1.4, gerobak: 0.8, perahu: 1.2 };
+/** Kantong kresek yang membungkus knalpot: ke kanan dari as kendaraan, tinggi dari roda, dan besarnya. */
+const KRESEK: Partial<Record<VehicleType, readonly [number, number, number]>> = { motor: [0.3, 0.12, 0.75], suv: [0.62, 0.22, 0.95] };
+/** Tinggi kepala di atas roda: yang mendorong berdiri, yang lain duduk. */
+const HEAD: Record<VehicleType, number> = { motor: 1.95, suv: 2.15, gerobak: 2.05, perahu: 1.7 };
+/** Meter yang ditempuh dalam satu putaran langkah pendorong gerobak. */
+const STRIDE = 2.1;
 
-export interface Surroundings { world: World; fx: Fx; elapsed: number; time: number; dt: number; talking: boolean }
+export interface Surroundings { fx: Efek; elapsed: number; time: number; dt: number }
 /** Bagian keadaan yang untuk pemain sendiri diambil dari tebakan. */
-export interface Condition { mode: RideMode; wet: number; shield: number }
+export interface Condition { mode: RideMode; wet: number; shield: number; haul: number }
 
-const spot = new THREE.Vector3();
-
-/** Satu pemain di jalan: kendaraan, tokohnya, dan semua yang menempel padanya. */
-export class Rider {
+/** Satu pemain di jalan: geraknya, suasana hatinya, dan gambarnya. */
+export class Rider implements Isi {
   readonly track = new Track();
   readonly at = ride();
+  s = 0;
   /** Tinggi kendaraan yang tergambar, di dunia. */
   y = NaN;
   mood: Expression = "biasa";
   say = "";
   sayFor = 0;
-  wave = 0;
   happyFor = 0;
-  /** Sisa detik gelembung kresek. */
+  /** Sisa detik mesin terlindung kresek. */
   sealed = 0;
+  /** Sisa detik di atas ojek gerobak. */
+  haul = 0;
   /** Ketukan bantuan membuat kendaraannya bergoyang sebentar. */
   jolt = 0;
-  private pitch = 0;
   private roll = 0;
+  private steer = 0;
   private smokeIn = 0;
   private splashIn = 0;
   private stalledFor = 0;
-  /** Tinggi kepala dari akar tokoh: lebih rendah saat duduk. */
-  private head = 1.2;
-  private hue = "";
-  private body = "";
-  private avatar: AvatarView | null = null;
-  private model: VehicleModel | null = null;
-  private readonly bubble = makeBubble();
-  private readonly root = new THREE.Group();
+  private gone = 0;
+  private type: VehicleType = "motor";
+  private style = 0;
+  private color = "";
+  private away = false;
+  private dark = false;
 
-  constructor(private readonly scene: THREE.Scene, private readonly makeAvatar: MakeAvatar) {
-    this.bubble.visible = false;
-    this.root.add(this.bubble);
-    scene.add(this.root);
-  }
-
-  /** Mengganti rupa kalau warna atau kendaraannya berubah. */
   dress(p: PlayerView): void {
-    if (p.color !== this.hue) {
-      this.hue = p.color;
-      this.undress();
-      this.avatar = this.makeAvatar(colorHex(p.color));
-      this.root.add(this.avatar.root);
-    }
-    const style = styleFor(p.pick, p.style);
-    const key = `${p.pick}:${style}`;
-    if (key === this.body) return;
-    this.body = key;
-    if (this.model) this.root.remove(this.model.root);
-    this.model = makeVehicle(p.pick, style);
-    this.model.root.rotation.order = "YXZ";
-    if (p.pick === "suv") for (const w of this.model.wheels) w.rotation.order = "YXZ";
-    this.root.add(this.model.root);
-  }
-  private undress(): void {
-    if (!this.avatar) return;
-    this.root.remove(this.avatar.root);
-    this.avatar.dispose();
-    this.avatar = null;
-  }
-  dispose(): void {
-    this.undress();
-    this.scene.remove(this.root);
-  }
-  set visible(on: boolean) {
-    this.root.visible = on;
+    this.type = p.pick;
+    this.style = styleFor(p.pick, p.style);
+    this.color = p.color;
+    this.away = p.status === "putus" || p.status === "memuat";
   }
 
   /** Titik di atas kepala. */
-  top(out: THREE.Vector3): THREE.Vector3 {
-    const { x, y, z } = this.avatar?.root.position ?? this.root.position;
-    return out.set(x, y + this.head, z);
+  top(): { x: number; y: number; z: number } {
+    return { x: this.at.x, y: this.y + HEAD[this.type], z: this.at.z };
   }
   /** Cipratan di kedua sisi badan. */
-  splash(fx: Fx, type: VehicleType, elapsed: number, strength: number, along = 0): void {
+  splash(fx: Efek, type: VehicleType, elapsed: number, strength: number, along = 0): void {
     const water = waterRise(toRoute(this.at.x, this.at.z).s, elapsed);
     for (const side of [-1, 1]) {
       const p = localToWorld(this.at, side * VEHICLES[type].halfW, along);
@@ -111,42 +79,28 @@ export class Rider {
     return Math.max(0, waterRise(r.s, elapsed) - groundY(r.s, r.d) - this.at.y);
   }
 
-  draw(p: PlayerView, now: Condition, e: Surroundings): void {
-    const { at, model, avatar } = this;
-    if (!avatar || !model) return;
+  /** Menghitung tinggi, miring, dan percikannya. */
+  update(now: Condition, e: Surroundings): void {
+    const { at, type } = this;
     const { dt, time, elapsed } = e;
-    const type = p.pick;
     const here = toRoute(at.x, at.z);
     const water = waterRise(here.s, elapsed);
     const ground = groundY(here.s, here.d);
-    const ramp = rampAt(here.s, here.d);
     const stalled = now.mode === "mogok";
     const stuck = now.mode === "nyangkut";
-    const flying = at.y > ramp + 0.12 && Math.abs(at.vy) > 0.25;
     const pace = Math.abs(at.speed);
+    this.haul = now.haul;
+    this.dark = stalled;
+    this.s = here.s;
+    this.gone += at.speed * dt;
 
-    const slope = (lz: number): number => {
-      const q = localToWorld(at, 0, lz);
-      const r = toRoute(q.x, q.z);
-      return groundY(r.s, r.d);
-    };
     const floating = type === "perahu" && water - BOAT_DRAFT > ground;
-    let y = floating ? Math.max(ground + at.y, water - BOAT_DRAFT + at.y * 0.6) : ground + at.y;
-    let pitch = 0;
-    if (flying) pitch = -Math.atan2(at.vy, Math.max(3, pace)) * 0.6 * Math.sign(at.speed || 1);
-    else if (ramp > 0) {
-      const r = RAMPS.find((q) => here.s >= q.s && here.s <= q.s + q.len && Math.abs(here.d - q.d) <= q.halfW)!;
-      pitch = -Math.atan2(r.h, r.len) * Math.cos(at.yaw - headingAt(here.s));
-    } else if (!floating && at.y < 0.05) pitch = -Math.atan2(slope(AXLE[type]) - slope(-AXLE[type]), AXLE[type] * 2);
-    let roll = at.steer * clamp(pace / 7, 0, 1) * (type === "motor" ? 0.36 : -0.05);
-    if (floating && !flying) {
-      y += Math.sin(time * 1.7 + at.x) * 0.025;
-      pitch += Math.sin(time * 1.3 + at.z) * 0.02;
-    }
+    let y = floating ? Math.max(ground + at.y, water - BOAT_DRAFT + at.y * 0.6) + Math.sin(time * 1.7 + at.x) * 0.025 : ground + at.y;
+    if (now.haul > 0) y = ground + BAK + Math.sin(time * 5) * 0.012;
+    let roll = at.steer * clamp(pace / 7, 0, 1) * (type === "motor" && now.haul <= 0 ? 0.16 : -0.03);
     if (stuck) {
-      pitch += 0.17;
-      roll += Math.sin(time * 26) * 0.03;
-      y -= 0.12;
+      roll += 0.09 + Math.sin(time * 26) * 0.03;
+      y -= 0.16;
     }
     if (stalled && type === "motor") roll -= 0.07;
     const coughing = VEHICLES[type].limit !== null && !stalled && now.wet > COUGH_AT;
@@ -155,82 +109,104 @@ export class Rider {
     roll += Math.sin(time * 38) * this.jolt * 0.25;
     if (Number.isNaN(this.y) || Math.abs(y - this.y) > 3) {
       this.y = y;
-      this.pitch = pitch;
       this.roll = roll;
     }
-    // Di udara dan di papan tingginya hampir persis, di jalan diredam supaya tidak bergetar.
-    this.y += (y - this.y) * damp(at.y > 0.02 ? 45 : 20, dt);
-    this.pitch += (pitch - this.pitch) * damp(12, dt);
+    // Sentakan polisi tidur diikuti hampir persis, selain itu diredam supaya tidak bergetar.
+    this.y += (y - this.y) * damp(at.y > 0.02 ? 45 : 18, dt);
     this.roll += (roll - this.roll) * damp(11, dt);
-    model.root.position.set(at.x, this.y, at.z);
-    model.root.rotation.set(this.pitch, at.yaw, this.roll);
-    model.root.updateMatrixWorld(true);
+    this.steer += (at.steer * clamp(pace / 3, 0, 1) - this.steer) * damp(14, dt);
 
-    const turn = at.steer * -0.45;
-    if (model.steer) model.steer.rotation.y = turn;
-    model.wheels.forEach((w, i) => {
-      w.rotation.x = (w.rotation.x + (at.speed / model.wheelRadius) * dt) % (Math.PI * 2);
-      if (type === "suv" && i < 2) w.rotation.y = turn;
-    });
-
-    this.wrap(type, now.shield, model, e);
-    this.lights(type, stalled, coughing, model, e);
-    this.smoke(type, stalled, coughing, e);
+    this.sealed = now.haul > 0 ? 0 : now.shield > SHIELD.started + 0.1 ? now.shield : Math.min(now.shield, Math.max(0, this.sealed - dt));
+    this.smoke(stalled, coughing, e);
     this.stalledFor = stalled ? this.stalledFor + dt : 0;
     this.splashIn -= dt;
-    if (!flying && at.y < 0.1 && water - ground > 0.04 && pace > 2.2 && this.splashIn <= 0) {
-      this.splashIn = 0.14;
-      this.splash(e.fx, type, elapsed, clamp(pace / 9, 0.2, 0.9), AXLE[type] * Math.sign(at.speed));
+    if (at.y < 0.1 && water - ground > 0.04 && pace > 2.2 && this.splashIn <= 0) {
+      this.splashIn = 0.1;
+      this.splash(e.fx, type, elapsed, clamp(pace / 9, 0.2, 0.9), -VEHICLES[type].halfL * 0.6);
     }
 
     this.happyFor = Math.max(0, this.happyFor - dt);
     this.sayFor = Math.max(0, this.sayFor - dt);
-    this.wave = Math.max(0, this.wave - dt);
     if (stalled) this.mood = this.stalledFor > 5 ? "capek" : "panik";
     else if (stuck || coughing) this.mood = "panik";
-    else this.mood = this.happyFor > 0 || (flying && at.y > 0.5) ? "senang" : "biasa";
-
-    const { root } = avatar;
-    const place = stalled ? PUSH[type] : SEAT[type];
-    // Pendorong gerobak berdiri di jalan juga saat melaju.
-    const standing = place[1] === 0;
-    this.head = standing ? 2.05 : 1.2;
-    root.position.copy(model.root.localToWorld(spot.set(...place)));
-    root.quaternion.copy(model.root.quaternion);
-    avatar.update({
-      act: stalled ? "dorong" : "naik", riding: type, speed: at.speed, steer: at.steer, air: flying ? at.y - ramp : 0, depth: standing ? Math.max(0, water - root.position.y) : 0, expression: this.mood, talking: e.talking,
-      flair: 0, wave: this.wave, wind: clamp(0.25 + e.world.rainLevel * 0.4 + pace * 0.06, 0, 1), ghost: p.status === "putus" ? 1 : p.status === "memuat" ? 2 : 0
-    }, dt, time);
+    else this.mood = this.happyFor > 0 || now.haul > 0 ? "senang" : "biasa";
   }
 
-  /** Gelembung kresek. Kebal sesudah hidup atau lepas dari lubang lebih singkat dan tidak digambar. */
-  private wrap(type: VehicleType, shield: number, model: VehicleModel, e: Surroundings): void {
-    this.sealed = shield > SHIELD.started + 0.1 ? shield : Math.min(shield, Math.max(0, this.sealed - e.dt));
-    // Berkedip di dua detik terakhir.
-    this.bubble.visible = this.sealed > 0 && (this.sealed > 2 || Math.sin(e.time * 18) > -0.2);
-    if (!this.bubble.visible) return;
-    const [up, ahead, size] = BUBBLE[type];
-    this.bubble.position.copy(model.root.localToWorld(spot.set(0, up, ahead)));
-    this.bubble.quaternion.copy(model.root.quaternion);
-    this.bubble.scale.set(type === "motor" ? size * 0.75 : size, size * 0.85, size);
-  }
-
-  private lights(type: VehicleType, stalled: boolean, coughing: boolean, model: VehicleModel, e: Surroundings): void {
-    const lamp = model.headlight;
-    if (!lamp || stalled) return;
-    const f = localToWorld(this.at, lamp.x, lamp.z + 2.2);
-    e.world.moving.push({ x: f.x, y: this.y + lamp.y, z: f.z, color: 0xfff0c8, power: type === "suv" ? 2 : 1.6, flicker: coughing ? 1 : 0 });
-    if (Math.abs(this.at.speed) > 0.5) return;
-    const b = localToWorld(this.at, 0, -VEHICLES[type].halfL - 0.3);
-    e.world.moving.push({ x: b.x, y: this.y + 0.7, z: b.z, color: 0xff3524, power: 1, flicker: 0 });
-  }
-
-  private smoke(type: VehicleType, stalled: boolean, coughing: boolean, e: Surroundings): void {
+  private smoke(stalled: boolean, coughing: boolean, e: Surroundings): void {
     this.smokeIn -= e.dt;
     if (this.smokeIn > 0 || (!stalled && !coughing)) return;
     this.smokeIn = coughing ? 0.28 : this.stalledFor < 6 ? 0.45 : 1.8;
-    const big = type === "suv";
-    const p = coughing ? localToWorld(this.at, -0.2, -VEHICLES[type].halfL) : localToWorld(this.at, 0, big ? 1.5 : -0.2);
+    const big = this.type === "suv";
+    const p = coughing ? localToWorld(this.at, -0.2, -VEHICLES[this.type].halfL) : localToWorld(this.at, 0, big ? 1.5 : -0.2);
     e.fx.smoke(p.x, this.y + (coughing ? 0.4 : big ? 1.15 : 0.8), p.z, coughing ? "putih" : "hitam");
+  }
+
+  private cell(time: number): { nama: string; balik: boolean } {
+    const { type, style, color, steer } = this;
+    const lean = Math.abs(steer) > 0.4 && this.haul <= 0 ? 1 : 0;
+    if (type === "motor") return { nama: `motor:${style}:${color}:${lean}`, balik: lean === 1 && steer < 0 };
+    if (type === "suv") return { nama: `suv:${style}:${lean}`, balik: lean === 1 && steer < 0 };
+    if (type === "gerobak") return { nama: `gerobak:0:${color}:${((Math.floor((this.gone / STRIDE) * 4) % 4) + 4) % 4}`, balik: false };
+    return { nama: `perahu:0:${color}:${Math.abs(this.at.speed) > 0.5 ? Math.floor(time * 2.4) % 3 : 0}`, balik: false };
+  }
+
+  lukis(g: CanvasRenderingContext2D, k: Kamera, _jarak: number, e: Suasana): void {
+    const { at, type } = this;
+    if (Number.isNaN(this.y)) return;
+    const { halfW, halfL } = VEHICLES[type];
+    const r = toRoute(at.x, at.z);
+    const ground = groundY(r.s, r.d);
+    const air = waterRise(r.s, e.elapsed);
+    const alas = Math.max(ground, air);
+    const pekat = this.away ? 0.45 : 1;
+    const turun = clamp(1 - at.y * 0.5, 0.35, 1);
+    bayangan(g, k, at.x, alas + (at.y > 1 ? at.y : 0), at.z, halfW * 2, halfL * 2, 0.85 * turun * pekat);
+    if (!this.dark && type !== "gerobak" && type !== "perahu") this.beam(g, k, alas);
+    const { nama, balik } = this.cell(e.waktu);
+    const terapung = type === "perahu";
+    if (air > ground && at.y < 0.5) pantul(g, k, nama, at.x, this.y, at.z, air, balik, 0.24 * pekat);
+    const nyala = !this.dark && pekat === 1 && Math.abs(wrapAngle(at.yaw - k.yaw)) < 1.2;
+    const rem = nyala ? (at.speed < 1 ? 1 : 0.6) : 0;
+    const maju = lukis(g, k, nama, at.x, this.y, at.z, { balik, air: terapung ? undefined : air, pekat, miring: this.roll, rem });
+    if (!maju) return;
+    if (this.haul > 0) lukis(g, k, `angkut:${Math.floor(e.waktu * 2.6) % 2}`, at.x, ground, at.z, { air, pekat });
+    else if (air > ground + 0.03 && at.y < 0.15) this.foam(g, k, air, maju);
+    if (this.sealed > 0 && (this.sealed > 2 || Math.sin(e.waktu * 18) > -0.2)) this.bungkus(g, k, air, pekat);
+  }
+
+  /** Cahaya lampu depan di jalan. */
+  private beam(g: CanvasRenderingContext2D, k: Kamera, y: number): void {
+    const p = localToWorld(this.at, 0, VEHICLES[this.type].halfL + 4.2);
+    const maju = k.maju(p.x, p.z);
+    if (maju < 2) return;
+    const m = k.f / maju;
+    const h = (m * (k.y - y) * 7) / maju;
+    const w = m * (this.type === "suv" ? 4.6 : 3.4);
+    g.globalCompositeOperation = "lighter";
+    g.globalAlpha = 0.42;
+    g.drawImage(PENDAR.kuning, k.px(k.kanan(p.x, p.z), maju) - w / 2, k.py(y, maju) - h / 2, w, h);
+    g.globalAlpha = 1;
+    g.globalCompositeOperation = "source-over";
+  }
+  /** Buih di garis air dan jejak di belakangnya. */
+  private foam(g: CanvasRenderingContext2D, k: Kamera, air: number, maju: number): void {
+    const m = k.f / maju;
+    const kuat = clamp(Math.abs(this.at.speed) / 7, 0.15, 1);
+    const { halfW } = VEHICLES[this.type];
+    const sx = k.px(k.kanan(this.at.x, this.at.z), k.maju(this.at.x, this.at.z));
+    const sy = k.py(air, maju);
+    g.globalAlpha = 0.75 * kuat;
+    for (const side of [-1, 1]) {
+      const w = m * (0.5 + kuat * 0.7);
+      g.drawImage(PENDAR.buih, sx + side * m * halfW * 0.95 - w / 2, sy - m * 0.09, w, m * 0.24);
+    }
+    g.globalAlpha = 1;
+  }
+  private bungkus(g: CanvasRenderingContext2D, k: Kamera, air: number, pekat: number): void {
+    const letak = KRESEK[this.type];
+    if (!letak) return;
+    const [kanan, naik, besar] = letak;
+    const p = localToWorld(this.at, -kanan, -VEHICLES[this.type].halfL * 0.85);
+    lukis(g, k, "kresek", p.x, Math.max(this.y + naik, air - 0.05), p.z, { besar, pekat });
   }
 }

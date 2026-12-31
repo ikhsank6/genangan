@@ -1,7 +1,8 @@
-import { DT, HOLES, ITEM_REACH, RIDE, SHIELD, VEHICLES, WET, type VehicleSpec, type VehicleType } from "./config.ts";
+import { ANGKUT, CAT_REACH, DT, HOLES, ITEM_REACH, OMBAK, RIDE, SHIELD, TRUK, VEHICLES, WET, type ItemKind, type VehicleSpec, type VehicleType } from "./config.ts";
 import {
-  BUMPS, clamp, currentAt, depthAt, distanceToBox, headingAt, lerp, OBSTACLE_BOXES, OBSTACLES, rampAt, roadEdge, S_MAX, S_MIN, toRoute, toWorld, worldToLocal, wrapAngle
+  BUMPS, clamp, currentAt, depthAt, distanceToBox, headingAt, lerp, OBSTACLE_BOXES, roadEdge, S_MAX, S_MIN, toRoute, toWorld, worldToLocal, wrapAngle, type Box
 } from "./map.ts";
+import { trucksAt, waveCrossed } from "./ombak.ts";
 import type { RideEvent, RideMode } from "./state.ts";
 
 /** Satu kendaraan. Dihitung dengan fungsi yang sama di server dan di prediksi klien. */
@@ -10,19 +11,21 @@ export interface RideBody {
   /** Tinggi roda di atas jalan dan laju naiknya. */
   y: number; vy: number;
   mode: RideMode; wet: number; hold: number; shield: number;
+  /** Sisa detik di atas ojek gerobak. */
+  haul: number;
 }
-export interface RideInput { throttle: number; steer: number; jump: boolean }
+export interface RideInput { throttle: number; steer: number }
 export interface Point { x: number; z: number }
 export interface RideWorld {
   elapsedMs: number;
   holes: readonly Point[];
   trash: readonly Point[];
   /** Kendaraan lain. Setengah dorongan: yang lain menanggung sisanya di gilirannya. */
-  others: readonly { x: number; z: number; yaw: number; y: number; pick: VehicleType }[];
+  others: readonly { x: number; z: number; yaw: number; pick: VehicleType }[];
 }
 
 export const newRide = (x: number, z: number, yaw: number): RideBody =>
-  ({ x, z, yaw, speed: 0, steer: 0, y: 0, vy: 0, mode: "jalan", wet: 0, hold: 0, shield: 0 });
+  ({ x, z, yaw, speed: 0, steer: 0, y: 0, vy: 0, mode: "jalan", wet: 0, hold: 0, shield: 0, haul: 0 });
 
 /** Laju tertinggi pada kedalaman ini, m/s. */
 export function topSpeed(type: VehicleType, depth: number): number {
@@ -41,50 +44,11 @@ const spots = new Map<VehicleType, readonly number[]>(
   })
 );
 
-/** Barisan tiap rintangan: as barisnya, dan lebar kosong di kiri dan kanannya sampai baris lain atau tepi jalan. */
-const ROWS = OBSTACLES.map((o) => {
-  const row = o.macet ? OBSTACLES.filter((q) => q.macet && Math.abs(q.d - o.d) < 0.5 && Math.abs(q.s - o.s) < 30) : [o];
-  const room = (side: -1 | 1): number => Math.min(...row.map((r) => {
-    const gaps = OBSTACLES.filter((q) => !row.includes(q) && side * (q.d - r.d) > 0 && Math.abs(q.s - r.s) < q.halfL + r.halfL).map((q) => side * (q.d - r.d) - q.halfW - r.halfW);
-    return Math.min(roadEdge(r.s, side) - side * r.d - r.halfW, ...gaps);
-  }));
-  return { d: row.reduce((n, r) => n + r.d, 0) / row.length, left: room(-1), right: room(1) };
-});
-/** Jarak antarmobil di antrean yang tidak boleh dimasuki dari atas. */
-const BUMPER = 1.2;
-
-/** Permukaan tertinggi di bawah roda: jalan, papan, atau atap mobil yang sudah setinggi roda. */
-function surfaceAt(b: RideBody, s: number, d: number): number {
-  let top = rampAt(s, d);
-  for (let i = 0; i < OBSTACLES.length; i++) {
-    const box = OBSTACLE_BOXES[i];
-    if (b.y < OBSTACLES[i].h - 0.3 || Math.abs(box.x - b.x) > 8 || Math.abs(box.z - b.z) > 8) continue;
-    const { lx, lz } = worldToLocal(box, b.x, b.z);
-    if (Math.abs(lx) < box.halfW + 0.15 && Math.abs(lz) < box.halfL + 0.3) top = Math.max(top, OBSTACLES[i].h);
-  }
-  return top;
-}
-
 /** Menahan badan di luar rintangan. Mengembalikan seberapa keras benturannya, 0..1. */
 function hitBoxes(b: RideBody, type: VehicleType, spec: VehicleSpec): number {
   let hit = 0;
-  for (let i = 0; i < OBSTACLES.length; i++) {
-    const box = OBSTACLE_BOXES[i];
-    if (b.y >= OBSTACLES[i].h - 0.3 || Math.abs(box.x - b.x) > 12 || Math.abs(box.z - b.z) > 12) continue;
-    if (b.y > 0.3) {
-      // Yang jatuh dari atap digeser ke sisi yang muat, supaya tidak terjepit di antara dua mobil.
-      const { lx, lz } = worldToLocal(box, b.x, b.z);
-      if (Math.abs(lx) > box.halfW + spec.halfW || Math.abs(lz) > box.halfL + (OBSTACLES[i].macet ? BUMPER : spec.halfL)) continue;
-      const row = ROWS[i];
-      const need = spec.halfW * 2 + 0.1;
-      const near = toRoute(b.x, b.z).d < row.d;
-      const left = near ? row.left > need || row.left > row.right : row.right <= need && row.left > row.right;
-      const out = (left ? 1 : -1) * (box.halfW + spec.halfW + 0.05) - lx;
-      const step = clamp(out, -0.25, 0.25);
-      b.x += Math.cos(box.yaw) * step;
-      b.z -= Math.sin(box.yaw) * step;
-      continue;
-    }
+  for (const box of OBSTACLE_BOXES) {
+    if (Math.abs(box.x - b.x) > 12 || Math.abs(box.z - b.z) > 12) continue;
     for (const along of spots.get(type)!) {
       const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
       const { lx, lz } = worldToLocal(box, b.x + fx * along, b.z + fz * along);
@@ -127,7 +91,37 @@ function keepOnRoad(b: RideBody, spec: VehicleSpec): boolean {
   return true;
 }
 
-/** Kedalaman di roda, sudah dikurangi tinggi lompatan. */
+/** Celah antara badan kendaraan dan kotak rintangan, meter. 0 = bersentuhan. */
+export function gapTo(b: RideBody, type: VehicleType, box: Box): number {
+  const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+  let gap = Infinity;
+  for (const along of spots.get(type)!) gap = Math.min(gap, distanceToBox(box, b.x + fx * along, b.z + fz * along));
+  return Math.max(0, gap - VEHICLES[type].halfW);
+}
+
+/** Lubang ini berada tepat di bawah badan kendaraan. */
+export function overHole(b: RideBody, type: VehicleType, h: Point): boolean {
+  const { halfW, halfL } = VEHICLES[type];
+  const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+  const dx = h.x - b.x, dz = h.z - b.z;
+  const along = clamp(dx * fx + dz * fz, -halfL, halfL);
+  return Math.hypot(dx - fx * along, dz - fz * along) <= HOLES.radius + halfW * 0.6;
+}
+
+/** Truk tidak bisa ditembus: airnya mendorong ke kiri sebelum bempernya sampai. */
+function shoved(b: RideBody, spec: VehicleSpec, at: { s: number; d: number }, elapsedMs: number, dt: number): void {
+  if (at.s < TRUK.to - 10 || at.s > TRUK.from + 10) return;
+  for (const t of trucksAt(elapsedMs)) {
+    const ahead = t.s - at.s;
+    const over = TRUK.halfW + spec.halfW + 0.1 - Math.abs(at.d - t.d);
+    if (!t.onRoad || over <= 0 || ahead > TRUK.halfL + spec.halfL + TRUK.shove || ahead < -TRUK.halfL - spec.halfL) continue;
+    const step = Math.min(TRUK.push * dt, TRUK.halfW + spec.halfW + 0.1 + at.d - t.d);
+    b.x += Math.cos(headingAt(at.s)) * step;
+    b.z -= Math.sin(headingAt(at.s)) * step;
+  }
+}
+
+/** Kedalaman di roda, sudah dikurangi tinggi roda. */
 export function depthUnder(b: RideBody, elapsedMs: number): number {
   const { s, d } = toRoute(b.x, b.z);
   return Math.max(0, depthAt(s, d, elapsedMs) - b.y);
@@ -136,10 +130,15 @@ export function depthUnder(b: RideBody, elapsedMs: number): number {
 export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: RideWorld, emit: (e: RideEvent) => void = () => undefined, dt = DT): void {
   const spec = VEHICLES[type];
   const at = toRoute(b.x, b.z);
-  const ground = surfaceAt(b, at.s, at.d);
-  const grounded = b.y <= ground + 0.02;
+  const grounded = b.y <= 0.02;
   const depth = Math.max(0, depthAt(at.s, at.d, w.elapsedMs) - b.y);
   b.shield = Math.max(0, b.shield - dt);
+  if (b.haul > 0) {
+    b.haul = Math.max(0, b.haul - dt);
+    if (input.throttle < 0 && b.haul < ANGKUT.seconds - 0.5) b.haul = 0;
+    b.shield = Math.max(b.shield, b.haul);
+  }
+  const hauled = b.haul > 0;
 
   if (b.mode === "nyangkut") {
     b.speed = 0;
@@ -158,7 +157,7 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
   const stalled = b.mode === "mogok";
   const inTrash = (): boolean => w.trash.some((t) => Math.hypot(t.x - b.x, t.z - b.z) < RIDE.trashRadius + spec.halfW);
   const trash = grounded && inTrash();
-  const top = (stalled ? spec.push : topSpeed(type, depth)) * (trash ? RIDE.trash : 1);
+  const top = (stalled ? spec.push : hauled ? ANGKUT.laju : topSpeed(type, depth)) * (trash && !hauled ? RIDE.trash : 1);
   const goal = gas >= 0 ? gas * top : b.speed > 0.4 ? 0 : gas * Math.min(RIDE.reverse, top);
   const rate = !grounded ? 0.6 : gas < 0 && b.speed > 0.4 ? RIDE.brake : Math.abs(goal) > Math.abs(b.speed) ? spec.accel : RIDE.coast + depth * 3 + (b.speed > top ? 4 : 0);
   b.speed += clamp(goal - b.speed, -rate * dt, rate * dt);
@@ -181,7 +180,6 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
 
   // Benturan.
   for (const o of w.others) {
-    if (Math.abs(o.y - b.y) > 1) continue;
     const gap = VEHICLES[o.pick];
     const { lx, lz } = worldToLocal(o, b.x, b.z);
     const px = gap.halfW + spec.halfW + 0.1 - Math.abs(lx);
@@ -193,6 +191,7 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
     b.x += cos * side + sin * ahead;
     b.z += -sin * side + cos * ahead;
   }
+  shoved(b, spec, at, w.elapsedMs, dt);
   const hit = hitBoxes(b, type, spec);
   if (hit > 0.75) {
     if (Math.abs(b.speed) > 1.5) emit("tabrak");
@@ -202,41 +201,34 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
 
   if (grounded && !trash && Math.abs(b.speed) > 1 && inTrash()) emit("sampah");
 
-  // Naik turun: papan, atap, polisi tidur, dan lompatan.
+  // Sentakan kecil dari polisi tidur dan lubang.
   const now = toRoute(b.x, b.z);
-  const floor = surfaceAt(b, now.s, now.d);
-  if (grounded) {
-    b.vy = clamp((floor - b.y) / dt, 0, 4);
-    b.y = Math.max(b.y, floor);
-    if (floor < 0.05 && BUMPS.some((s) => (at.s - s) * (now.s - s) <= 0 && at.s !== now.s) && Math.abs(b.speed) > 2) {
-      b.vy = Math.max(b.vy, RIDE.bump * (Math.abs(b.speed) / 7));
-      b.y = Math.max(b.y, 0.03);
-      emit("polisiTidur");
-    }
-    if (input.jump && !stalled) {
-      b.vy = b.vy * 0.6 + spec.jump;
-      b.y += 0.03;
-      emit("lompat");
-    }
+  if (grounded && BUMPS.some((s) => (at.s - s) * (now.s - s) <= 0 && at.s !== now.s) && Math.abs(b.speed) > 2) {
+    b.vy = Math.max(b.vy, RIDE.bump * (Math.abs(b.speed) / 7));
+    b.y = Math.max(b.y, 0.03);
+    emit("polisiTidur");
   }
-  // Di papan, `vy` menyimpan laju menanjak yang baru lepas di ujungnya.
-  if (b.y > floor + 0.02) {
+  if (b.y > 0) {
     b.vy -= RIDE.gravity * dt;
-    b.y += b.vy * dt;
-    if (b.y <= floor) {
-      if (b.vy < -1.5) emit("mendarat");
-      b.y = floor;
-      b.vy = 0;
+    b.y = Math.max(0, b.y + b.vy * dt);
+    if (b.y === 0) b.vy = 0;
+  }
+
+  // Ombak truk.
+  if (b.mode === "jalan" && b.shield <= 0 && waveCrossed(at, now, w.elapsedMs, dt * 1000)) {
+    if (Math.abs(b.speed) < OMBAK.calm) emit("lolos");
+    else {
+      emit("ombak");
+      b.speed *= OMBAK.slow;
+      if (spec.limit !== null) b.wet = Math.min(100, b.wet + OMBAK.wet);
+      if (b.wet >= 100) { b.mode = "mogok"; emit("mogok"); }
     }
   }
 
   // Lubang.
-  if (b.y < 0.12 && b.shield <= 0) {
-    const fx = Math.sin(b.yaw), fz = Math.cos(b.yaw);
+  if (b.shield <= 0) {
     for (const h of w.holes) {
-      const dx = h.x - b.x, dz = h.z - b.z;
-      const along = clamp(dx * fx + dz * fz, -spec.halfL, spec.halfL);
-      if (Math.hypot(dx - fx * along, dz - fz * along) > HOLES.radius + spec.halfW * 0.6) continue;
+      if (!overHole(b, type, h)) continue;
       b.hold = HOLES.seconds;
       b.speed = 0;
       if (spec.limit !== null) b.wet = Math.min(100, b.wet + WET.hole);
@@ -249,7 +241,8 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
   // Basah.
   if (spec.limit === null) return;
   const over = Math.max(0, depthAt(now.s, now.d, w.elapsedMs) - b.y) - spec.limit;
-  if (stalled) {
+  if (hauled) b.wet = Math.max(0, b.wet - WET.dry * dt);
+  else if (b.mode === "mogok") {
     b.wet = Math.max(0, b.wet - WET.stalledDry * dt);
     if (b.wet <= WET.startBelow) startEngine(b);
   } else if (over > 0 && b.shield <= 0) {
@@ -258,11 +251,20 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
   } else if (over <= 0) b.wet = Math.max(0, b.wet - WET.dry * dt);
 }
 
-/** Benda terambil saat badan kendaraan menyentuhnya, di ketinggian yang sama. */
-export function canTake(b: RideBody, type: VehicleType, item: { x: number; z: number; y: number }): boolean {
-  const { halfW, halfL, height } = VEHICLES[type];
-  if (item.y < b.y - 0.4 || item.y > b.y + Math.max(1.3, height + 0.5)) return false;
-  return distanceToBox({ x: b.x, z: b.z, yaw: b.yaw, halfW: halfW * 0.7, halfL: halfL * 0.8 }, item.x, item.z) < ITEM_REACH;
+/** Benda terambil saat badan kendaraan menyentuhnya. Kucing di atap cukup didekati. */
+export function canTake(b: RideBody, type: VehicleType, item: { x: number; z: number; kind?: ItemKind }): boolean {
+  if (item.kind === "angkut" && type !== "motor") return false;
+  const { halfW, halfL } = VEHICLES[type];
+  return distanceToBox({ x: b.x, z: b.z, yaw: b.yaw, halfW: halfW * 0.7, halfL: halfL * 0.8 }, item.x, item.z) < (item.kind === "kucing" ? CAT_REACH : ITEM_REACH);
+}
+
+/** Naik ke ojek gerobak. Motor yang mogok ikut dihidupkan sambil diangkut. */
+export function board(b: RideBody): void {
+  b.haul = ANGKUT.seconds;
+  b.shield = Math.max(b.shield, ANGKUT.seconds);
+  if (b.mode !== "mogok") return;
+  b.wet = Math.min(b.wet, WET.startBelow);
+  b.mode = "jalan";
 }
 
 export function startEngine(b: RideBody): void {

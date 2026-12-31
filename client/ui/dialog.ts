@@ -14,7 +14,7 @@ export interface DialogOptions {
   onClose?: () => void;
 }
 
-const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),a[href],select,[tabindex="0"]';
+const FOCUSABLE = 'button:not([disabled]),input:not([disabled]),a[href],select,summary,[tabindex="0"]';
 
 /** Tumpukan dialog. Hanya yang paling atas menerima papan ketik, sisanya dan layar di belakangnya dibuat inert. */
 export class Dialogs {

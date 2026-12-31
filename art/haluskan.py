@@ -80,6 +80,9 @@ class Part:
 
 def bend_point(p: Vector, b: dict) -> Vector:
     x, y, z = p
+    # Truk dan bus: hanya kabinnya yang melengkung, baknya tetap lurus.
+    if z < b.get("dari", -99):
+        return p
     side = x / b["setengah"]
     over = max(0.0, abs(z) - b["mulai"]) / (b["panjang"] - b["mulai"])
     rise = min(y, b["tinggiAtap"]) - b["pinggang"]
@@ -96,11 +99,12 @@ def slice_for_bend(bm: bmesh.types.BMesh, b: dict) -> None:
     half = b["setengah"]
     cuts: list[tuple[int, float]] = []
     if hi[0] - lo[0] > 0.28:
-        cuts += [(0, half * k) for k in (-0.78, -0.5, 0.0, 0.5, 0.78)]
+        cuts += [(0, half * k / 8) for k in range(-7, 8)]
     if hi[1] - lo[1] > 0.3:
-        cuts += [(1, y) for y in (0.56, 0.74, 0.92)]
+        cuts += [(1, 0.38 + k * 0.09) for k in range(26)]
     if hi[2] - lo[2] > 0.45:
-        cuts += [(2, z) for z in (-1.95, -1.62, -1.2, 1.2, 1.62, 1.95)]
+        reach = b["panjang"] - b["mulai"]
+        cuts += [(2, s * (b["mulai"] + reach * k / 9)) for s in (-1, 1) for k in range(9) if s * b["mulai"] >= b.get("dari", -99) - 0.01]
     for axis, at in cuts:
         if lo[axis] + 0.03 < at < hi[axis] - 0.03:
             normal = Vector((axis == 0, axis == 1, axis == 2))
@@ -118,8 +122,8 @@ def box(o: dict, part: Part) -> bmesh.types.BMesh:
         v.co = Vector((v.co.x * w * k, v.co.y * h, v.co.z * l * k))
     thin = min(w, h, l)
     if thin >= 0.035:
-        size = min(0.26 * thin, 0.035)
-        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=size, offset_type="OFFSET", segments=2 if part.fine and thin > 0.1 else 1, profile=0.5, affect="EDGES")
+        size = min(0.32 * thin, 0.05)
+        bmesh.ops.bevel(bm, geom=bm.edges[:], offset=size, offset_type="OFFSET", segments=4 if part.fine and thin > 0.07 else 2, profile=0.5, affect="EDGES")
     pitch, yaw, roll = o["r"]
     turn = Matrix.Rotation(yaw, 4, "Y") @ Matrix.Rotation(pitch, 4, "X") @ Matrix.Rotation(roll, 4, "Z")
     bm.transform(Matrix.Translation(o["c"]) @ turn)
@@ -155,7 +159,7 @@ def around(axis: str, c) -> object:
 
 
 def sides(r: float, fine: int) -> int:
-    n = 22 if r > 0.25 else 16 if r > 0.09 else 10 if r > 0.035 else 7 if r > 0.012 else 5
+    n = 48 if r > 0.25 else 32 if r > 0.09 else 18 if r > 0.035 else 10 if r > 0.012 else 6
     return n if fine else max(5, round(n * 0.7))
 
 
@@ -172,7 +176,7 @@ def ball(o: dict, part: Part) -> bmesh.types.BMesh:
     cx, cy, cz = o["c"]
     rx, ry, rz = o["r"]
     size = max(rx, ry, rz)
-    rows = 8 if size > 0.15 else 6
+    rows = 18 if size > 0.15 else 12
     rings = [(math.cos((j / rows - 0.5) * math.pi), math.sin((j / rows - 0.5) * math.pi)) for j in range(rows + 1)]
     return lathe(rings, sides(size, part.fine), lambda p, q, t: (cx + q * rx, cy + t * ry, cz + p * rz))
 
@@ -239,11 +243,11 @@ def panel(o: dict, part: Part) -> bmesh.types.BMesh:
     for i, p in enumerate(pts):
         a, b = p - pts[i - 1], pts[(i + 1) % n] - p
         turn = abs(a.angle_signed(b, 0.0))
-        steps = 1 + math.ceil(turn / math.radians(34 if part.fine else 55))
-        corners.append(min(5, steps) if cap > 0 and turn > math.radians(14) and min(a.length, b.length) > 0.03 and not decal else 1)
+        steps = 1 + math.ceil(turn / math.radians(9 if part.fine else 20))
+        corners.append(min(12, steps) if cap > 0 and turn > math.radians(14) and min(a.length, b.length) > 0.03 and not decal else 1)
     half = wide / 2
     mid = half * o["f"]
-    rounds = 0 if decal else 3 if opt.get("kulit") and part.fine else 2 if part.fine or wide > 1 else 1
+    rounds = 0 if decal else 8 if opt.get("kulit") and part.fine else 5 if part.fine or wide > 1 else 2
     rings = []
     if rounds == 0:
         rings.append((half, rounded(pts, corners, cap)))
@@ -293,7 +297,7 @@ def carve(bm: bmesh.types.BMesh, wells: list, fine: int) -> bmesh.types.BMesh:
     body = mesh_object(bm)
     cutters = []
     for z, y, r in wells:
-        cutter = mesh_object(lathe([(0.0, -1.5), (r, -1.5), (r, 1.5), (0.0, 1.5)], 28 if fine else 20, around("x", (0, y, z))))
+        cutter = mesh_object(lathe([(0.0, -1.5), (r, -1.5), (r, 1.5), (0.0, 1.5)], 56 if fine else 28, around("x", (0, y, z))))
         cutters.append(cutter)
         mod = body.modifiers.new("rongga", "BOOLEAN")
         mod.operation, mod.solver, mod.object = "DIFFERENCE", "EXACT", cutter
@@ -305,9 +309,9 @@ def carve(bm: bmesh.types.BMesh, wells: list, fine: int) -> bmesh.types.BMesh:
         for z, y, r in wells:
             if abs(f.normal.x) < 0.3 and all(abs(math.hypot(v.co.z - z, v.co.y - y) - r) < 0.02 for v in f.verts):
                 f.material_index = 1
-    # Menutup lorong di antara roda kiri dan kanan supaya jalan di seberang tidak terlihat.
+    # Hanya tutup bagian atas rongga. Lingkaran utuh menonjol sampai ke bawah permukaan jalan.
     for z, y, r in wells:
-        ring = [out.verts.new((0, y + math.cos(i / 12 * TAU) * r, z + math.sin(i / 12 * TAU) * r)) for i in range(12)]
+        ring = [out.verts.new((0, y + math.sin(i * math.pi / 12) * r, z + math.cos(i * math.pi / 12) * r)) for i in range(13)]
         for loop in (ring, [out.verts.new(v.co) for v in reversed(ring)]):
             out.faces.new(loop).material_index = 1
     return out
@@ -317,7 +321,7 @@ def lip(o: dict, part: Part) -> bmesh.types.BMesh:
     """Bibir rongga roda: potongan cincin berpenampang bulat, terbuka di bawah ambang."""
     r0, r1, y = o["r0"], o["r1"], o["y"]
     start = math.asin(max(-1.0, (o["ambang"] - y) / r1))
-    n = 18 if part.fine else 11
+    n = 40 if part.fine else 16
     sign = math.copysign(1, o["x"])
     width = o["l"]
     # Penampang dari tepi dalam ke tepi luar: (jari-jari, keluar dari bodi).
@@ -342,7 +346,7 @@ def lip(o: dict, part: Part) -> bmesh.types.BMesh:
 def pane(o: dict, part: Part) -> bmesh.types.BMesh:
     a, b, c, d = (Vector(p) for p in o["p"])
     normal = (c - a).cross(d - b).normalized()
-    nu, nv = (6, 3) if part.fine and o["cembung"] else (3, 2)
+    nu, nv = (14, 8) if part.fine and o["cembung"] else (4, 4)
     bm = bmesh.new()
     grid = []
     for j in range(nv + 1):
@@ -364,7 +368,7 @@ def wheel(o: dict, part: Part) -> None:
     r, w, kind = o["r"], o["l"] / 2, o["jenis"]
     fine = part.fine
     place = around("x", o["c"])
-    seg = 20 if fine else 14
+    seg = 64 if fine else 24
     inner = 0.68 if kind == "mobil" else 0.76
     tyre = [(r * inner, -w * 0.86), (r * (inner + 0.08), -w), (r * 0.9, -w), (r * 0.975, -w * 0.78), (r, -w * 0.4), (r, w * 0.4), (r * 0.975, w * 0.78), (r * 0.9, w), (r * (inner + 0.08), w), (r * inner, w * 0.86)]
     if kind != "mobil":
@@ -377,8 +381,15 @@ def wheel(o: dict, part: Part) -> None:
             straight(part, lathe([(r * 0.7, s * w * 0.9), (r * 0.62, s * w * 0.94), (r * 0.58, s * w * 0.6), (0.0, s * w * 0.55)], seg, place), dish, False)
             straight(part, lathe([(r * 0.71, s * w * 0.84), (r * 0.7, s * w * 1.0), (r * 0.63, s * w * 1.0), (r * 0.62, s * w * 0.8)], seg, place), rim, False)
             straight(part, lathe([(r * 0.2, s * w * 0.5), (r * 0.19, s * w * 0.98), (r * 0.13, s * w * 1.04), (0.0, s * w * 1.04)], 10, place), rim if o["n"] else "#5d636e", False)
+            if fine:
+                straight(part, lathe([(r * 0.13, s * w * 1.05), (r * 0.1, s * w * 1.08), (0, s * w * 1.08)], 20, place), "#464d5a", False)
+                for i in range(5):
+                    angle = (i + 0.5) * TAU / 5
+                    u, v = r * 0.158 * math.sin(angle), r * 0.158 * math.cos(angle)
+                    straight(part, rod({"a": Vector(place(u, v, s * w * 0.92)), "b": Vector(place(u, v, s * w * 1.09)), "r0": 0.011, "r1": 0.009}, part), "#676b75", False)
             for i in range(o["n"]):
-                spoke(part, place, i / o["n"] * TAU, r * 0.14, r * 0.66, s * w * 0.96, s * w * 0.6, r * 0.085, r * 0.12, rim)
+                for offset in (-0.095, 0.095) if fine else (0,):
+                    spoke(part, place, i / o["n"] * TAU + offset, r * 0.14, r * 0.66, s * w * 0.98, s * w * 0.6, r * 0.055, r * 0.049, rim)
         return
     straight(part, lathe([(r * 0.77, -w * 0.62), (r * 0.68, -w * 0.5), (r * 0.68, w * 0.5), (r * 0.77, w * 0.62)], seg, place), rim, False)
     straight(part, lathe([(0.0, -w * 0.95), (r * 0.16, -w * 0.95), (r * 0.2, -w * 0.5), (r * 0.2, w * 0.5), (r * 0.16, w * 0.95), (0.0, w * 0.95)], 12, place), "#8b9298" if rim == "#c9ced2" else rim, False)

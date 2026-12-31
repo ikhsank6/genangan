@@ -3,13 +3,11 @@ import { CODE_ALPHABET, CODE_LENGTH } from "../shared/config.ts";
 import { createAudio } from "./audio.ts";
 import { NetError, type AppActions, type Choice, type Session, type Stage, type TouchSink } from "./contracts.ts";
 import { Game } from "./game.ts";
+import { muatGambar } from "./jalan/gambar.ts";
 import { createNet } from "./net.ts";
 import { createSettings } from "./settings.ts";
 import { createUi } from "./ui/index.ts";
 import { createVoice } from "./voice.ts";
-import { makeAvatar } from "./world/avatar.ts";
-import { createFx } from "./world/fx.ts";
-import { loadModels } from "./world/models.ts";
 
 const PARAM = "armada";
 
@@ -25,13 +23,6 @@ function setAddress(code: string): void {
   else url.searchParams.delete(PARAM);
   history.replaceState(null, "", url);
 }
-const hasWebGl = (): boolean => {
-  try {
-    return document.createElement("canvas").getContext("webgl2") !== null;
-  } catch {
-    return false;
-  }
-};
 
 const canvas = document.querySelector<HTMLCanvasElement>("#scene")!;
 const root = document.querySelector<HTMLElement>("#ui")!;
@@ -66,7 +57,7 @@ async function sit(joined: Session, pick?: Choice): Promise<void> {
     if (reason === "dikeluarkan") ui.toast("Tuan rumah mengeluarkan kamu dari armada ini.", "bahaya");
   });
   if (pick) joined.send("pick", { ...pick });
-  await g.enter(joined, joined.state.isPrivate ? createVoice(joined, audio, settings, (text) => ui.toast(text)) : null);
+  g.enter(joined, joined.state.isPrivate ? createVoice(joined, audio, settings, (text) => ui.toast(text)) : null);
 }
 
 const send = (type: string, payload?: object): void => session?.send(type, payload);
@@ -112,24 +103,15 @@ for (const type of ["pointerdown", "keydown"] as const) window.addEventListener(
 root.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest("button")) audio.play("klik"); });
 
 async function boot(): Promise<void> {
-  if (!hasWebGl()) {
-    return ui.show("galat", {
-      error: { title: "Browser ini belum bisa menampilkan game", text: "Game ini butuh WebGL 2. Coba perbarui browser, atau nyalakan akselerasi perangkat keras di pengaturannya.", retry: "Coba lagi" }
-    });
-  }
   ui.show("beranda");
   ui.loading(10);
   const returning = net.resume();
-  // Menu sempat tergambar sebelum penyusunan jalan menahan halaman sebentar.
-  await Promise.all([loadModels(), new Promise((r) => requestAnimationFrame(() => setTimeout(r)))]);
-  game = new Game(canvas, settings, audio, { makeAvatar, createFx });
+  await muatGambar();
+  game = new Game(canvas, settings, audio);
   for (const ask of waiting.values()) ask(game.stage);
   game.start(ui);
   ui.loading(100);
   gameReady(game);
-  canvas.addEventListener("webglcontextlost", () => ui.show("galat", {
-    error: { title: "Gambar berhenti", text: "Kartu grafis menghentikan game ini. Muat ulang untuk kembali ke armada yang sama.", retry: "Muat ulang" }
-  }));
   if (import.meta.env.DEV) Object.assign(window, { armada: { game, net, ui, audio, session: () => session } });
 
   const back = await returning;

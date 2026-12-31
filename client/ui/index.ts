@@ -6,20 +6,21 @@ import type { AppActions, HudModel, Screen, SettingsStore, Ui } from "../contrac
 import { Chat } from "./chat.ts";
 import { Dialogs } from "./dialog.ts";
 import { attr, button, cls, h, show, style, text } from "./dom.ts";
-import { Home } from "./home.ts";
+import { penungguOf } from "./cerita.ts";
+import { Home, judul } from "./home.ts";
 import { Hud } from "./hud.ts";
 import { copyInvite } from "./invite.ts";
-import { Kain, Painting } from "./kain.ts";
+import { Layar } from "./layar.ts";
 import { JakartaMap } from "./map.ts";
 import { Menu, type FriendRow } from "./menu.ts";
 import { Moments } from "./moments.ts";
+import { Petunjuk } from "./petunjuk.ts";
 import { Results } from "./results.ts";
 import { StageLink } from "./stage-link.ts";
 import { Touch } from "./touch.ts";
 import { Wheel } from "./wheel.ts";
 
 const SAFETY = "Di dunia nyata, menerobos banjir berbahaya. Jangan dicoba.";
-const logo = (): HTMLElement => h("h1", { "aria-label": "Banjir Jakarta" }, new Painting("Banjir", "Jakarta").el);
 
 export function createUi(root: HTMLElement, actions: AppActions, settings: SettingsStore): Ui {
   let screen: Screen = "beranda";
@@ -38,7 +39,9 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
   const toasts = h("div", { class: "kabar", role: "status", "aria-live": "polite" });
   const alarms = h("div", { class: "kabar", role: "alert" });
   root.classList.add("ui");
-  const notes = h("div", { class: "kabar-lapis" }, alarms, toasts);
+  const moments = new Moments();
+  const tips = new Petunjuk();
+  const notes = h("div", { class: "kabar-lapis" }, alarms, moments.chat, toasts);
   root.replaceChildren(back, front, notes);
 
   // Perangkat berlayar sentuh, atau laptop hibrida yang baru saja disentuh.
@@ -85,8 +88,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
 
   const chat = new Chat((t) => actions.chat(t), () => sync());
   const wheel = new Wheel((i) => actions.phrase(i));
-  const hud = new Hud(toggleMenu);
-  const moments = new Moments();
+  const hud = new Hud(toggleMenu, settings);
   const touch = new Touch(actions, () => settings.get().voiceMode === "terbuka", () => wheel.open(true));
   const stage = new StageLink(actions);
   const invite = (): Parameters<typeof copyInvite>[0] | null => (state ? { code: state.code, url: inviteUrl } : null);
@@ -94,6 +96,8 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
     actions,
     openSettings: () => menu.settings.open(),
     openMenu: toggleMenu,
+    openGuide: () => menu.guide.open(),
+    openMap: () => map.dialog.open(),
     copyInvite: () => {
       const now = invite();
       if (now) void copyInvite(now, (t) => toast(t));
@@ -107,15 +111,15 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
   const errorText = h("p", {});
   let onRetry: (() => void) | undefined;
   const errorButton = button("", () => (onRetry ? onRetry() : location.reload()), "utama", { class: "tombol-besar" });
-  const errorScreen = new Kain("pesan", logo(), [errorTitle, errorText, errorButton]);
+  const errorScreen = new Layar("pesan", judul(), [errorTitle, errorText, errorButton]);
 
   const loadBar = h("progress", { max: 100, "aria-label": "Menyiapkan jalan" });
-  const loadScreen = new Kain("pesan", logo(), [h("h2", {}, "Menyiapkan jalan"), loadBar, h("p", {}, SAFETY)]);
+  const loadScreen = new Layar("pesan", judul(), [h("h2", {}, "Menyiapkan jalan"), loadBar, h("p", {}, SAFETY)]);
   const screens = [home.screen, results.screen, errorScreen, loadScreen];
 
   back.append(hud.tags.el, hud.el, moments.el, touch.el, chat.el, ...screens.map((x) => x.el), wheel.el);
 
-  /** Menghitung area kosong untuk panggung 3D dan label nama. offset* dipakai karena tidak terpengaruh gerakan masuk. */
+  /** Menghitung area kosong untuk panggung kendaraan dan label nama. offset* dipakai karena tidak terpengaruh gerakan masuk. */
   function measure(): void {
     const w = root.clientWidth;
     const t = root.clientHeight;
@@ -230,7 +234,10 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
         hudNow = null;
         map.update([], 0);
       }
-      if (next === "hasil") moments.clear();
+      if (next === "hasil") {
+        moments.clear();
+        toasts.replaceChildren();
+      }
       if (next !== "main") crew = null;
       if (data?.result) results.show(data.result, data.moments ?? [], myId);
       if (data?.error) {
@@ -262,14 +269,17 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       }
       map.update(m.marks, now);
       if (screen !== "main" || m.countdownMs > 0) return;
+      const tip = moments.busy ? null : tips.next(m, now);
+      if (tip) toast(tip, "kabar");
       const known = crew;
       if (known && known.size === m.team.length && m.team.every((t) => known.has(t.id))) return;
       if (known) for (const t of m.team) if (!known.has(t.id)) toast(`${t.name} menyusul`, "kabar");
       crew = new Set(m.team.map((t) => t.id));
     },
     chapter(id, name) {
-      if (screen === "main") moments.chapter(id, name);
+      if (screen === "main") moments.chapter(id, name, penungguOf(state?.players.get(myId)?.color ?? ""));
     },
+    scored: (label, points, combo) => moments.scored(label, points, combo),
     chat: (name, color, message) => chat.add(name, color, message),
     toast,
     loading(pct) {

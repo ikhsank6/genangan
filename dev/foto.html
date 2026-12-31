@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Potret model menjadi gambar</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 16px; background: #59606b; color: #fff; font: 16px/1.5 system-ui, sans-serif }
+      button { min-height: 44px; padding: 0 16px; font: inherit }
+      canvas { display: block; max-width: 100%; margin: 12px 0; outline: 1px solid #0004 }
+      #tokoh canvas { display: inline-block; height: 220px; margin: 4px }
+    </style>
+    <script type="module" src="./foto.ts"></script>
+  </head>
+  <body>
+    <button id="simpan" disabled>Simpan ke client/gambar</button>
+    <p id="kabar" role="status">Memuat model</p>
+    <div id="lembar"></div>
+    <div id="tokoh"></div>
+  </body>
+</html>

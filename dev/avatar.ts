@@ -3,11 +3,11 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import * as THREE from "three";
 import { COLORS, VEHICLE_TYPES, VEHICLES, type VehicleType } from "../shared/config.ts";
-import type { AvatarPose, AvatarView, Expression, Quality } from "../client/contracts.ts";
-import { makeAvatar, PUSH, SEAT } from "../client/world/avatar.ts";
-import { createFx } from "../client/world/fx.ts";
-import { loadModels } from "../client/world/models.ts";
-import { makeVehicle } from "../client/world/vehicles.ts";
+import type { AvatarPose, AvatarView, Expression, Quality } from "../art/world/tipe.ts";
+import { makeAvatar, PUSH, SEAT } from "../art/world/avatar.ts";
+import { createFx } from "../art/world/fx.ts";
+import { loadModels } from "../art/world/models.ts";
+import { makeVehicle } from "../art/world/vehicles.ts";
 
 const q = new URLSearchParams(location.search);
 const num = (k: string, fallback: number): number => Number(q.get(k) ?? fallback);

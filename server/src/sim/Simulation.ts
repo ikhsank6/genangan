@@ -1,22 +1,23 @@
 import {
-  EVACUATION_MS, HELP_RANGE, HOLES, ITEMS, JOIN, LAST_CALL_MS, SHIELD, STYLES, TICK_RATE, TRASH_COUNT, VEHICLE_TYPES, VEHICLES, WET, type VehicleType
+  EVACUATION_MS, HELP_RANGE, HOLES, ITEMS, JOIN, LAST_CALL_MS, SHIELD, START_LANES, STYLES, TICK_RATE, TRASH_COUNT, VEHICLE_TYPES, VEHICLES, WET, type VehicleType
 } from "../../../shared/config.ts";
 import {
-  clamp, currentAt, distanceToBox, FINISH_S, headingAt, OBSTACLE_BOXES, RAMPS, roadEdge, S_MIN, toRoute, toWorld, type RoutePoint
+  clamp, currentAt, distanceToBox, FINISH_S, headingAt, OBSTACLE_BOXES, roadEdge, S_MIN, toRoute, toWorld, type RoutePoint
 } from "../../../shared/map.ts";
-import { canTake, crank, newRide, stepRide, type Point, type RideBody, type RideInput, type RideWorld } from "../../../shared/ride.ts";
-import { pointsFor, starsFor } from "../../../shared/score.ts";
+import { board, canTake, crank, newRide, stepRide, type Point, type RideBody, type RideInput, type RideWorld } from "../../../shared/ride.ts";
+import { earlyPoints, starsFor } from "../../../shared/score.ts";
 import type { InputMessage, MatchResult, Outcome, PlayerStatus, ServerEvents } from "../../../shared/state.ts";
+import { Aksi, type Award } from "./aksi.ts";
 import { generateHoles, mulberry32, type Rng } from "./holes.ts";
-import { scatterItems, totalOf, type ItemSim } from "./items.ts";
+import { scatterItems, type ItemSim } from "./items.ts";
 
 const TICK_MS = 1000 / TICK_RATE;
 /** Kendaraan yang ditinggal putus mengerem sendiri. */
-const IDLE: RideInput = { throttle: 0, steer: 0, jump: false };
+const IDLE: RideInput = { throttle: 0, steer: 0 };
 /** Input yang lebih tua dari ini dianggap hilang. */
 const STALE_TICKS = TICK_RATE;
 
-type GameEvents = Pick<ServerEvents, "ride" | "cranked" | "started" | "taken" | "arrived" | "lastCall" | "horn">;
+type GameEvents = Pick<ServerEvents, "ride" | "cranked" | "started" | "taken" | "trick" | "arrived" | "lastCall" | "horn">;
 export type SimEvent = { [K in keyof GameEvents]: { type: K } & GameEvents[K] }[keyof GameEvents];
 
 export interface PlayerSim extends RideBody {
@@ -32,6 +33,7 @@ export interface PlayerSim extends RideBody {
   taps: number;
   /** Id teman terakhir yang ikut mengetuk saat mogok. */
   helper: string;
+  aksi: Aksi;
   items: number; arrivedMs: number; reached: number; helped: number; stalls: number;
   ping: number; timer: number;
 }
@@ -48,8 +50,8 @@ export class Simulation {
   tick = 0;
   elapsedMs = 0;
   lastCallMs = 0;
-  score = 0;
-  total = 0;
+  /** Kucing oren sudah diselamatkan. */
+  cat = false;
   seed = 0;
   running = false;
   outcome: Outcome = "";
@@ -63,7 +65,7 @@ export class Simulation {
     while (used.has(slot)) slot++;
     const p: PlayerSim = {
       ...newRide(0, 0, 0), id, name, color, status: "memuat", loadPct: 0, pick: "motor", style: slot % STYLES.motor.length, connected: true, late: this.running, slot,
-      input: IDLE, seq: 0, inputTick: 0, taps: WET.tapsPerSecond, helper: "", items: 0, arrivedMs: 0, reached: 0, helped: 0, stalls: 0, ping: 0, timer: 0
+      input: IDLE, seq: 0, inputTick: 0, taps: WET.tapsPerSecond, helper: "", aksi: new Aksi(), items: 0, arrivedMs: 0, reached: 0, helped: 0, stalls: 0, ping: 0, timer: 0
     };
     this.players.set(id, p);
     if (this.running) this.placeLate(p);
@@ -89,7 +91,7 @@ export class Simulation {
   /** Berjajar di Pos Siaga, menghadap ke jalan. */
   private lineUp(p: PlayerSim): void {
     const s = -13;
-    const at = toWorld(s, (p.slot - 1.5) * 2.7);
+    const at = toWorld(s, START_LANES[p.slot % START_LANES.length]);
     Object.assign(p, newRide(at.x, at.z, headingAt(s)));
   }
 
@@ -107,7 +109,6 @@ export class Simulation {
         const at = toWorld(s, side * d);
         const clear = this.holes.every((h) => Math.hypot(h.x - at.x, h.z - at.z) > wide) &&
           OBSTACLE_BOXES.every((b) => distanceToBox(b, at.x, at.z) > wide) &&
-          RAMPS.every((r) => s < r.s - 3 || s > r.s + r.len + 3 || Math.abs(side * d - r.d) > r.halfW + 1.2) &&
           [...this.players.values()].every((q) => q === p || Math.hypot(q.x - at.x, q.z - at.z) > wide);
         if (clear) return void Object.assign(p, newRide(at.x, at.z, headingAt(s)));
       }
@@ -120,31 +121,33 @@ export class Simulation {
   begin(seed: number, scatter = seed): void {
     this.seed = seed;
     this.rng = mulberry32(scatter ^ 0x5bd1e995);
-    this.elapsedMs = this.lastCallMs = this.score = 0;
+    this.elapsedMs = this.lastCallMs = 0;
+    this.cat = false;
     this.outcome = "";
     this.running = true;
     this.events = [];
     this.holes = generateHoles(seed).map((h, i) => ({ id: `h${i}`, ...h, ...toWorld(h.s, h.d) }));
     this.items.clear();
     for (const i of scatterItems(mulberry32(scatter), this.holes)) this.items.set(i.id, i);
-    this.total = totalOf(this.items.values());
     this.debris.clear();
     for (let i = 0; i < TRASH_COUNT; i++) this.debris.set(`d${i}`, { id: `d${i}`, ...this.trashSpot(i < 5 ? 40 : i < 7 ? 370 : 580, i < 5 ? 320 : i < 7 ? 510 : 990), yaw: this.rng() * 6.28 });
     for (const p of this.players.values()) {
-      Object.assign(p, { input: IDLE, items: 0, arrivedMs: 0, reached: 0, helped: 0, stalls: 0, late: false, helper: "" });
+      Object.assign(p, { input: IDLE, aksi: new Aksi(), items: 0, arrivedMs: 0, reached: 0, helped: 0, stalls: 0, late: false, helper: "" });
       this.lineUp(p);
     }
   }
   backToLobby(): void {
     this.running = false;
     this.outcome = "";
-    this.elapsedMs = this.lastCallMs = this.score = this.total = 0;
+    this.elapsedMs = this.lastCallMs = 0;
+    this.cat = false;
     this.holes = [];
     this.items.clear();
     this.debris.clear();
     for (const p of this.players.values()) {
       p.input = IDLE;
       p.late = false;
+      p.aksi = new Aksi();
       p.arrivedMs = p.items = 0;
       this.lineUp(p);
     }
@@ -155,11 +158,13 @@ export class Simulation {
     // Waktu regu = waktu orang pertama yang sampai.
     const first = Math.min(...list.filter((p) => p.arrivedMs).map((p) => p.arrivedMs), this.elapsedMs);
     const durationMs = Math.round(first);
+    const early = earlyPoints(this.outcome, durationMs);
     return {
-      runId, outcome: this.outcome, stars: starsFor(this.outcome, this.score, this.total), score: this.score, total: this.total, durationMs,
-      points: pointsFor(this.outcome, this.score, list.reduce((n, p) => n + p.helped, 0), durationMs),
-      players: list.map(({ id, name, color, pick, style, arrivedMs, reached, items, helped, stalls }) =>
-        ({ id, name, color, pick, style, arrivedMs, reached: Math.round(clamp(reached, 0, FINISH_S)), items, helped, stalls }))
+      runId, outcome: this.outcome, stars: starsFor(this.outcome, durationMs, this.cat), cat: this.cat, durationMs, early,
+      points: list.reduce((n, p) => n + p.aksi.points, early),
+      players: list.map(({ id, name, color, pick, style, arrivedMs, reached, items, aksi, helped, stalls }) => ({
+        id, name, color, pick, style, arrivedMs, reached: Math.round(clamp(reached, 0, FINISH_S)), items, points: aksi.points, combo: aksi.best, tricks: aksi.count, helped, stalls
+      }))
     };
   }
 
@@ -170,8 +175,7 @@ export class Simulation {
     if (!p || m.seq <= p.seq) return;
     p.seq = m.seq;
     p.inputTick = this.tick;
-    // Lompatan yang datang di antara dua langkah tidak boleh hilang.
-    p.input = { throttle: m.throttle, steer: m.steer, jump: m.jump || (p.input.jump && this.running) };
+    p.input = { throttle: m.throttle, steer: m.steer };
   }
 
   /** Tombol E: menghidupkan mesin sendiri, lalu menolong teman terdekat, lalu membunyikan klakson. */
@@ -197,9 +201,16 @@ export class Simulation {
   }
   private started(p: PlayerSim): void {
     const helper = this.players.get(p.helper);
-    if (helper) helper.helped++;
+    if (helper) {
+      helper.helped++;
+      this.award(helper, helper.aksi.trick("bantu"));
+    }
     this.events.push({ type: "started", id: p.id, by: helper?.id ?? "" });
     p.helper = "";
+  }
+
+  private award(p: PlayerSim, { kind, points, combo }: Award): void {
+    this.events.push({ type: "trick", id: p.id, kind, points, combo });
   }
 
   canSeeHole(p: PlayerSim, h: HoleSim): boolean {
@@ -219,10 +230,14 @@ export class Simulation {
       if (p.connected && this.tick - p.inputTick > STALE_TICKS) p.input = IDLE;
       const world: RideWorld = { elapsedMs: this.elapsedMs, holes: this.holes, trash, others: list.filter((q) => q !== p && q.status !== "memuat") };
       const was = p.mode;
-      stepRide(p, p.pick, p.input, world, (kind) => this.events.push({ type: "ride", id: p.id, kind }));
+      stepRide(p, p.pick, p.input, world, (kind) => {
+        const got = p.aksi.heard(kind, toRoute(p.x, p.z).s);
+        if (got) this.award(p, got);
+        else if (kind !== "lolos") this.events.push({ type: "ride", id: p.id, kind });
+      });
+      for (const got of p.aksi.watch(p, p.pick)) this.award(p, got);
       if (p.mode === "mogok" && was !== "mogok") p.stalls++;
       else if (was === "mogok" && p.mode === "jalan") this.started(p);
-      if (p.input.jump) p.input = { ...p.input, jump: false };
       this.progress(p);
     }
     this.takeItems(list);
@@ -256,10 +271,11 @@ export class Simulation {
       const { value, again } = ITEMS[i.kind];
       i.taken = true;
       i.back = again;
-      by.items += value;
-      this.score += value;
+      if (value) by.items++;
+      if (i.kind === "kucing") this.cat = true;
       if (i.kind === "kresek") by.shield = Math.max(by.shield, SHIELD.kresek);
-      this.events.push({ type: "taken", id: by.id, itemId: i.id, kind: i.kind });
+      if (i.kind === "angkut") board(by);
+      this.events.push({ type: "taken", id: by.id, itemId: i.id, kind: i.kind, points: by.aksi.pick(value) });
     }
   }
 

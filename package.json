@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Banjir Jakarta: Survival Armada. Klien Three.js di root, server Colyseus di workspace server/.",
+  "description": "OTW! Terjang Banjir. Game arcade di browser dengan server Colyseus.",
   "engines": { "node": ">=22.13" },
   "workspaces": ["server"],
   "scripts": {

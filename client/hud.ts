@@ -1,9 +1,10 @@
-import * as THREE from "three";
-import { colorHex, EVACUATION_MS, HELP_RANGE, SHIELD, VEHICLES } from "../shared/config.ts";
-import { clamp, FINISH_S, sectorAt, toRoute } from "../shared/map.ts";
+import { colorHex, EVACUATION_MS, HELP_RANGE, OMBAK, SHIELD, VEHICLES } from "../shared/config.ts";
+import { clamp, FINISH_S, SAFE_POSTS, sectorAt, toRoute, TUNNEL, type RoutePoint } from "../shared/map.ts";
+import { waveIn } from "../shared/ombak.ts";
 import type { RideBody } from "../shared/ride.ts";
 import type { ArmadaView, PlayerView } from "../shared/state.ts";
 import type { HudModel, HudTag, HudTeam, TagMark, Voice } from "./contracts.ts";
+import type { Layar } from "./jalan/layar.ts";
 import type { Rider } from "./rider.ts";
 
 /** Tim penolong datang pada menit ke-12. Dikabarkan di menit terakhirnya saja. */
@@ -20,10 +21,16 @@ export interface HudSource {
   muted: ReadonlySet<string>;
   link: HudModel["link"];
   elapsed: number;
-  camera: THREE.PerspectiveCamera;
+  layar: Layar;
   /** Tokoh sedang di panggung lobi, jadi tidak ada nama di atas kepala. */
   staged: boolean;
 }
+
+/** Tempat yang disebut berikutnya di bawah garis rute. */
+const AHEAD: readonly { name: string; s: number }[] = [
+  { name: "Underpass Mampang", s: TUNNEL.from }, { name: "Jalan Rasuna Said", s: 546 },
+  ...SAFE_POSTS.filter((p) => p.name.startsWith("Halte")).map(({ name, s }) => ({ name, s })), { name: "Flyover Kuningan", s: FINISH_S }
+];
 
 /** Teman mogok terdekat yang masih terjangkau tombol aksi. */
 export function stalledNear(s: ArmadaView, me: PlayerView): PlayerView | null {
@@ -47,8 +54,12 @@ export function hudModel(q: HudSource): HudModel {
   const rescue = EVACUATION_MS - q.elapsed;
   const hurried = s.lastCallMs > 0;
   const { wet, mode } = body;
+  const next = AHEAD.find((p) => p.s > at.s) ?? null;
   return {
     place: sectorAt(at.s).name,
+    ahead: next && { name: next.name, metres: Math.max(0, Math.round((next.s - at.s) / 10) * 10) },
+    speed: Math.round(Math.abs(self.at.speed) * 3.6),
+    haul: body.haul,
     countdownMs: s.countdownMs,
     leftMs: hurried ? s.lastCallMs : playing && rescue < RESCUE_NOTICE_MS ? rescue : 0,
     leftWhy: hurried ? "Sisa" : "Dijemput",
@@ -57,8 +68,11 @@ export function hudModel(q: HudSource): HudModel {
     wet, mode,
     shield: Math.min(SHIELD.kresek, self.sealed),
     prompt: !playing ? null : mode === "mogok" ? { kind: "hidupkan" } : friend ? { kind: "bantu", name: friend.name } : null,
-    score: s.score,
-    total: s.total,
+    points: me.points,
+    combo: me.combo,
+    elapsedMs: q.elapsed,
+    wave: playing && mode === "jalan" && waveIn(at.s, at.d, body.speed, q.elapsed) < OMBAK.warn,
+    hole: playing && holeAhead(s, at),
     arrivedMs: me.arrivedMs,
     team: team(q),
     tags: q.staged ? [] : tags(q),
@@ -66,6 +80,16 @@ export function hudModel(q: HudSource): HudModel {
     link: q.link,
     marks: marks(s, me)
   };
+}
+
+function holeAhead(s: ArmadaView, at: RoutePoint): boolean {
+  let found = false;
+  s.hazards?.forEach((z) => {
+    const h = toRoute(z.x, z.z);
+    const far = h.s - at.s;
+    if (far > 6 && far < 28 && Math.abs(h.d - at.d) < 3) found = true;
+  });
+  return found;
 }
 
 function team(q: HudSource): HudTeam[] {
@@ -87,7 +111,6 @@ function doing(p: PlayerView): string {
   return p.mode === "mogok" ? "mogok" : p.mode === "nyangkut" ? "masuk lubang" : "";
 }
 
-const point = new THREE.Vector3();
 function tags(q: HudSource): HudTag[] {
   const out: HudTag[] = [];
   q.state.players.forEach((p) => {
@@ -95,8 +118,7 @@ function tags(q: HudSource): HudTag[] {
     // Nama sendiri hanya muncul saat sedang bicara lewat frasa atau obrolan.
     if (!r || (p.id === q.me.id && r.sayFor <= 0)) return;
     const mark: TagMark = p.arrivedMs ? "sampai" : p.mode === "mogok" ? "mogok" : p.mode === "nyangkut" ? "nyangkut" : q.voice?.speaking(p.id) ? "bicara" : "";
-    r.top(point);
-    const at = project(point, q.camera);
+    const at = project(r.top(), q.layar);
     // Yang tidak terlihat sudah ada di garis rute. Panah di tepi layar hanya untuk yang perlu ditolong.
     if (at.edge !== null && mark !== "mogok") return;
     out.push({
@@ -108,21 +130,20 @@ function tags(q: HudSource): HudTag[] {
 }
 
 /** Titik dunia ke piksel. Yang di luar layar dijepit ke tepi dengan arah panahnya. */
-function project(p: THREE.Vector3, camera: THREE.PerspectiveCamera): { x: number; y: number; edge: number | null } {
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  const v = p.clone().applyMatrix4(camera.matrixWorldInverse);
-  const behind = v.z > -0.1;
-  v.applyMatrix4(camera.projectionMatrix);
-  const flip = behind ? -1 : 1;
-  const x = (v.x * flip * 0.5 + 0.5) * w;
-  const y = (-v.y * flip * 0.5 + 0.5) * h;
+function project(p: { x: number; y: number; z: number }, { kamera: k, rasio }: Layar): { x: number; y: number; edge: number | null } {
+  const [w, h] = [k.w / rasio, k.h / rasio];
+  const kanan = k.kanan(p.x, p.z);
+  const jauh = k.maju(p.x, p.z);
+  const behind = jauh < 0.5;
+  const maju = Math.max(0.5, Math.abs(jauh));
+  const x = k.px(kanan, maju) / rasio;
+  const y = k.py(p.y, maju) / rasio;
   const pad = Math.min(56, w * 0.09);
   if (!behind && x > pad && x < w - pad && y > pad && y < h - pad) return { x, y, edge: null };
   const dx = x - w / 2;
   const dy = behind ? Math.abs(y - h / 2) + h * 0.1 : y - h / 2;
-  const k = Math.min((w / 2 - pad) / (Math.abs(dx) || 1), (h / 2 - pad) / (Math.abs(dy) || 1));
-  return { x: w / 2 + dx * k, y: h / 2 + dy * k, edge: Math.atan2(dy, dx) };
+  const t = Math.min((w / 2 - pad) / (Math.abs(dx) || 1), (h / 2 - pad) / (Math.abs(dy) || 1));
+  return { x: w / 2 + dx * t, y: h / 2 + dy * t, edge: Math.atan2(dy, dx) };
 }
 
 function marks(s: ArmadaView, me: PlayerView): HudModel["marks"] {

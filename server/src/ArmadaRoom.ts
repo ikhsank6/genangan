@@ -21,7 +21,7 @@ const unit = z.number().min(-1).max(1);
 const MAX_STYLE = Math.max(...VEHICLE_TYPES.map((t) => STYLES[t].length)) - 1;
 const shortId = z.string().max(24);
 const Messages = {
-  input: z.object({ seq: z.int().min(1).max(0xffffffff), throttle: unit, steer: unit, jump: z.boolean() }),
+  input: z.object({ seq: z.int().min(1).max(0xffffffff), throttle: unit, steer: unit }),
   loaded: z.object({ pct: z.int().min(0).max(100) }),
   pick: z.object({ type: z.enum(VEHICLE_TYPES as [VehicleType, ...VehicleType[]]), style: z.int().min(0).max(MAX_STYLE).default(0) }),
   start: z.object({}),
@@ -298,13 +298,13 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     s.tick = sim.tick;
     s.elapsedMs = Math.round(sim.elapsedMs);
     s.lastCallMs = Math.round(sim.lastCallMs);
-    s.score = sim.score;
-    s.total = sim.total;
+    s.cat = sim.cat;
     mirror(sim.players, s.players, PlayerState, (from, to) => {
-      const { x, z, yaw, speed, steer, y, vy, wet, hold, shield, ...rest } = pick(from, PLAYER_FIELDS);
+      const { x, z, yaw, speed, steer, y, vy, wet, hold, shield, haul, ...rest } = pick(from, PLAYER_FIELDS);
       Object.assign(to, rest, {
+        points: from.aksi.points, combo: from.aksi.combo,
         x: round(x, 0.005), z: round(z, 0.005), yaw: round(yaw, 0.005), speed: round(speed, 0.01), steer: round(steer, 0.01), y: round(y, 0.01),
-        vy: round(vy, 0.01), wet: round(wet, 0.1), hold: round(hold, 0.05), shield: round(shield, 0.05)
+        vy: round(vy, 0.01), wet: round(wet, 0.1), hold: round(hold, 0.05), shield: round(shield, 0.05), haul: round(haul, 0.05)
       });
     });
     mirror(sim.debris, s.debris, DebrisState, (from, to) => {
@@ -331,7 +331,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
 }
 
 const PLAYER_FIELDS = [
-  "id", "name", "color", "status", "loadPct", "pick", "style", "x", "z", "yaw", "speed", "steer", "y", "vy", "mode", "wet", "hold", "shield", "items",
+  "id", "name", "color", "status", "loadPct", "pick", "style", "x", "z", "yaw", "speed", "steer", "y", "vy", "mode", "wet", "hold", "shield", "haul", "items",
   "arrivedMs", "seq", "ping", "timer"
 ] as const;
 

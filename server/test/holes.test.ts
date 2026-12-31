@@ -4,7 +4,7 @@ import { distanceToBox, FINISH_S, OBSTACLE_BOXES, OBSTACLES, roadEdge, SAFE_POST
 import { blockedAt, generateHoles, safePath } from "../src/sim/holes.ts";
 import { Simulation } from "../src/sim/Simulation.ts";
 
-describe("lubang gorong-gorong (PRD 5.4)", () => {
+describe("lubang gorong-gorong (docs/gameplay.md 5.4)", () => {
   it("1.000 seed selalu punya jalur selebar SUV dan jauh dari titik kembali", { timeout: 60_000 }, () => {
     let fewest = Infinity;
     for (let seed = 1; seed <= 1000; seed++) {
@@ -68,7 +68,10 @@ describe("macet", () => {
     for (let seed = 1; seed <= 200; seed++) {
       const sim = new Simulation();
       sim.begin(seed, seed);
-      for (const d of sim.debris.values()) for (const b of OBSTACLE_BOXES) expect(distanceToBox(b, d.x, d.z)).toBeGreaterThan(0.4);
+      for (const d of sim.debris.values()) {
+        const terdekat = Math.min(...OBSTACLE_BOXES.map((b) => distanceToBox(b, d.x, d.z)));
+        expect(terdekat, `seed ${seed}, sampah ${d.id}`).toBeGreaterThan(0.4);
+      }
     }
   });
 });

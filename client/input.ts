@@ -2,13 +2,13 @@ import { clamp } from "../shared/map.ts";
 import type { TouchSink } from "./contracts.ts";
 
 const ASSIST_MS = 220;
-/** Tombol aksi. Panah atas dan W ikut, karena tidak ada tombol gas. */
-const ACT = new Set(["Space", "KeyE", "KeyW", "ArrowUp"]);
+/** Tombol aksi: rem, atau menghidupkan mesin yang mogok. */
+const ACT = new Set(["Space", "KeyE"]);
 
 export interface InputHooks {
   /** Satu ketukan untuk menghidupkan mesin sendiri atau teman. Tanpa keduanya, klakson. */
   assist(): void;
-  /** Ada mesin yang bisa dihidupkan. Kalau tidak ada, tombol aksi melompat. */
+  /** Ada mesin yang bisa dihidupkan. Kalau tidak ada, tombol aksi mengerem. */
   helping(): boolean;
   /** `pick` = pakai pilihan yang sedang disorot saat roda ditutup. */
   wheel(open: boolean, pick: boolean): void;
@@ -33,7 +33,8 @@ export class Input {
   readonly touch: TouchSink;
   private readonly keys = new Set<string>();
   private pad = 0;
-  private jump = false;
+  /** Tombol aksi sedang ditahan sebagai rem. */
+  private braking = false;
   private captured = "";
   private wheelOpen = false;
   private assistTimer = 0;
@@ -65,7 +66,6 @@ export class Input {
   release(): void {
     this.keys.clear();
     this.pad = 0;
-    this.jump = false;
     this.act(false);
     this.closeWheel(false);
     this.hooks.talk(false);
@@ -76,22 +76,16 @@ export class Input {
   update(): void {
     const on = (...codes: string[]): number => (!this.captured && codes.some((c) => this.keys.has(c)) ? 1 : 0);
     this.steer = clamp(on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft") + this.pad, -1, 1);
-    this.brake = on("KeyS", "ArrowDown") > 0;
+    this.brake = this.braking || on("KeyS", "ArrowDown") > 0;
   }
 
-  /** true paling banyak sekali untuk tiap tekanan. */
-  takeJump(): boolean {
-    const was = this.jump;
-    this.jump = false;
-    return was;
-  }
-
-  /** Satu tombol untuk semuanya: menghidupkan mesin kalau ada yang mogok, selain itu melompat. Menahannya sama dengan mengetuk berulang. */
+  /** Satu tombol untuk semuanya: menghidupkan mesin kalau ada yang mogok, selain itu mengerem. Menahannya saat mogok sama dengan mengetuk berulang. */
   private act(down: boolean): void {
     clearInterval(this.assistTimer);
+    this.braking = false;
     if (!down || this.captured || !this.hooks.playing()) return;
     if (!this.hooks.helping()) {
-      this.jump = true;
+      this.braking = true;
       return;
     }
     this.hooks.assist();
@@ -129,7 +123,7 @@ export class Input {
       if (!e.repeat) this.act(true);
       return;
     }
-    if (/^(Arrow|Key[ASD]$)/.test(e.code)) {
+    if (/^(Arrow|Key[WASD]$)/.test(e.code)) {
       this.keys.add(e.code);
       if (e.code.startsWith("Arrow") && play) e.preventDefault();
       return;

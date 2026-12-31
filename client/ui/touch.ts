@@ -1,8 +1,13 @@
 import type { AppActions, HudModel } from "../contracts.ts";
-import { attr, cls, h, show, text } from "./dom.ts";
+import { attr, cls, h, show, style, text } from "./dom.ts";
 import { icon } from "./icons.ts";
 
-/** Kontrol layar sentuh. Jempol kiri belok, jempol kanan satu tombol untuk semuanya. Gas menyala sendiri. */
+/** Geseran sekecil ini dianggap lurus. */
+const DIAM = 0.1;
+/** Di atas 1 = halus di tengah, penuh di ujung. */
+const LENGKUNG = 1.35;
+
+/** Kontrol layar sentuh. Joystick di kiri untuk belok, satu tombol di kanan untuk semuanya. Gas menyala sendiri. */
 export class Touch {
   readonly el: HTMLElement;
   /** Dua kelompok tombol, dihindari oleh label nama. */
@@ -11,18 +16,15 @@ export class Touch {
   private readonly letGo: (() => void)[] = [];
   private readonly word = h("b", {});
   private readonly whom = h("span", {});
-  private readonly act = h("button", { type: "button", class: "sentuh-tombol aksi" }, this.word, this.whom);
+  private readonly brakeIcon = icon("rem");
+  private readonly startIcon = icon("nyala");
+  private readonly act = h("button", { type: "button", class: "aksi" }, this.brakeIcon, this.startIcon, this.word, this.whom);
   private readonly crew: HTMLElement;
   private readonly mic: HTMLButtonElement;
 
-  constructor(private readonly actions: AppActions, private readonly openMic: () => boolean, openWheel: () => void) {
-    const steer = (label: string, className: string): HTMLButtonElement => h("button", { type: "button", class: `sentuh-tombol belok ${className}`, "aria-label": label }, icon("panah"));
-    const left = steer("Belok kiri", "balik");
-    const right = steer("Belok kanan", "");
-    const pair = h("div", { class: "sentuh-belok" }, left, right);
-    // Jempol boleh digeser dari kiri ke kanan tanpa diangkat.
-    this.hold(pair, [[left, () => actions.touch.steer(-1)], [right, () => actions.touch.steer(1)]], () => actions.touch.steer(0));
-    this.hold(this.act, [[this.act, () => actions.touch.act(true)]], () => actions.touch.act(false));
+  constructor(actions: AppActions, private readonly openMic: () => boolean, openWheel: () => void) {
+    const stick = this.joystick((v) => actions.touch.steer(v));
+    this.hold(this.act, () => actions.touch.act(true), () => actions.touch.act(false));
 
     this.mic = h("button", { type: "button", class: "sentuh-tombol" }, icon("bicara"), h("span", {}, "Bicara"));
     this.mic.addEventListener("click", () => {
@@ -30,19 +32,21 @@ export class Touch {
       this.micOn = !this.micOn;
       actions.talk(this.micOn);
     });
-    this.hold(this.mic, [[this.mic, () => { if (!this.openMic()) actions.talk(true); }]], () => { if (!this.openMic()) actions.talk(false); });
+    this.hold(this.mic, () => { if (!this.openMic()) actions.talk(true); }, () => { if (!this.openMic()) actions.talk(false); });
     this.crew = h("div", { class: "sentuh-baris", hidden: true }, h("button", { type: "button", class: "sentuh-tombol", onclick: openWheel }, "Perintah"), this.mic);
 
-    this.groups = [h("div", { class: "sentuh-kiri" }, this.crew, pair), h("div", { class: "sentuh-kanan" }, this.act)];
+    this.groups = [h("div", { class: "sentuh-kiri" }, this.crew, stick), h("div", { class: "sentuh-kanan" }, this.act)];
     this.el = h("div", { class: "sentuh", hidden: true }, ...this.groups);
     this.el.addEventListener("contextmenu", (e) => e.preventDefault());
   }
 
   update(m: HudModel): void {
     const { prompt } = m;
-    text(this.word, prompt === null ? "Lompat" : prompt.kind === "bantu" ? "Bantu" : "Hidupkan");
-    text(this.whom, prompt === null ? "" : prompt.kind === "bantu" ? prompt.name : "ketuk terus");
-    cls(this.act, "ajak", prompt !== null);
+    text(this.word, prompt === null ? (m.wave ? "Rem!" : "Rem") : prompt.kind === "bantu" ? "Bantu" : "Hidupkan");
+    text(this.whom, prompt === null ? (m.wave ? "ada ombak" : "") : prompt.kind === "bantu" ? prompt.name : "ketuk terus");
+    cls(this.act, "ajak", prompt !== null || m.wave);
+    show(this.brakeIcon, prompt === null);
+    show(this.startIcon, prompt !== null);
     // Sendirian tidak perlu perintah dan mikrofon.
     show(this.crew, m.team.length > 1);
     show(this.mic, m.mic !== "tidak-ada");
@@ -55,38 +59,51 @@ export class Touch {
     for (const off of this.letGo) off();
   }
 
-  /** Menekan `from`, lalu bergeser di antara `spots`. Tiap tombol dijalankan sekali saat jempol masuk. */
-  private hold(from: HTMLElement, spots: readonly (readonly [HTMLElement, () => void])[], end: () => void): void {
+  /** Satu jempol menahan `el`, juga kalau ia bergeser keluar dari gambarnya. */
+  private grip(el: HTMLElement, down: (e: PointerEvent) => void, move: (e: PointerEvent) => void, end: () => void): void {
     let id = -1;
-    let on: HTMLElement | null = null;
-    const move = (e: PointerEvent): void => {
-      if (e.pointerId !== id) return;
-      const hit = spots.find(([el]) => {
-        const r = el.getBoundingClientRect();
-        return e.clientX >= r.left - 6 && e.clientX <= r.right + 6 && e.clientY >= r.top - 6 && e.clientY <= r.bottom + 6;
-      });
-      // Jempol yang keluar dari semua tombol tetap menahan tombol terakhirnya.
-      if (!hit || hit[0] === on) return;
-      if (on) cls(on, "ditekan", false);
-      on = hit[0];
-      cls(on, "ditekan", true);
-      hit[1]();
-    };
     const off = (): void => {
       if (id < 0) return;
       id = -1;
-      if (on) cls(on, "ditekan", false);
-      on = null;
+      cls(el, "ditekan", false);
       end();
     };
-    from.addEventListener("pointerdown", (e) => {
+    el.addEventListener("pointerdown", (e) => {
       if (id >= 0) return;
       id = e.pointerId;
-      from.setPointerCapture(id);
-      move(e);
+      el.setPointerCapture(id);
+      cls(el, "ditekan", true);
+      down(e);
     });
-    from.addEventListener("pointermove", move);
-    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) from.addEventListener(type, (e) => { if (e.pointerId === id) off(); });
+    el.addEventListener("pointermove", (e) => { if (e.pointerId === id) move(e); });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) el.addEventListener(type, (e) => { if (e.pointerId === id) off(); });
     this.letGo.push(off);
+  }
+  private hold(el: HTMLElement, start: () => void, end: () => void): void {
+    this.grip(el, start, () => {}, end);
+  }
+
+  /** Setir geser. Yang dihitung letak jempol dari tengah lingkarannya, jadi mengetuk salah satu sisinya juga berbelok. */
+  private joystick(steer: (v: number) => void): HTMLElement {
+    const knob = h("i", { class: "setir-kenop" });
+    const base = h("div", { class: "setir-alas" }, icon("panah", "ikon balik"), icon("panah"), knob);
+    const el = h("div", { class: "setir", role: "group", "aria-label": "Setir, geser ke kiri atau kanan" }, base);
+    const aim = (e: PointerEvent): void => {
+      const r = base.getBoundingClientRect();
+      const reach = (r.width - knob.offsetWidth) / 2 - 7;
+      const v = Math.max(-1, Math.min(1, (e.clientX - r.left - r.width / 2) / reach));
+      style(knob, "transform", `translateX(${(v * reach).toFixed(1)}px)`);
+      const strong = Math.max(0, Math.abs(v) - DIAM) / (1 - DIAM);
+      steer(Math.sign(v) * strong ** LENGKUNG);
+      cls(el, "ke-kiri", v < -DIAM);
+      cls(el, "ke-kanan", v > DIAM);
+    };
+    this.grip(el, aim, aim, () => {
+      style(knob, "transform", "none");
+      cls(el, "ke-kiri", false);
+      cls(el, "ke-kanan", false);
+      steer(0);
+    });
+    return el;
   }
 }

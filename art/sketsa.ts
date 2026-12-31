@@ -99,14 +99,16 @@ export interface Lekuk {
   kap: number;
   atap: number;
   tinggiAtap: number;
+  /** Hanya melengkungkan yang di depan z ini. */
+  dari?: number;
 }
 export interface Model {
   bagian: Record<string, Sketsa>;
   lekuk?: Lekuk;
   /** 1 = kendaraan pemain, 0 = rintangan di jalan. */
   rinci: 0 | 1;
-  /** Jumlah segitiga terbanyak per bagian. Garis tepi menggambar sebagian besar segitiga itu sekali lagi. */
-  batas: Record<string, number>;
+  /** Jumlah segitiga terbanyak per bagian. Model hanya dipotret, jadi biasanya tidak perlu diisi. */
+  batas?: Record<string, number>;
   /** Data yang dibaca klien. */
   data: Record<string, unknown>;
 }

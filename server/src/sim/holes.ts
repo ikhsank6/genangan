@@ -1,6 +1,6 @@
 import { HOLES, VEHICLES } from "../../../shared/config.ts";
 import {
-  BUMPS, FINISH_S, OBSTACLES, RAMPS, roadEdge, safeBlend, SAFE_POSTS, shallowLane, toWorld, type RoutePoint
+  BUMPS, FINISH_S, OBSTACLES, roadEdge, safeBlend, SAFE_POSTS, shallowLane, toWorld, type RoutePoint
 } from "../../../shared/map.ts";
 
 export type Rng = () => number;
@@ -108,8 +108,6 @@ function allowed(h: RoutePoint, placed: readonly RoutePoint[]): boolean {
   }
   if (BUMPS.some((b) => Math.abs(b - h.s) < 2)) return false;
   if (OBSTACLES.some((o) => Math.abs(h.s - o.s) < o.halfL + 0.8 && Math.abs(h.d - o.d) < o.halfW + 0.8)) return false;
-  // Papan dan tempat mendaratnya bebas lubang.
-  if (RAMPS.some((r) => h.s > r.s - 3 && h.s < r.s + 16 && Math.abs(h.d - r.d) < r.halfW + 1)) return false;
   return placed.every((o) => Math.hypot(o.s - h.s, o.d - h.d) > 3.2);
 }
 
@@ -127,6 +125,7 @@ export function generateHoles(seed: number): RoutePoint[] {
     }
   }
   for (let at = blockedAt(holes); at >= 0; at = blockedAt(holes)) {
+    if (!holes.length) throw new Error(`Rintangan menutup seluruh jalan di s ${at}`);
     let worst = 0;
     holes.forEach((h, i) => { if (Math.abs(h.s - at) < Math.abs(holes[worst].s - at)) worst = i; });
     holes.splice(worst, 1);

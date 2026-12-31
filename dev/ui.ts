@@ -1,7 +1,7 @@
 // Pratinjau UI tanpa server. Semua data di sini contoh dan tidak pernah masuk ke permainan.
-// ?layar=beranda|undangan|lobi|main|hasil|kalah|galat|versi|webgl|dikeluarkan|terputus|muat
-// &panel=menu|pengaturan|kontrol|ajak|keluar|peta|roda|obrolan|kejadian &orang=1..4 &tamu=1 &naik=motor|suv|gerobak|perahu &rupa=1
-// &basah=30 &rendam=1 &mode=mogok|nyangkut &ajakan=hidupkan|bantu &akhir=42 &tiba=1 &kebal=7
+// ?layar=beranda|undangan|lobi|main|hasil|kalah|galat|versi|dikeluarkan|terputus|muat
+// &panel=menu|pengaturan|panduan|ajak|keluar|peta|roda|obrolan|kejadian &orang=1..4 &tamu=1 &naik=motor|suv|gerobak|perahu &rupa=1
+// &basah=30 &rendam=1 &mode=mogok|nyangkut &ajakan=hidupkan|bantu &akhir=42 &tiba=1 &kebal=7 &ombak=1 &lubang=1 &aksi=1 &detik=95 &telat=1
 // &sentuh=1 &hitung=1 &babak=1 &sambung=1 &pesan=1 &kenal=1 &gagal=ROOM_FULL
 import "@fontsource-variable/plus-jakarta-sans";
 import { NetError, type AppActions, type HudModel, type HudPrompt, type Moment, type Settings, type SettingsStore } from "../client/contracts.ts";
@@ -16,7 +16,7 @@ const naik = (q.get("naik") ?? "motor") as VehicleType;
 const root = document.querySelector<HTMLElement>("#ui")!;
 if (q.has("sentuh")) root.dataset.sentuh = "1";
 
-let settings: Settings = { quality: "sedang", volume: 0.8, voiceVolume: 1, voiceMode: "tekan", reducedShake: false };
+let settings: Settings = { volume: 0.8, voiceVolume: 1, voiceMode: "tekan", reducedShake: false };
 const subs = new Set<(s: Settings) => void>();
 const store: SettingsStore = {
   get: () => settings,
@@ -33,8 +33,8 @@ const fail = async (): Promise<void> => {
 };
 
 const player = (id: string, name: string, color: string, more: Partial<PlayerView> = {}): PlayerView => ({
-  id, name, color, status: "lobi", loadPct: 100, pick: "motor", style: 0, x: 0, z: 0, yaw: 0, speed: 0, steer: 0, y: 0, vy: 0, mode: "jalan", wet: 0, hold: 0, shield: 0,
-  items: 0, arrivedMs: 0, seq: 0, ping: 40, timer: 0, ...more
+  id, name, color, status: "lobi", loadPct: 100, pick: "motor", style: 0, x: 0, z: 0, yaw: 0, speed: 0, steer: 0, y: 0, vy: 0, mode: "jalan", wet: 0, hold: 0, shield: 0, haul: 0,
+  items: 0, points: 0, combo: 1, arrivedMs: 0, seq: 0, ping: 40, timer: 0, ...more
 });
 const players = new Map([
   player("a", "Sari", "merah", { pick: naik, style: Number(q.get("rupa") ?? 0) }), player("b", "Budi", "hijau", { pick: "suv", style: 2 }),
@@ -43,7 +43,7 @@ const players = new Map([
 const empty = new Map<string, never>();
 const state: ArmadaView = {
   phase: q.has("hitung") ? "countdown" : "lobby", code: "K7RM2X", name: "Armada Sari", isPrivate: true, hostId: q.has("tamu") ? "b" : "a", tick: 0, elapsedMs: 0, countdownMs: 2400, lastCallMs: 0,
-  score: 0, total: 0, players, debris: empty, items: empty
+  cat: false, players, debris: empty, items: empty
 };
 const refresh = (): void => ui.lobby(state, "a", `${location.origin}/?armada=K7RM2X`);
 
@@ -71,9 +71,9 @@ const w = innerWidth;
 const t = innerHeight;
 const prompts: Record<string, HudPrompt> = { hidupkan: { kind: "hidupkan" }, bantu: { kind: "bantu", name: "Wahyu Setiabudi" } };
 const hud = (): HudModel => ({
-  place: "Jalan H.R. Rasuna Said", countdownMs: q.has("hitung") ? 2400 : 0, leftMs: Number(q.get("akhir") ?? 0) * 1000, leftWhy: "Sisa",
+  place: "Jalan H.R. Rasuna Said", ahead: { name: "Halte Karet Kuningan", metres: 280 }, speed: 43, haul: Number(q.get("angkut") ?? 0), countdownMs: q.has("hitung") ? 2400 : 0, leftMs: Number(q.get("akhir") ?? 0) * 1000, leftWhy: "Sisa",
   engine: VEHICLES[naik].limit !== null, soaking: q.has("rendam"), wet: Number(q.get("basah") ?? 0), mode: (q.get("mode") ?? "jalan") as RideMode,
-  shield: Number(q.get("kebal") ?? 0), prompt: prompts[q.get("ajakan") ?? ""] ?? null, score: 12, total: 157, arrivedMs: q.has("tiba") ? 460_000 : 0,
+  shield: Number(q.get("kebal") ?? 0), prompt: prompts[q.get("ajakan") ?? ""] ?? null, points: 1240, combo: 3, elapsedMs: Number(q.get("detik") ?? 72) * 1000, wave: q.has("ombak"), hole: q.has("lubang"), arrivedMs: q.has("tiba") ? 151_000 : 0,
   team: ([
     { id: "a", name: "Sari", color: "#d9503f", progress: 0.58, doing: "", lost: false, speaking: false, muted: false, me: true, mood: "biasa" },
     { id: "b", name: "Budi", color: "#4caf6d", progress: 0.66, doing: "", lost: false, speaking: true, muted: false, me: false, mood: "senang" },
@@ -93,9 +93,9 @@ const hud = (): HudModel => ({
 });
 const lost = layar === "kalah";
 const result: MatchResult = {
-  runId: "contoh", outcome: lost ? "evakuasi" : "menang", stars: lost ? 0 : 2, score: 23, total: 41, points: lost ? 280 : 1840, durationMs: lost ? 720_000 : 442_000,
+  runId: "contoh", outcome: lost ? "evakuasi" : "menang", stars: lost ? 0 : 2, cat: q.has("telat"), early: 0, points: lost ? 280 : 1840, durationMs: lost ? 720_000 : q.has("telat") ? 204_000 : 158_000,
   players: ([["a", "Sari", "merah"], ["b", "Budi", "hijau"], ["c", "Tono", "ungu"], ["d", "Wahyu Setiabudi", "kuning"]] as const).slice(0, orang).map(([id, name, color], i) => ({
-    id, name, color, pick: "motor", style: 0, arrivedMs: lost || i === 2 ? 0 : 402_000 + i * 13_000, reached: 1030 - i * 90, items: [9, 6, 0, 8][i], helped: [0, 3, 1, 0][i], stalls: [2, 1, 0, 3][i]
+    id, name, color, pick: "motor", style: 0, arrivedMs: lost || i === 2 ? 0 : 151_000 + i * 7_000, reached: 1030 - i * 90, items: [9, 6, 0, 8][i], points: [820, 610, 0, 410][i], combo: [5, 3, 1, 2][i], tricks: [14, 6, 0, 3][i], helped: [0, 3, 1, 0][i], stalls: [2, 1, 0, 3][i]
   }))
 };
 const moments: Moment[] = [
@@ -109,7 +109,6 @@ const moments: Moment[] = [
 const ERRORS: Record<string, { title: string; text: string; retry?: string; onRetry?: () => void }> = {
   galat: { title: "Server belum menjawab", text: "Periksa internetmu, lalu coba lagi.", retry: "Coba lagi", onRetry: log("retry") },
   versi: { title: "Ada versi baru", text: "Muat ulang halaman supaya versimu sama dengan server." },
-  webgl: { title: "Browser ini tidak bisa menampilkan 3D", text: "Aktifkan akselerasi perangkat keras, atau buka dengan browser lain." },
   dikeluarkan: { title: "Kamu dikeluarkan dari armada", text: "Kamu masih bisa membuat armada sendiri.", retry: "Kembali ke beranda", onRetry: () => ui.show("beranda") },
   terputus: { title: "Sambungan terputus", text: "Armadamu masih berjalan. Masuk lagi dengan kode yang sama.", retry: "Masuk lagi", onRetry: log("retry") }
 };
@@ -120,7 +119,8 @@ else if (layar === "hasil" || lost) { refresh(); ui.show("hasil", { result, mome
 else if (layar === "main") { refresh(); ui.show("main"); }
 else ui.show("beranda");
 if (layar === "muat") ui.loading(38);
-if (q.has("babak")) setInterval(() => ui.chapter(2, "Underpass Mampang"), 1000);
+if (q.has("aksi")) setInterval(() => ui.scored("Mepet", 150, 3), 900);
+if (q.has("babak")) ui.chapter(2, "Underpass Mampang");
 
 const loop = (): void => { ui.hud(hud()); requestAnimationFrame(loop); };
 loop();
@@ -133,7 +133,7 @@ else if (panel === "obrolan") ui.openChat();
 else if (panel === "kejadian") click("Kejadian");
 else if (panel) {
   ui.toggleMenu();
-  if (panel !== "menu") click({ pengaturan: "Pengaturan", kontrol: "Kontrol", ajak: "Ajak teman", keluar: "Keluar dari armada" }[panel] ?? "");
+  if (panel !== "menu") click({ pengaturan: "Pengaturan", panduan: "Cara main", ajak: "Ajak teman", keluar: "Keluar dari armada" }[panel] ?? "");
 }
 if (q.has("coba")) click(q.get("coba")!);
 

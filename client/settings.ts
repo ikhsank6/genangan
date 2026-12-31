@@ -1,20 +1,9 @@
-import type { Quality, Settings, SettingsStore } from "./contracts.ts";
+import type { Settings, SettingsStore } from "./contracts.ts";
 import { clamp } from "../shared/map.ts";
 
 const KEY = "armada.pengaturan";
-const QUALITIES: readonly Quality[] = ["rendah", "sedang", "tinggi"];
-
-/** Tebakan awal. Pemain tetap bisa menggantinya di menu. */
-function guessQuality(): Quality {
-  const cores = navigator.hardwareConcurrency ?? 4;
-  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
-  const phone = matchMedia("(pointer: coarse)").matches;
-  if (cores <= 4 || memory <= 4) return "rendah";
-  return phone && (cores < 8 || memory < 6) ? "rendah" : "sedang";
-}
 
 const defaults = (): Settings => ({
-  quality: guessQuality(),
   volume: 0.8,
   voiceVolume: 1,
   voiceMode: "tekan",
@@ -27,7 +16,6 @@ const bool = (v: unknown, fallback: boolean): boolean => (typeof v === "boolean"
 /** Isi localStorage bisa diubah siapa saja, jadi tiap nilai diperiksa. */
 function clean(raw: Partial<Settings>, base: Settings): Settings {
   return {
-    quality: QUALITIES.includes(raw.quality as Quality) ? (raw.quality as Quality) : base.quality,
     volume: num(raw.volume, 0, 1, base.volume),
     voiceVolume: num(raw.voiceVolume, 0, 1, base.voiceVolume),
     voiceMode: raw.voiceMode === "terbuka" || raw.voiceMode === "tekan" ? raw.voiceMode : base.voiceMode,
