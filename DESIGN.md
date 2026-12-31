@@ -9,7 +9,7 @@ Dari NYELIP hanya diambil kesederhanaannya. Tokoh, gambar, warna, dan susunan ra
 
 ## Aturan paling penting: simpel
 
-1. Satu layar menjawab satu pertanyaan. Beranda: siapa dan naik apa. Jalan: ke mana. Hasil: sampai jam berapa.
+1. Satu layar menjawab satu pertanyaan. Beranda: ke mana, siapa, dan naik apa. Jalan: ke mana. Hasil: sampai jam berapa.
 2. Satu tombol kuning di tiap layar.
 3. Yang jarang dipakai (cara main, peta, pengaturan) cukup tautan kecil.
 4. Kalau ragu sesuatu perlu tampil, jangan ditampilkan.
@@ -35,6 +35,7 @@ Warna tokoh adalah penanda pemain: dipakai di ponconya, lingkar wajahnya, dan ga
 ## Menu dan hasil
 
 - Papan rambu biru di atas, panel putih di bawahnya, keduanya berdiri di dua tiang seperti rambu sungguhan. Itu ciri yang dipakai di semua layar.
+- Pilihan misi menyatu dengan rambu judul: nama daerahnya di tiga pelat, tujuannya di baris panah. Yang dipilih kuning. Di armada, pelat yang tidak bisa diganti bertepi putus-putus.
 - Beranda di laptop: papan di kiri, tokoh dan kendaraannya besar di kanan, pilihan kendaraan di bawahnya.
 - Beranda di HP: kendaraan di atas, panel di bawah. Tombol kuning selebar layar dan terlihat tanpa menggulir pada 390 × 844.
 - Nilai kendaraan diambil dari `VEHICLES`, tidak pernah karangan.
@@ -62,6 +63,7 @@ Warna tokoh adalah penanda pemain: dipakai di ponconya, lingkar wajahnya, dan ga
 - Senja hujan di jam pulang kerja: langit ungu kelabu, lampu kuning, dan pantulannya di aspal basah.
 - Yang dangkal terang, yang dalam gelap. Nasi bungkus berderet di jalur dangkal. Ini petunjuk utama, bukan tulisan.
 - Rambu di tepi jalan rapat seperti di kota: larangan, peringatan, perintah, petunjuk, pengarah tikungan, dan nama jalan. Tiangnya di trotoar dan tidak pernah menutupi lajur.
+- Jalan kecil terlihat dari mulutnya yang terbuka di trotoar, dan papan hijau sebelumnya menulis nama serta keadaannya. Di dalamnya rumah rapat, kabel melintang, dan warga di depan pintu.
 - Kendaraan, orang, dan bangunan memakai cahaya senja yang sama, supaya potret model dan tekstur menyatu.
 - Ombak truk adalah punggung air cokelat dengan buih yang pecah di puncaknya, bukan garis putih.
 - Model mengikuti bentuk umum di Jakarta, tanpa logo dan nama produk. Baliho dan nama usaha karangan.

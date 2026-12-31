@@ -1,6 +1,6 @@
 # OTW! Terjang Banjir
 
-Game arcade santai di browser. Pilih satu warga dan satu kendaraan, lalu terobos banjir dari Pondok Karya sampai ke Flyover Kuningan: cari jalur dangkal, selip di antara mobil macet, dan sambar titipan di jalan. Gasnya jalan sendiri, kamu tinggal belok dan mengerem. Kalau motormu mogok, ketuk tombolnya sampai hidup lagi. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu permainan sekitar 3 sampai 6 menit.
+Game arcade santai di browser. Pilih misi, warga, dan kendaraan, lalu terobos banjir sampai ke tujuan: Flyover Kuningan, Jalan Prapanca di Kemang, atau Halte Damai di Daan Mogot. Tiap misi satu tujuan, tetapi jalannya bercabang, jadi kamu boleh lewat jalan besar atau gang mana pun. Cari jalur dangkal, selip di antara mobil macet, dan sambar titipan di jalan. Gasnya jalan sendiri, kamu tinggal belok dan mengerem. Kalau motormu mogok, ketuk tombolnya sampai hidup lagi. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu permainan sekitar 3 sampai 6 menit.
 
 Ini hanya permainan, bukan info banjir. Di dunia nyata, jangan menerobos banjir.
 
