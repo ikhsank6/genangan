@@ -1,10 +1,10 @@
 # OTW! Terjang Banjir
 
-Game arcade santai di browser. Pilih satu warga dan satu kendaraan, lalu terobos banjir dari Pondok Karya sampai ke Flyover Kuningan: cari jalur dangkal, selip di antara mobil macet, lompat ke atap, dan sambar titipan di jalan. Kalau motormu mogok, tekan `E` sampai hidup lagi. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu permainan sekitar 3 sampai 6 menit.
+Game arcade santai di browser. Pilih satu warga dan satu kendaraan, lalu terobos banjir dari Pondok Karya sampai ke Flyover Kuningan: cari jalur dangkal, selip di antara mobil macet, dan sambar titipan di jalan. Gasnya jalan sendiri, kamu tinggal belok dan mengerem. Kalau motormu mogok, ketuk tombolnya sampai hidup lagi. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja untuk saling bantu. Satu permainan sekitar 3 sampai 6 menit.
 
 Ini hanya permainan, bukan info banjir. Di dunia nyata, jangan menerobos banjir.
 
-Klien memakai Three.js. Server memakai Node.js dan Colyseus, dan semua hasil permainan diputuskan di server.
+Klien menggambar dengan Canvas 2D, tanpa WebGL. Server memakai Node.js dan Colyseus, dan semua hasil permainan diputuskan di server.
 
 ## Menjalankan
 
@@ -39,10 +39,9 @@ Lalu buka `http://localhost:5173` di HP.
 
 | Aksi | Komputer | HP |
 |---|---|---|
-| Gas, rem | `W`, `S` atau panah | Tombol kanan |
-| Belok | `A`, `D` atau panah | Tombol kiri |
-| Lompat | `Spasi` | Tombol Lompat |
-| Hidupkan mesin, bantu teman | `E`, berulang atau ditahan. Kalau tidak ada yang mogok: klakson | Tombol yang sama |
+| Belok | `A`, `D` atau panah | Joystick di kiri |
+| Rem | `Spasi` | Tombol di kanan |
+| Hidupkan mesin, bantu teman | `Spasi`, diketuk berulang | Tombol yang sama |
 | Roda perintah | Tahan `Q`, lalu arahkan atau tekan `1` sampai `8` | Tombol perintah |
 | Obrolan teks | `Enter` | Tombol obrolan |
 | Bicara | Tahan `V` | Tahan tombol mik |
@@ -65,7 +64,10 @@ npm test                              # sekitar 15 detik
 npm run loadtest -w server -- 10 20   # 10 ruang selama 20 detik
 ```
 
-Model 3D sudah jadi di `client/models/`. Membangunnya ulang butuh Blender 5: `npm run model`.
+Gambar kendaraan dan orang sudah jadi di `client/gambar/`. Asalnya model 3D di `art/`. Untuk membuatnya ulang:
+
+1. `npm run model` membangun model ke `art/models/`. Butuh Blender 5. `npx tsx art/ekspor.ts orang` hanya membangun orang.
+2. Buka http://localhost:5173/dev/foto.html, periksa hasil potretnya, lalu tekan "Simpan ke client/gambar".
 
 ## Pengaturan server
 
@@ -183,10 +185,10 @@ Port 3478 (UDP dan TCP) dan 49160 sampai 49260 (UDP) harus bisa dijangkau dari i
 shared/   Aturan permainan yang dipakai server dan klien
 server/   Server game
 client/   Tampilan, suara, dan kontrol
-art/      Bentuk dasar model dan skrip Blender
+art/      Bentuk dasar model, skrip Blender, dan studio potret
 deploy/   Contoh konfigurasi dan skrip pengiriman
 dev/      Halaman uji, tidak ikut dibangun
-docs/     PRD dan rencana
+docs/     gameplay.md: cara main, aturan, cerita, dan sumbernya
 ```
 
 Panduan mengubah kode ada di [AGENTS.md](AGENTS.md), arah visual di [DESIGN.md](DESIGN.md).

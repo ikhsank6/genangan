@@ -48,7 +48,7 @@ Tombol rem berganti nama saat ada yang lebih penting: **Hidupkan** kalau mesinmu
 
 Jam pulang kerja, hujan deras, jalan macet, dan air naik di Mampang. Ada yang menunggumu di bawah Flyover Kuningan jam 19.00. Kamu sudah telanjur bilang "OTW!".
 
-Enam warga bisa dipilih. Kemampuannya sama, jadi pilih yang disukai. Tiap warga ditunggu orang yang berbeda, dan orang itu mengirim pesan di perjalanan.
+Enam warga bisa dipilih. Kemampuannya sama, jadi pilih yang disukai. Semuanya memakai ponco sesuai warnanya, supaya teman gampang dikenali di tengah hujan. Tiap warga ditunggu orang yang berbeda, dan orang itu mengirim pesan di perjalanan.
 
 | Warna | Nama | Siapa | Yang menunggu |
 |---|---|---|---|
@@ -204,11 +204,12 @@ Pemain baru harus paham tanpa membuka "Cara main". Petunjuk muncul saat dibutuhk
 |---|---|
 | Beranda | Rambu "Flyover Kuningan, sebelum 19.00" |
 | Hitung mundur | "Sampai Flyover Kuningan sebelum 19.00" dan "Gasnya jalan sendiri. Kamu tinggal belok." |
-| Beberapa detik pertama | Tombol belok dan rem |
+| Beberapa detik pertama | Tombol belok dan rem di laptop. Di HP, joystick dan tombolnya selalu terlihat |
 | Setelah rambu nama jalan pertama | "Ikuti nasi bungkus, di situ airnya dangkal" |
 | Lubang pertama terlihat | "Pusaran air itu lubang. Hindari" |
 | Mesin pertama kali kemasukan air | "Airnya dalam. Pindah ke yang lebih terang" |
-| Ombak truk datang | "Ombak! Pelan" di dekat tombol |
+| Ombak truk datang | "Ombak! Pelan" di laptop, "Rem! ada ombak" di tombol HP |
+| Sepanjang jalan | Rambu tikungan, polisi tidur, dan rawan genangan, serta papan jarak ke flyover. Laju terlihat di spidometer kanan bawah |
 | Mogok | "Ketuk terus, buang airnya" di dekat tombol |
 
 **Uji dengan pemain baru.** Tanpa penjelasan, ia harus bisa:

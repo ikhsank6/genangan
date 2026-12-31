@@ -2,15 +2,13 @@
 
 Panduan untuk agen AI dan pengembang yang mengubah repo ini.
 
-**Banjir Jakarta: Survival Armada** adalah game arcade santai di browser: pilih warga, pilih kendaraan, terobos banjir sampai ke flyover. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja, juga di tengah jalan. Klien Three.js, server Node.js + Colyseus, simulasi resmi di server.
+**OTW! Terjang Banjir** adalah game arcade santai di browser: pilih warga, pilih kendaraan, terobos banjir sampai ke flyover. Dimainkan sendiri, dan sampai tiga orang lain bisa bergabung kapan saja, juga di tengah jalan. Klien Canvas 2D, server Node.js + Colyseus, simulasi resmi di server.
 
 ## Baca dulu
 
 | Berkas | Isi |
 |---|---|
-| `docs/PRD.md` | Aturan permainan, versi 0.6. Milik pemilik proyek, jangan diubah tanpa diminta |
-| `docs/superpowers/plans/2026-12-24-survival-armada-p0.md` | Rencana awal dan catatan perubahannya. Kalau berbeda dengan PRD, PRD yang berlaku |
-| `docs/riset-cerita.md` | Rute asli dan cerita warga beserta sumbernya. Kalimat fakta di game hanya boleh dari sini |
+| `docs/gameplay.md` | Satu-satunya dokumen permainan: cara main, aturan, rute, batasan pemilik proyek, dan kejadian nyata beserta sumbernya. Kalimat fakta di game hanya boleh dari bagian 11 |
 | `DESIGN.md` | Arah visual, warna, huruf, dan bahasa. Wajib sebelum menyentuh tampilan |
 | `client/contracts.ts` | Batas antarmodul klien |
 
@@ -23,7 +21,7 @@ npm run dev -- --lan # bisa dibuka dari HP di Wi-Fi yang sama
 npm run typecheck    # root (klien + shared) dan server
 npm test             # tes server, sekitar 15 detik
 npm run build
-npm run model        # membangun ulang client/models/ lewat Blender, hanya setelah art/ berubah
+npm run model        # membangun ulang art/models/ lewat Blender, hanya setelah art/ berubah. Sesudahnya potret ulang di dev/foto.html
 npm run loadtest -w server -- 10 20   # 10 ruang, 20 detik
 ```
 
@@ -35,13 +33,13 @@ Satu pemain sudah bisa berangkat, dan siapa pun boleh memulai. Jangan menambah s
 ```text
 shared/   Aturan murni. ride.ts = kendaraan, map.ts = rute dan air, config.ts = angka, score.ts = nilai. Tanpa dependensi npm.
 server/   Colyseus. sim/Simulation.ts = seluruh permainan, ArmadaRoom.ts = jaringan, api.ts = REST.
-client/   Three.js. world/ = adegan 3D, ui/ = DOM, game.ts = loop dan prediksi, models/ = hasil Blender.
-art/      Bentuk dasar model dan skrip Blender. Tidak ikut dibangun.
+client/   Canvas 2D. jalan/ = adegan, ui/ = DOM, game.ts = loop dan prediksi, gambar/ = potret model dan tekstur.
+art/      Model 3D, skrip Blender, dan studio potret (Three.js). Tidak ikut dibangun.
 ```
 
 ## Cara main, singkat
 
-Tiap pemain selalu di kendaraannya sendiri. Gas, belok, lompat, dan `E` untuk menghidupkan mesin sendiri atau teman. Satu bar Basah, penuh berarti mogok. Lubang menahan 1,4 detik. Titipan diambil dengan melewatinya. Pemilik proyek minta **simpel dan menyenangkan**: jangan menambah alat, uang, meter kedua, atau tombol baru tanpa diminta. Tidak boleh ada keadaan buntu.
+Tiap pemain selalu di kendaraannya sendiri. Gasnya otomatis, pemain hanya membelok dan mengerem. Tombol rem yang sama menghidupkan mesin sendiri atau teman. Satu takaran Basah, penuh berarti mogok. Titipan diambil dengan melewatinya. Tidak ada lompatan. Pemilik proyek minta **simpel dan sesuai kenyataan**: jangan menambah alat, uang, meter kedua, atau tombol baru tanpa diminta. Tidak boleh ada keadaan buntu.
 
 ## Aturan yang tidak boleh dilanggar
 
@@ -50,7 +48,7 @@ Tiap pemain selalu di kendaraannya sendiri. Gas, belok, lompat, dan `E` untuk me
 3. **Aturan yang dipakai server dan klien ditaruh di `shared/`**, bukan disalin. Klien memprediksi dengan `stepRide` yang sama persis.
 4. **Semua angka gameplay ada di `shared/config.ts`.** Angka kendaraan ada di `VEHICLES`.
 5. **Teks dari pemain ditulis dengan `textContent`**, tidak pernah `innerHTML`.
-6. **Tidak ada merek, logo instansi, atau tokoh nyata** di model, papan nama, maupun teks. Nama jalan, underpass, halte, dan flyover memakai nama asli dari `docs/riset-cerita.md`. Nama usaha, warga, dan nomor RT karangan. Jangan menampilkan apa pun seolah info banjir hari ini.
+6. **Tidak ada merek, logo instansi, atau tokoh nyata** di model, papan nama, maupun teks. Nama jalan, underpass, halte, dan flyover memakai nama asli dari `docs/gameplay.md`. Nama usaha, warga, dan nomor RT karangan. Jangan menampilkan apa pun seolah info banjir hari ini.
 7. **Tidak ada permintaan ke server pihak ketiga** dari klien. Font dan aset disimpan di repo dan dicatat di `ASSETS.md`.
 8. **Korban banjir bukan bahan lelucon.** Humor datang dari situasi.
 
@@ -69,11 +67,13 @@ Depan = `(sin yaw, cos yaw)`. Model menghadap `+z`, dan `+x` lokal adalah **kiri
 
 ## Tampilan
 
-- Adegan 3D memakai cel-shading: `toon()`, `outline`, dan `smoothNormals()` dari `client/world/toon.ts`. Jangan memakai `MeshStandardMaterial`.
-- Bentuk dibuat dengan `Builder` dan digabung per potong rute. Anggarannya 150 draw call dan 300 ribu segitiga pada kualitas sedang.
-- Orang, mobil, dan motor dibentuk di `art/`, dihaluskan di Blender, dan dimuat lewat `client/world/models.ts`. Jangan mengedit berkas di `client/models/` dengan tangan.
-- Menu, lobi, HUD, dan hasil mengikuti `DESIGN.md`: satu susunan untuk semua layar, adegan 3D memenuhi layar, tokoh besar di kanan, satu nama raksasa miring, satu tombol kuning. Tanpa kartu di tengah layar. Kuning hanya untuk yang sedang dipilih dan tombol utama.
-- Orang di jalan (`warga.ts`) hanya hiasan. Mobil macet adalah rintangan sungguhan dari `OBSTACLES` dan selalu menyisakan celah selebar mobil.
+- Adegan digambar di Canvas 2D oleh `client/jalan/`. `Kamera` memproyeksikan titik dunia, `Benda` menggambar bangunan dan perabot jalan, `isi.ts` menggambar yang bergerak. Jangan memakai WebGL atau Three.js di `client/`.
+- Satu frame paling lama 8 ms di laptop. Ukur di `dev/jalan.html?s=640&diam=1`, angkanya ada di kiri bawah.
+- Rambu di tepi jalan ditambah lewat daftar `RAMBU` dan `NAMA_JALAN` di `client/jalan/rambu.ts`. Bentuknya umum, tanpa lambang instansi.
+- Orang, mobil, dan motor dibentuk di `art/`, dihaluskan di Blender, lalu dipotret lewat `dev/foto.html`. Jangan mengedit berkas di `art/models/` dan `client/gambar/tokoh/` dengan tangan.
+- Pemain memakai ponco sesuai warnanya, karena sepanjang permainan hujan.
+- Menu, HUD, dan hasil mengikuti `DESIGN.md`. Kuning hanya untuk yang sedang dipilih dan tombol utama.
+- Orang di trotoar hanya hiasan. Mobil macet adalah rintangan sungguhan dari `OBSTACLES` dan selalu menyisakan celah selebar mobil.
 - Wajib: kontras WCAG AA, target sentuh 44 px, bisa dipakai dengan papan ketik, `prefers-reduced-motion`, dan bahaya selalu disertai kata.
 
 ## Sebelum selesai
