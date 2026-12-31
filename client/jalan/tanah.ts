@@ -1,20 +1,31 @@
-import { BUMPS, clamp, groundY, inCanalStretch, lerp, roadEdge, S_MAX, S_MIN, SAFE_POSTS, TUNNEL, walkEdge, waterRise, baseDepth, toWorld } from "../../shared/map.ts";
+import {
+  asCabang, BUMPS, CABANG, clamp, groundY, inCanalStretch, lebarCabang, lerp, roadEdge, S_MAX, S_MIN, SAFE_POSTS, TUNNEL, walkEdge, waterRise, baseDepth, toWorld, type Cabang
+} from "../../shared/map.ts";
 import type { Kamera } from "./kamera.ts";
 import { acak, LEBAR_TROTOAR, trotoar } from "./kota.ts";
 import { kanvas } from "./gambar.ts";
+import { adaTrotoar, garisLajur, rupa } from "./rupa.ts";
 
-const KOLOM = 14;
-const N = S_MAX - S_MIN + 1;
-const X = new Float32Array(N * 2);
-const Z = new Float32Array(N * 2);
-const DALAM = new Float32Array(N * (KOLOM + 1));
-for (let i = 0; i < N; i++) {
-  const s = S_MIN + i;
-  const [l, r] = [-roadEdge(s, -1), roadEdge(s, 1)];
-  const [a, b] = [toWorld(s, l), toWorld(s, r)];
-  X[i * 2] = a.x; Z[i * 2] = a.z; X[i * 2 + 1] = b.x; Z[i * 2 + 1] = b.z;
-  for (let c = 0; c <= KOLOM; c++) DALAM[i * (KOLOM + 1) + c] = baseDepth(s, lerp(l, r, c / KOLOM));
+/** Satu badan jalan: kedua tepinya di dunia dan dalamnya air di tiap kolom, per meter. */
+interface Badan { dari: number; ke: number; kolom: number; x: Float32Array; z: Float32Array; dalam: Float32Array }
+
+function bentukBadan(dari: number, ke: number, kolom: number, kiri: (s: number) => number, kanan: (s: number) => number): Badan {
+  const n = ke - dari + 1;
+  const b: Badan = { dari, ke, kolom, x: new Float32Array(n * 2), z: new Float32Array(n * 2), dalam: new Float32Array(n * (kolom + 1)) };
+  for (let i = 0; i < n; i++) {
+    const s = dari + i;
+    const [l, r] = [kiri(s), kanan(s)];
+    const [p, q] = [toWorld(s, l), toWorld(s, r)];
+    b.x[i * 2] = p.x; b.z[i * 2] = p.z; b.x[i * 2 + 1] = q.x; b.z[i * 2 + 1] = q.z;
+    for (let c = 0; c <= kolom; c++) b.dalam[i * (kolom + 1) + c] = baseDepth(s, lerp(l, r, c / kolom));
+  }
+  return b;
 }
+/** Badan jalan utama, lalu tiap cabang. */
+const susunBadan = (): Badan[] => [
+  bentukBadan(S_MIN, S_MAX, 14, (s) => -roadEdge(s, -1), (s) => roadEdge(s, 1)),
+  ...CABANG.map((c) => bentukBadan(c.from, c.to, 6, (s) => asCabang(c, s) - lebarCabang(c, s), (s) => asCabang(c, s) + lebarCabang(c, s)))
+];
 
 /** Warna jalan menurut dalamnya air, per 1 cm. Makin dalam makin cokelat dan gelap. */
 const WARNA = (() => {
@@ -29,10 +40,9 @@ const WARNA = (() => {
 })();
 const warna = (dalam: number): string => WARNA[clamp(Math.round(dalam * 100), 0, 75)];
 
-export const adaTrotoar = (s: number): boolean => s < 346 || (s > 542 && s < 1008);
-/** Jalur sepeda: separuh trotoar kiri di Jalan Rasuna Said, geserannya dari tepi jalan. */
-export const SEPEDA = { from: 552, to: 1004, dalam: 0.18, luar: 1.4 } as const;
-const GARIS = (s: number): readonly number[] => (s < 346 || s > 1012 ? [0] : s < 540 ? [] : [-6.1, -2.7, 2, 5.5]);
+/** Jalur sepeda: separuh trotoar kiri, geserannya dari tepi jalan. */
+const SEPEDA = { dalam: 0.18, luar: 1.4 } as const;
+const LAHAN = 70;
 
 /** Butir aspal dan riak pendek dibuat sekali. Tepi ubin menyambung saat diulang. */
 function permukaan(basah: boolean): CanvasPattern {
@@ -67,6 +77,11 @@ export class Tanah {
   private readonly aspal = permukaan(false);
   private readonly genangan = permukaan(true);
   private readonly proyeksi = new DOMMatrix();
+  private readonly badan: readonly Badan[] = susunBadan();
+  private readonly sepeda = rupa().sepeda;
+  /** Jalan tempat kamera berada, dan apakah kamera di dalam underpass. */
+  private ruas = 0;
+  private gua = false;
 
   /** Jalur tepi sejajar jalan dari geseran d0 ke d1, dari s ke s + n. */
   private pita(g: CanvasRenderingContext2D, k: Kamera, s: number, n: number, d0: number, d1: number, d2: number, d3: number, y0: number, y1: number, isi: string): void {
@@ -78,8 +93,9 @@ export class Tanah {
     g.fill();
   }
 
-  /** `dari` ke `ke` boleh naik atau turun: yang pertama digambar lebih dulu. */
-  lukis(g: CanvasRenderingContext2D, k: Kamera, pusat: number, elapsed: number, depan: boolean, belakang: boolean): void {
+  lukis(g: CanvasRenderingContext2D, k: Kamera, pusat: number, ruas: number, elapsed: number, depan: boolean, belakang: boolean): void {
+    this.ruas = ruas;
+    this.gua = ruas === 0 && pusat > TUNNEL.from && pusat < TUNNEL.to;
     const jalan = (jauh: number, arah: 1 | -1): void => {
       let s = Math.floor(pusat) + arah * jauh;
       while (jauh > 0) {
@@ -98,32 +114,62 @@ export class Tanah {
     this.petak(g, k, Math.floor(pusat) - 1, 1, elapsed, 0);
   }
 
-  private petak(g: CanvasRenderingContext2D, k: Kamera, s0: number, n: number, elapsed: number, jauh: number): void {
-    const s = clamp(s0, S_MIN, S_MAX - n - 1);
-    if (s !== s0) return;
-    const i = s - S_MIN;
-    const j = i + n;
-    const air = waterRise(s, elapsed);
-    const [eL, eR] = [roadEdge(s, -1), roadEdge(s, 1)];
-    const [fL, fR] = [roadEdge(s + n, -1), roadEdge(s + n, 1)];
-    const terowong = s > TUNNEL.from - 4 && s < TUNNEL.to;
-
-    if (!terowong) {
-      const y = trotoar(s) - 0.02;
-      const lahan = (Math.floor(s / 4) & 1) ? "#434339" : "#46453b";
-      this.pita(g, k, s, n, -eL - 0.4, -eL - 70, -fL - 0.4, -fL - 70, y, y, lahan);
-      this.pita(g, k, s, n, walkEdge(s, 1) + 0.4, eR + 70, walkEdge(s + n, 1) + 0.4, fR + 70, y, y, lahan);
+  /** Tanah di satu sisi jalan utama dan cabangnya, dari yang terjauh dari kamera. */
+  private sisi(g: CanvasRenderingContext2D, k: Kamera, s: number, n: number, sisi: -1 | 1, air: number, jauh: number): void {
+    const y = trotoar(s) - 0.02;
+    const warnaLahan = (Math.floor(s / 4) & 1) ? "#434339" : "#46453b";
+    const tepi = (q: number): number => walkEdge(q, sisi);
+    const [a, b] = [tepi(s), tepi(s + n)];
+    const lahan = (d0: number, d1: number, e0: number, e1: number): void => this.pita(g, k, s, n, d0 * sisi, d1 * sisi, e0 * sisi, e1 * sisi, y, y, warnaLahan);
+    const i = CABANG.findIndex((c) => c.sisi === sisi && s + n > c.from && s < c.to);
+    if (i < 0) return lahan(a, a + LAHAN, b, b + LAHAN);
+    const c = CABANG[i];
+    const dalam = (q: number): number => Math.abs(asCabang(c, q)) - lebarCabang(c, q);
+    const luar = (q: number): number => Math.abs(asCabang(c, q)) + lebarCabang(c, q);
+    const [la, lb] = [Math.max(a, luar(s)), Math.max(b, luar(s + n))];
+    const [da, db] = [Math.max(a, dalam(s)), Math.max(b, dalam(s + n))];
+    const disini = this.ruas === i + 1;
+    const bibir = (d: number, e: number): void => {
+      this.pita(g, k, s, n, d * sisi, d * sisi, e * sisi, e * sisi, Math.min(y, air), y + 0.02, jauh > 45 ? "#8d8a85" : "#a19c93");
+    };
+    const pulau = (): void => {
+      if (da > a || db > b) lahan(a, da, b, db);
+      if (da - a > 0.3) this.pita(g, k, s, n, Math.max(a, da - 0.7) * sisi, da * sisi, Math.max(b, db - 0.7) * sisi, db * sisi, y + 0.01, y + 0.01, "#6d6962");
+    };
+    const badan = (): void => {
+      if (s >= c.from && s + n <= c.to) this.aspalkan(g, k, this.badan[i + 1], s, n, air, jauh, disini);
+    };
+    lahan(la, la + LAHAN, lb, lb + LAHAN);
+    if (la > a) {
+      this.pita(g, k, s, n, la * sisi, (la + 0.7) * sisi, lb * sisi, (lb + 0.7) * sisi, y + 0.01, y + 0.01, "#6d6962");
+      bibir(la, lb);
     }
+    if (disini) {
+      pulau();
+      if (da > a) bibir(da, db);
+      badan();
+    } else {
+      badan();
+      pulau();
+      // Ujung pulau pemisah dilihat dari jalan utama.
+      if (da > a && !adaTrotoar(s, sisi)) bibir(a, b);
+    }
+  }
 
-    // Badan jalan: warnanya berubah melintang. Yang dekat dibagi lagi memanjang supaya tidak terlihat berpita.
-    const di = i * (KOLOM + 1);
-    const dj = j * (KOLOM + 1);
-    const tengah = Math.min(DALAM[di + KOLOM / 2], DALAM[di + 2], DALAM[di + KOLOM - 2]);
-    const jauhnya = Math.min(DALAM[dj + KOLOM / 2], DALAM[dj + 2], DALAM[dj + KOLOM - 2]);
+  /** Badan jalan: warnanya berubah melintang. Yang dekat dibagi lagi memanjang supaya tidak terlihat berpita. */
+  private aspalkan(g: CanvasRenderingContext2D, k: Kamera, badan: Badan, s: number, n: number, air: number, jauh: number, rinci: boolean): void {
+    const { kolom, x: X, z: Z, dalam: DALAM } = badan;
+    const i = s - badan.dari;
+    const j = i + n;
+    const di = i * (kolom + 1);
+    const dj = j * (kolom + 1);
+    const tepi = kolom > 6 ? 2 : 1;
+    const tengah = Math.min(DALAM[di + kolom / 2], DALAM[di + tepi], DALAM[di + kolom - tepi]);
+    const jauhnya = Math.min(DALAM[dj + kolom / 2], DALAM[dj + tepi], DALAM[dj + kolom - tepi]);
     const y0 = Math.max(air, -tengah);
     const y1 = Math.max(air, -jauhnya);
     const { q } = this;
-    const iris = jauh < 9 ? 5 : jauh < 18 ? 3 : 1;
+    const iris = !rinci ? 1 : jauh < 9 ? 5 : jauh < 18 ? 3 : 1;
     for (let u = iris - 1; u >= 0; u--) {
       const [a, b] = [u / iris, (u + 1) / iris];
       const t = (a + b) / 2;
@@ -135,9 +181,9 @@ export class Tanah {
       const [ma, mb] = [k.maju(q[0], q[2]), k.maju(q[3], q[5])];
       if (ma > 0.4 && mb > 0.4) {
         const isi = g.createLinearGradient(k.px(k.kanan(q[0], q[2]), ma), k.py(q[1], ma), k.px(k.kanan(q[3], q[5]), mb), k.py(q[1], mb));
-        for (let c = 0; c <= KOLOM; c++) isi.addColorStop(c / KOLOM, warna(lerp(DALAM[di + c], DALAM[dj + c], t) + air));
+        for (let c = 0; c <= kolom; c++) isi.addColorStop(c / kolom, warna(lerp(DALAM[di + c], DALAM[dj + c], t) + air));
         g.fillStyle = isi;
-      } else g.fillStyle = warna(lerp(DALAM[di + KOLOM / 2], DALAM[dj + KOLOM / 2], t) + air);
+      } else g.fillStyle = warna(lerp(DALAM[di + kolom / 2], DALAM[dj + kolom / 2], t) + air);
       g.fill();
       // Celah sehalus rambut di antara dua petak ditutup dengan warna yang sama.
       g.strokeStyle = g.fillStyle;
@@ -162,6 +208,35 @@ export class Tanah {
         g.globalAlpha = 1;
       }
     }
+  }
+
+  private petak(g: CanvasRenderingContext2D, k: Kamera, s0: number, n: number, elapsed: number, jauh: number): void {
+    const s = clamp(s0, S_MIN, S_MAX - n - 1);
+    if (s !== s0) return;
+    const air = waterRise(s, elapsed);
+    const diBawah = s > TUNNEL.from - 4 && s < TUNNEL.to;
+    const sisiKamera = this.ruas ? CABANG[this.ruas - 1].sisi : 0;
+    const sisi = (sisi: -1 | 1): void => {
+      // Di samping underpass hanya tembok, kecuali kalau ada jalan lain di sana.
+      if (this.gua || (diBawah && !CABANG.some((c) => c.sisi === sisi && s >= c.from && s < c.to))) return;
+      this.sisi(g, k, s, n, sisi, air, jauh);
+    };
+    if (sisiKamera !== 1) sisi(1);
+    if (sisiKamera !== -1) sisi(-1);
+    if (sisiKamera && diBawah) {
+      const y = trotoar(s) - 0.02;
+      this.pita(g, k, s, n, -sisiKamera * LAHAN, sisiKamera * walkEdge(s, sisiKamera), -sisiKamera * LAHAN, sisiKamera * walkEdge(s + n, sisiKamera), y, y, "#45443a");
+    } else this.utama(g, k, s, n, air, jauh);
+    if (sisiKamera) sisi(sisiKamera);
+  }
+
+  private utama(g: CanvasRenderingContext2D, k: Kamera, s: number, n: number, air: number, jauh: number): void {
+    const eR = roadEdge(s, 1);
+    const fR = roadEdge(s + n, 1);
+    this.aspalkan(g, k, this.badan[0], s, n, air, jauh, this.ruas === 0);
+    const { dalam } = this.badan[0];
+    const di = (s - S_MIN) * 15;
+    const tengah = Math.min(dalam[di + 7], dalam[di + 2], dalam[di + 12]);
 
     if (inCanalStretch(s)) this.pita(g, k, s, n, eR, eR + 2.6, fR, fR + 2.6, air, air, (Math.floor(s / 2) & 1) ? "#33291f" : "#352b21");
     for (const p of SAFE_POSTS) {
@@ -172,7 +247,7 @@ export class Tanah {
       this.pita(g, k, s, n, dalam, dalam, dalam, dalam, air, 0.12, (s & 1) ? "#e8e4d8" : "#2b2c30");
     }
 
-    if (jauh < 75) for (const d of GARIS(s)) {
+    if (jauh < 75) for (const d of garisLajur(s, eR)) {
       const u = ((s % 8) + 8) % 8;
       if (u >= 4) continue;
       const basah = baseDepth(s, d) + air;
@@ -185,9 +260,9 @@ export class Tanah {
       this.pita(g, k, s, panjang, d - 0.08, d + 0.08, d - 0.08, d + 0.08, (y + z) / 2, (y + z) / 2, `rgba(233,230,218,${pekat.toFixed(2)})`);
     }
 
-    if (!adaTrotoar(s)) return;
     const y = trotoar(s);
     for (const sisi of [-1, 1] as const) {
+      if (!adaTrotoar(s, sisi)) continue;
       const a = walkEdge(s, sisi) * sisi;
       const b = walkEdge(s + n, sisi) * sisi;
       this.pita(g, k, s, n, a, a + sisi * LEBAR_TROTOAR, b, b + sisi * LEBAR_TROTOAR, y, y, (Math.floor(s / 2) & 1) ? "#7a746d" : "#767069");
@@ -199,7 +274,7 @@ export class Tanah {
           this.pita(g, k, s, n, kiri, kiri + 0.016, kanan, kanan + 0.016, y, y, "#524f4b");
         }
       }
-      if (sisi < 0 && s >= SEPEDA.from && s < SEPEDA.to) {
+      if (sisi < 0 && this.sepeda && s >= this.sepeda.from && s < this.sepeda.to) {
         this.pita(g, k, s, n, a - SEPEDA.dalam, a - SEPEDA.luar, b - SEPEDA.dalam, b - SEPEDA.luar, y + 0.005, y + 0.005, "#3d7d63");
         if (jauh < 60) this.pita(g, k, s, n, a - SEPEDA.luar, a - SEPEDA.luar - 0.1, b - SEPEDA.luar, b - SEPEDA.luar - 0.1, y + 0.01, y + 0.01, "#dcd8cc");
       }
@@ -209,11 +284,18 @@ export class Tanah {
 
   /** Polisi tidur di atas air. */
   gundukan(g: CanvasRenderingContext2D, k: Kamera, pusat: number, elapsed: number): void {
-    for (const s of BUMPS) {
-      if (s < pusat || s > pusat + 60) continue;
-      const w = roadEdge(s, 1) - 0.2;
-      const y = Math.max(groundY(s, 0) + 0.1, waterRise(s, elapsed) + 0.01);
-      for (let d = -w, i = 0; d < w; d += w / 6, i++) this.pita(g, k, s - 0.25, 0.5, d, d + w / 6, d, d + w / 6, y, y, i & 1 ? "#d9b23c" : "#2b2c30");
-    }
+    const pasang = (s: number, kiri: number, kanan: number): void => {
+      if (s < pusat - 1 || s > pusat + 60) return;
+      const y = Math.max(groundY(s, (kiri + kanan) / 2) + 0.1, waterRise(s, elapsed) + 0.01);
+      const n = Math.round((kanan - kiri) / 0.65);
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [lerp(kiri, kanan, i / n), lerp(kiri, kanan, (i + 1) / n)];
+        this.pita(g, k, s - 0.25, 0.5, a, b, a, b, y, y, i & 1 ? "#d9b23c" : "#2b2c30");
+      }
+    };
+    if (this.ruas === 0) for (const s of BUMPS) pasang(s, 0.2 - roadEdge(s, -1), roadEdge(s, 1) - 0.2);
+    CABANG.forEach((c: Cabang, i) => {
+      if (this.ruas === i + 1) for (const s of c.bumps) pasang(s, asCabang(c, s) - c.lebar + 0.15, asCabang(c, s) + c.lebar - 0.15);
+    });
   }
 }

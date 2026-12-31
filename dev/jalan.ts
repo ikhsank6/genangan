@@ -1,8 +1,8 @@
-// Pratinjau jalan 2D tanpa server. ?s=posisi &d=geser &t=detik &v=laju &naik=motor|suv|gerobak|perahu &rupa=0 &warna=merah
+// Pratinjau jalan 2D tanpa server. ?misi=mampang|kemang|daan-mogot &cabang=1.. (berjalan di cabang itu) &s=posisi &d=geser &t=detik &v=laju &naik=motor|suv|gerobak|perahu &rupa=0 &warna=merah
 // &setir=-1..1 &angkut=1 &mogok=1 &kresek=1 &y=tinggi &panggung=1 &diam=1 (waktu berhenti)
 import "@fontsource-variable/plus-jakarta-sans";
 import { COLORS, type VehicleType } from "../shared/config.ts";
-import { headingAt, toWorld } from "../shared/map.ts";
+import { arahJalan, CABANG, jalurCabang, misi, pakaiRute, toWorld } from "../shared/map.ts";
 import type { PlayerView } from "../shared/state.ts";
 import { ChaseCam } from "../client/camera.ts";
 import { muatGambar } from "../client/jalan/gambar.ts";
@@ -14,6 +14,8 @@ import { Simulation } from "../server/src/sim/Simulation.ts";
 const q = new URLSearchParams(location.search);
 const num = (k: string, lain: number): number => Number(q.get(k) ?? lain);
 await muatGambar();
+const rute = misi(q.get("misi") ?? "").id;
+pakaiRute(rute);
 const layar = new Layar(document.querySelector("canvas")!);
 const kamera = new ChaseCam(layar.kamera);
 const panggung = new StageSet();
@@ -23,7 +25,7 @@ panggung.vehicle({ type, style: num("rupa", 0) });
 panggung.color(COLORS.find((c) => c.id === color)!.hex);
 addEventListener("resize", () => layar.ukur());
 
-const sim = new Simulation();
+const sim = new Simulation(rute);
 sim.begin(num("benih", 5));
 const saya = new Rider();
 saya.dress({ id: "a", pick: type, style: num("rupa", 0), color, status: "main" } as PlayerView);
@@ -37,8 +39,10 @@ function bingkai(now: number): void {
   if (!q.has("diam")) { waktu += dt; s += num("v", 0) * dt; }
   const elapsed = num("t", 0) * 1000 + (q.has("diam") ? 0 : waktu * 1000);
   const mulai = performance.now();
-  const p = toWorld(s, num("d", 0));
-  Object.assign(saya.at, { ...p, yaw: headingAt(s) + num("putar", 0), y: num("y", 0), speed: num("laju", num("v", 7)), steer: num("setir", 0) });
+  const c = CABANG[num("cabang", 0) - 1];
+  const d = (c && s > c.from && s < c.to ? jalurCabang(c, s) : 0) + num("d", 0);
+  const p = toWorld(s, d);
+  Object.assign(saya.at, { ...p, yaw: arahJalan(s, d) + num("putar", 0), y: num("y", 0), speed: num("laju", num("v", 7)), steer: num("setir", 0) });
   const haul = q.has("angkut") ? 5 : 0;
   saya.update({ mode: q.has("mogok") ? "mogok" : "jalan", wet: 0, shield: q.has("kresek") ? 8 : 0, haul }, { fx: layar.efek, elapsed, time: waktu, dt });
   const depan = q.has("panggung");

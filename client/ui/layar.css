@@ -8,6 +8,16 @@
 .kepala p { font-size: 22px; font-weight: 700; line-height: 1.3; }
 .kepala .rambu-arah { display: flex; align-items: center; gap: 10px; margin-top: 10px; padding-top: 10px; border-top: 3px solid var(--putih); font-size: 17px; }
 .rambu-arah b { flex: 1; font-weight: 700; }
+/* Tiga misi di kaki rambu judul. */
+.misi { display: flex; gap: 6px; margin: 12px -12px -4px; }
+.misi label { position: relative; flex: 1 1 auto; display: grid; }
+.misi input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.misi input:disabled { cursor: default; }
+.misi span { display: grid; place-content: center; min-height: 44px; padding-inline: 8px; border: 2px solid var(--putih); border-radius: 8px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.misi :checked + span { border-color: var(--lampu); background: var(--lampu); color: var(--tinta); }
+.misi :focus-visible + span { outline: 3px solid var(--putih); outline-offset: 2px; }
+.misi :disabled:not(:checked) + span { border-style: dashed; }
+@media (hover: hover) { .misi :not(:checked, :disabled):hover + span { background: var(--rambu-tua); } }
 .papan { flex: 0 1 auto; display: grid; gap: 14px; overflow: auto; padding: 16px 20px 14px; border-radius: 14px; background: var(--putih); pointer-events: auto; }
 .tiang::after { content: ""; flex: none; height: 6px; }
 
@@ -102,8 +112,11 @@
   .layar { grid-template-columns: 340px minmax(0, 1fr); padding-left: var(--tepi-kiri); }
   .tiang { gap: 6px; padding-top: 6px; }
   .kepala .rambu { display: flex; align-items: baseline; gap: 12px; padding: 9px 18px; }
-  .kepala h1, .hasil .kepala h1 { font-size: 30px; }
+  .kepala h1, .hasil .kepala h1 { flex: none; font-size: 30px; }
   .kepala p, .hasil .kepala p { font-size: 15px; }
+  .depan .kepala .rambu { flex-wrap: wrap; gap: 4px 12px; padding: 7px 14px; }
+  .misi { flex: 1 0 100%; margin: 0; }
+  .misi span { font-size: 15px; }
   .kepala .rambu-arah, .depan .balon, .pengingat, .papan-garasi dl { display: none; }
   .papan { gap: 6px; padding: 8px 14px; }
   .layar form, .diri { gap: 6px; }
@@ -126,6 +139,7 @@
   .kepala h1, .hasil .kepala h1 { font-size: 38px; line-height: 1; }
   .kepala p { font-size: 17px; }
   .kepala .rambu-arah { flex: 1 0 100%; gap: 8px; margin-top: 4px; padding-top: 5px; border-top-width: 2px; font-size: 15px; }
+  .misi { flex: 1 0 100%; margin: 8px -8px 0; }
   .garasi { order: 1; width: 100%; margin: auto 0 0; }
   .papan-garasi { gap: 6px; padding: 0 16px 10px; border-radius: 14px 14px 0 0; }
   .jenis { margin-inline: -16px; }

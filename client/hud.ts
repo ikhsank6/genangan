@@ -1,5 +1,5 @@
 import { colorHex, EVACUATION_MS, HELP_RANGE, OMBAK, SHIELD, VEHICLES } from "../shared/config.ts";
-import { clamp, FINISH_S, SAFE_POSTS, sectorAt, toRoute, TUNNEL, type RoutePoint } from "../shared/map.ts";
+import { CABANG, clamp, FINISH_S, ruasAt, RUTE, SAFE_POSTS, sectorAt, SECTORS, toRoute, type RoutePoint, type Sector } from "../shared/map.ts";
 import { waveIn } from "../shared/ombak.ts";
 import type { RideBody } from "../shared/ride.ts";
 import type { ArmadaView, PlayerView } from "../shared/state.ts";
@@ -26,11 +26,24 @@ export interface HudSource {
   staged: boolean;
 }
 
-/** Tempat yang disebut berikutnya di bawah garis rute. */
-const AHEAD: readonly { name: string; s: number }[] = [
-  { name: "Underpass Mampang", s: TUNNEL.from }, { name: "Jalan Rasuna Said", s: 546 },
-  ...SAFE_POSTS.filter((p) => p.name.startsWith("Halte")).map(({ name, s }) => ({ name, s })), { name: "Flyover Kuningan", s: FINISH_S }
-];
+/** Mulut cabang disebut mulai sejauh ini, meter. */
+const TAWARAN = 75;
+/** Nama bagian yang memakai koma terlalu panjang untuk satu baris di HP. */
+const ringkas = (q: Sector): string => (q.name.includes(",") ? q.short : q.name);
+
+/** Tempat yang disebut berikutnya di bawah garis rute: mulut cabang yang dekat, ujung cabang ini, atau tempat berikutnya di jalan utama. */
+function next(at: RoutePoint): HudModel["ahead"] {
+  const di = CABANG[ruasAt(at.s, at.d) - 1];
+  const jauh = (s: number): number => Math.max(0, Math.round((s - at.s) / 10) * 10);
+  if (di) return { name: `Tembus ke ${sectorAt(di.to).short}`, metres: jauh(di.to) };
+  const mulut = CABANG.find((c) => c.from + 10 > at.s && c.from - at.s < TAWARAN);
+  if (mulut) return { name: `${mulut.sisi < 0 ? "Kiri" : "Kanan"}, ${mulut.nama}`, metres: jauh(mulut.from), belok: true };
+  const tempat = [
+    ...SECTORS.slice(1).map((q) => ({ name: ringkas(q), s: q.from })),
+    ...SAFE_POSTS.filter((p) => p.side !== 0 && p.name.startsWith("Halte")), { name: RUTE.tujuan, s: FINISH_S }
+  ].filter((p) => p.s > at.s).sort((a, b) => a.s - b.s)[0];
+  return tempat ? { name: tempat.name, metres: jauh(tempat.s) } : null;
+}
 
 /** Teman mogok terdekat yang masih terjangkau tombol aksi. */
 export function stalledNear(s: ArmadaView, me: PlayerView): PlayerView | null {
@@ -54,10 +67,9 @@ export function hudModel(q: HudSource): HudModel {
   const rescue = EVACUATION_MS - q.elapsed;
   const hurried = s.lastCallMs > 0;
   const { wet, mode } = body;
-  const next = AHEAD.find((p) => p.s > at.s) ?? null;
   return {
-    place: sectorAt(at.s).name,
-    ahead: next && { name: next.name, metres: Math.max(0, Math.round((next.s - at.s) / 10) * 10) },
+    place: CABANG[ruasAt(at.s, at.d) - 1]?.nama ?? ringkas(sectorAt(at.s)),
+    ahead: next(at),
     speed: Math.round(Math.abs(self.at.speed) * 3.6),
     haul: body.haul,
     countdownMs: s.countdownMs,

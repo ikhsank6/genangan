@@ -157,7 +157,9 @@ html, body { height: 100%; margin: 0; overflow: hidden; background: var(--tinta)
 .ruas-rute li > div { padding-bottom: 14px; }
 .ruas-rute .kering { min-height: 64px; }
 .ruas-rute h3 { font-size: 18px; }
-.ruas-tinggi { display: flex; align-items: baseline; gap: 10px; }
+.ruas-tinggi { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
+.ruas-tinggi b { white-space: nowrap; }
+.ruas-lain { font-size: 14px; }
 .ruas-tinggi b { font-size: 26px; font-weight: 800; line-height: 1.25; }
 .peil { position: relative; overflow: hidden; border: 2px solid var(--tinta); border-bottom-width: 0; background: repeating-linear-gradient(0deg, transparent 0 calc(10% - 2px), var(--tinta) 0 10%) 0 0 / 40% 100% no-repeat, #fff; }
 li:last-child > .peil { border-bottom-width: 2px; }

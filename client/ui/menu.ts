@@ -1,3 +1,4 @@
+import { RUTE } from "../../shared/map.ts";
 import type { AppActions, SettingsStore } from "../contracts.ts";
 import type { Dialog, Dialogs } from "./dialog.ts";
 import { button, h, keepKeys, ponco, show, text } from "./dom.ts";
@@ -41,10 +42,10 @@ function settingsForm(store: SettingsStore): HTMLElement {
   return el;
 }
 
-const GOAL = "Sampai di Flyover Kuningan sebelum jam 19.00. Kendaraanmu maju sendiri, jadi kamu hanya belok dan mengerem.";
+const goal = (): string => `Sampai di ${RUTE.tujuan} sebelum jam 19.00. Kamu boleh lewat jalan mana pun. Kendaraanmu maju sendiri, jadi kamu hanya belok dan mengerem.`;
 /** Yang perlu diketahui sebelum main. Tombol lain ada di daftar di bawahnya. */
 const GUIDE: readonly { key: string; tap: string; what: string; why: string }[] = [
-  { key: "A D", tap: "Setir", what: "Belok", why: "Pilih air yang terang, itu dangkal. Nasi bungkus menunjukkan jalurnya. Pusaran air itu lubang, hindari." },
+  { key: "A D", tap: "Setir", what: "Belok", why: "Papan hijau menunjukkan jalan lain dan keadaannya. Pilih air yang terang, itu dangkal. Nasi bungkus menunjukkan jalurnya. Pusaran air itu lubang, hindari." },
   { key: "Spasi", tap: "Rem", what: "Rem", why: "Pelan saat ada ombak truk. Tahan terus untuk mundur." },
   { key: "Spasi", tap: "Hidupkan", what: "Hidupkan mesin", why: "Air dalam bikin mogok. Ketuk terus sampai airnya turun. Teman yang mogok di dekatmu juga bisa dibantu." }
 ];
@@ -114,7 +115,7 @@ export class Menu {
     const touch = this.deps.touch();
     const table = h("table", { class: "kontrol" }, h("tbody", {}, ...KEYS.map(([what, key, tap]) => h("tr", {}, h("th", { scope: "row" }, what), h("td", {}, touch ? tap : key)))));
     return [
-      h("p", { class: "panduan-tujuan" }, GOAL),
+      h("p", { class: "panduan-tujuan" }, goal()),
       h("ul", { class: "panduan" }, ...GUIDE.map((g) => h("li", {}, h("kbd", {}, touch ? g.tap : g.key), h("div", {}, h("b", {}, g.what), h("p", {}, g.why))))),
       h("p", {}, "Tiga bintang: sampai, sampai sebelum 19.00, dan kucing oren di atap mobil ikut selamat. Lewat saja di sampingnya. Mepet mobil dan lolos ombak menambah poin."),
       h("details", {}, h("summary", {}, "Tombol lain"), table)

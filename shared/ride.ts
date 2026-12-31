@@ -1,6 +1,6 @@
 import { ANGKUT, CAT_REACH, DT, HOLES, ITEM_REACH, OMBAK, RIDE, SHIELD, TRUK, VEHICLES, WET, type ItemKind, type VehicleSpec, type VehicleType } from "./config.ts";
 import {
-  BUMPS, clamp, currentAt, depthAt, distanceToBox, headingAt, lerp, OBSTACLE_BOXES, roadEdge, S_MAX, S_MIN, toRoute, toWorld, worldToLocal, wrapAngle, type Box
+  arahJalan, clamp, currentAt, depthAt, distanceToBox, headingAt, LAWAN, lerp, lewatGundukan, OBSTACLE_BOXES, S_MAX, S_MIN, tahanDiJalan, toRoute, toWorld, worldToLocal, wrapAngle, type Box
 } from "./map.ts";
 import { trucksAt, waveCrossed } from "./ombak.ts";
 import type { RideEvent, RideMode } from "./state.ts";
@@ -81,10 +81,10 @@ function hitBoxes(b: RideBody, type: VehicleType, spec: VehicleSpec): number {
 
 function keepOnRoad(b: RideBody, spec: VehicleSpec): boolean {
   const r = toRoute(b.x, b.z);
-  const rel = wrapAngle(b.yaw - headingAt(r.s));
+  const rel = wrapAngle(b.yaw - arahJalan(r.s, r.d));
   const ext = Math.abs(Math.cos(rel)) * spec.halfW + Math.abs(Math.sin(rel)) * spec.halfL;
   const s = clamp(r.s, S_MIN + spec.halfL, S_MAX - spec.halfL);
-  const d = clamp(r.d, -roadEdge(s, -1) + ext, roadEdge(s, 1) - ext);
+  const d = tahanDiJalan(s, r.d, ext);
   if (s === r.s && d === r.d) return false;
   Object.assign(b, toWorld(s, d));
   b.yaw -= rel * 0.08;
@@ -110,7 +110,7 @@ export function overHole(b: RideBody, type: VehicleType, h: Point): boolean {
 
 /** Truk tidak bisa ditembus: airnya mendorong ke kiri sebelum bempernya sampai. */
 function shoved(b: RideBody, spec: VehicleSpec, at: { s: number; d: number }, elapsedMs: number, dt: number): void {
-  if (at.s < TRUK.to - 10 || at.s > TRUK.from + 10) return;
+  if (!LAWAN || at.s < LAWAN.to - 10 || at.s > LAWAN.from + 10) return;
   for (const t of trucksAt(elapsedMs)) {
     const ahead = t.s - at.s;
     const over = TRUK.halfW + spec.halfW + 0.1 - Math.abs(at.d - t.d);
@@ -167,7 +167,7 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
   const grip = clamp(Math.abs(b.speed) / 1.8, 0, 1) * (grounded ? 1 : 0.45);
   const back = b.speed < -0.05 ? -1 : 1;
   b.yaw -= b.steer * spec.turn * grip * back * (1 / (1 + Math.abs(b.speed) * 0.05)) * dt;
-  const off = wrapAngle(headingAt(at.s) - b.yaw);
+  const off = wrapAngle(arahJalan(at.s, at.d) - b.yaw);
   if (Math.abs(input.steer) < 0.1 && Math.abs(off) < 1.3 && b.speed > 0.5) b.yaw += off * Math.min(1, RIDE.align * grip * dt);
   b.yaw = wrapAngle(b.yaw);
   b.x += Math.sin(b.yaw) * b.speed * dt;
@@ -203,7 +203,7 @@ export function stepRide(b: RideBody, type: VehicleType, input: RideInput, w: Ri
 
   // Sentakan kecil dari polisi tidur dan lubang.
   const now = toRoute(b.x, b.z);
-  if (grounded && BUMPS.some((s) => (at.s - s) * (now.s - s) <= 0 && at.s !== now.s) && Math.abs(b.speed) > 2) {
+  if (grounded && lewatGundukan(at, now) && Math.abs(b.speed) > 2) {
     b.vy = Math.max(b.vy, RIDE.bump * (Math.abs(b.speed) / 7));
     b.y = Math.max(b.y, 0.03);
     emit("polisiTidur");

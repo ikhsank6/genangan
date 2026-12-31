@@ -80,9 +80,22 @@ describe("teks", () => {
   });
 });
 
+describe("misi", () => {
+  it("armada dibuat dengan misi yang dipilih, misi yang tidak dikenal ditolak", async () => {
+    const g = await h.guest("Pemilih");
+    expect((await h.api("GET", "/config")).body.misi).toEqual(["mampang", "kemang", "daan-mogot"]);
+    const r = await h.api("POST", "/rooms", { token: g.token, body: { misi: "kemang" } });
+    expect(r.status).toBe(201);
+    const room = await h.enter(r.body.reservation);
+    expect(room.state.misi).toBe("kemang");
+    await room.leave();
+    for (const misi of ["semanggi", "", 3, null, "__proto__"]) expect((await h.api("POST", "/rooms", { token: g.token, body: { misi } })).body.error.code).toBe("INVALID_INPUT");
+  });
+});
+
 describe("database", () => {
   const run = (outcome: "menang" | "evakuasi", stars: number, helped: number): MatchResult => ({
-    runId: "r1", outcome, stars, cat: true, early: 0, points: 1500, durationMs: 200_000,
+    runId: "r1", misi: "mampang", outcome, stars, cat: true, early: 0, points: 1500, durationMs: 200_000,
     players: [{ id: "s1", name: "Sari", color: "merah", pick: "motor", style: 0, arrivedMs: 200_000, reached: 1030, points: 1500, combo: 3, tricks: 6, items: 90, helped, stalls: 0 }]
   });
   it("menghapus tamu lama tetapi menyimpan riwayat permainannya", () => {

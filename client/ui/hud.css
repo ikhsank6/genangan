@@ -146,6 +146,15 @@
 }
 .pakai-sentuh .genang-kata { bottom: calc(100% + 8px); }
 .pakai-sentuh .genang-batas span { left: 50%; width: max-content; max-width: 60vw; transform: translateX(-50%); }
+@media (orientation: landscape) {
+  .pakai-sentuh .genang-batas span { inset: auto auto 62px calc(var(--tepi-kiri) + 306px); max-width: calc(100vw - 470px); transform: none; }
+}
+/* Di HP tegak joystick memenuhi bagian bawah, jadi keterangannya ditulis di atas garis. */
+@media (orientation: portrait) {
+  .pakai-sentuh .genang-batas span { inset: auto auto 12px 30px; max-width: 54vw; transform: none; }
+  /* Saat bersama teman ada dua tombol lagi di atas joystick. */
+  #ui:has(.sentuh-baris:not([hidden])) .genang-batas span { bottom: 74px; }
+}
 
 @media (max-width: 700px) {
   .atas { grid-template-columns: minmax(0, 1fr) auto; gap: 14px 8px; }

@@ -1,8 +1,8 @@
-import { headingAt, toRoute, TUNNEL, waterRise } from "../../shared/map.ts";
+import { asCabang, CABANG, clamp, headingAt, lebarCabang, roadEdge, ruasAt, RUTE, toRoute, TUNNEL, waterRise, type MisiId } from "../../shared/map.ts";
 import type { DebrisView, HazardView, ItemView, ReadonlyMapLike } from "../../shared/state.ts";
 import { JAUH, type Benda } from "./benda.ts";
 import { Efek } from "./efek.ts";
-import { isiTruk, percikTruk, pusaran, Sampah, susunIsi, Titipan, type Isi, type Suasana } from "./isi.ts";
+import { isiTruk, percikTruk, pusaran, Sampah, susunIsi, Titipan, type Isi, type Suasana, type Tambah } from "./isi.ts";
 import { Kamera } from "./kamera.ts";
 import { susunKota } from "./kota.ts";
 import { KABUT, Langit } from "./langit.ts";
@@ -34,6 +34,17 @@ const BERAT_MS = 23;
 const TAKSIR = 50;
 /** Lapisan kabut: jarak dan pekatnya. */
 const LAPIS = [[92, 0.3], [66, 0.24], [44, 0.18], [27, 0.12]] as const;
+/** Selebar ini jaraknya, sudah ada bangunan di antara dua jalan, jadi orang dan kendaraan di sebelah tidak terlihat. */
+const TERHALANG = 7;
+
+/** Yang tidak bergerak di satu rute. Dibuat saat rutenya pertama kali dipasang. */
+interface Panggung { tanah: Tanah; tetap: readonly Isi[]; lalu: ReturnType<typeof susunIsi>["lalu"] }
+const urutan = (o: Isi): number => o.urut ?? o.s;
+/** Jarak antara tepi jalan utama dan cabang ke-(ruas − 1). 0 = masih menyatu. */
+function renggang(ruas: number, s: number): number {
+  const c = CABANG[ruas - 1];
+  return !c || s <= c.from || s >= c.to ? 0 : Math.max(0, Math.abs(asCabang(c, s)) - lebarCabang(c, s) - roadEdge(s, c.sisi));
+}
 
 /** Kanvas 2D untuk seluruh jalan. Tidak memakai WebGL. */
 export class Layar {
@@ -46,9 +57,7 @@ export class Layar {
   rasio = 1;
   private readonly g: CanvasRenderingContext2D;
   private readonly langit = new Langit();
-  private readonly tanah = new Tanah();
-  private readonly tetap: Isi[];
-  private readonly lalu: ReturnType<typeof susunIsi>["lalu"];
+  private readonly panggung = new Map<MisiId, Panggung>();
   private readonly antre: Isi[] = [];
   private tajam: number = TAJAM[0];
   private lama = 0;
@@ -57,10 +66,18 @@ export class Layar {
 
   constructor(private readonly canvas: HTMLCanvasElement) {
     this.g = canvas.getContext("2d", { alpha: false })!;
-    const { diam, lalu } = susunIsi();
-    this.tetap = [...susunKota(), ...diam].sort((a, b) => a.s - b.s);
-    this.lalu = lalu;
+    this.siap();
     this.ukur();
+  }
+
+  /** Jalan, bangunan, dan orang untuk rute yang sedang dipasang. */
+  siap(): Panggung {
+    let p = this.panggung.get(RUTE.id);
+    if (!p) {
+      const { diam, lalu } = susunIsi();
+      this.panggung.set(RUTE.id, (p = { tanah: new Tanah(), tetap: [...susunKota(), ...diam].sort((a, b) => a.s - b.s), lalu }));
+    }
+    return p;
   }
 
   ukur(): void {
@@ -85,11 +102,11 @@ export class Layar {
     this.ukur();
   }
 
-  private cari(s: number): number {
-    let [a, b] = [0, this.tetap.length];
+  private cari(tetap: readonly Isi[], s: number): number {
+    let [a, b] = [0, tetap.length];
     while (a < b) {
       const m = (a + b) >> 1;
-      if (this.tetap[m].s < s) a = m + 1;
+      if (tetap[m].s < s) a = m + 1;
       else b = m;
     }
     return a;
@@ -99,46 +116,64 @@ export class Layar {
     const { g, kamera: k, antre } = this;
     this.timbang(a.dt);
     const { elapsed, waktu } = a;
-    const pusat = toRoute(k.x, k.z).s;
+    const { s: pusat, d: geser } = toRoute(k.x, k.z);
+    const ruas = ruasAt(pusat, geser);
+    const { tanah, tetap, lalu } = this.siap();
     const serong = Math.cos(k.yaw - headingAt(pusat));
     const depan = serong > -0.35;
     const belakang = serong < 0.35;
     const e: Suasana = { elapsed, waktu, maju: a.saya ? k.maju(a.saya.x, a.saya.z) : 0, kanan: a.saya ? k.kanan(a.saya.x, a.saya.z) : 0, s: a.saya ? toRoute(a.saya.x, a.saya.z).s : 0 };
-    const gua = pusat > TUNNEL.from && pusat < TUNNEL.to;
+    const gua = ruas === 0 && pusat > TUNNEL.from && pusat < TUNNEL.to;
     this.hujan += ((gua ? 0.12 : LEBAT) - this.hujan) * (1 - Math.exp(-a.dt * 4));
 
     this.langit.lukis(g, k);
     g.fillStyle = "#3a3a38";
     g.fillRect(0, k.hy, k.w, k.h - k.hy);
-    this.tanah.lukis(g, k, pusat, elapsed, depan, belakang);
-    this.tanah.gundukan(g, k, pusat, elapsed);
+    tanah.lukis(g, k, pusat, ruas, elapsed, depan, belakang);
+    tanah.gundukan(g, k, pusat, elapsed);
     this.kilap(gua);
-    this.efek.lukisRiak(g, k, pusat, a.tenang ? 0 : waktu, elapsed);
+    this.efek.lukisRiak(g, k, pusat, ruas, a.tenang ? 0 : waktu, elapsed);
     if (!a.tenang && !gua) this.efek.lukisRintik(g, k, waktu, elapsed);
 
     antre.length = 0;
     const [dari, ke] = [belakang ? pusat - JAUH : pusat - 8, depan ? pusat + JAUH : pusat + 8];
-    for (let i = this.cari(dari); i < this.tetap.length && this.tetap[i].s <= ke; i++) antre.push(this.tetap[i]);
+    /** Mengatur urutan gambarnya. false = terhalang deretan bangunan atau tembok underpass. */
+    const tampak = (o: Isi): boolean => {
+      const di = o.ruas ?? 0;
+      o.urut = o.s;
+      if (di === ruas) return true;
+      if (gua) return o.s > TUNNEL.to;
+      if (di < 0) return true;
+      const jarak = renggang(di || ruas, o.s);
+      if (!o.gedung) return jarak < TERHALANG;
+      // Yang di jalan sebelah berada di belakang bangunan sejajarnya.
+      o.urut += Math.sign(o.s - pusat) * 14 * clamp(jarak / 8, 0, 1);
+      return true;
+    };
+    for (let i = this.cari(tetap, dari); i < tetap.length && tetap[i].s <= ke; i++) if (tampak(tetap[i])) antre.push(tetap[i]);
     for (const b of antre) if (Math.abs(b.s - pusat) < 60) (b as Benda).pantulan?.(g, k, waterRise(b.s, elapsed));
     a.hazards?.forEach((h) => pusaran(g, k, h, e));
-    for (const o of this.lalu) {
+    for (const o of lalu) {
       o.maju(waktu);
-      if (o.s > dari && o.s < ke) antre.push(o);
+      if (o.s > dari && o.s < ke && tampak(o)) antre.push(o);
     }
-    const tambah = (s: number, lukis: Isi["lukis"]): void => { if (s > dari && s < ke) antre.push({ s, lukis }); };
+    const tambah: Tambah = (s, lukis, di = 0) => {
+      const o: Isi = { s, ruas: di, lukis };
+      if (s > dari && s < ke && tampak(o)) antre.push(o);
+    };
     if (a.items) this.titipan.isi(a.items, k, e, a.dt, tambah);
     if (a.debris) this.sampah.isi(a.debris, k, e, a.dt, tambah);
     if (a.truk) {
       isiTruk(e, tambah);
       if (!a.tenang) percikTruk(e, k, this.efek);
     }
-    for (const p of a.pengendara) antre.push(p);
+    for (const p of a.pengendara) if (tampak(p)) antre.push(p);
 
-    if (depan && belakang) antre.sort((p, q) => Math.abs(q.s - pusat) - Math.abs(p.s - pusat));
-    else antre.sort(depan ? (p, q) => q.s - p.s : (p, q) => p.s - q.s);
+    if (depan && belakang) antre.sort((p, q) => Math.abs(urutan(q) - pusat) - Math.abs(urutan(p) - pusat));
+    else antre.sort(depan ? (p, q) => urutan(q) - urutan(p) : (p, q) => urutan(p) - urutan(q));
     let lapis = 0;
     for (const o of antre) {
-      const jarak = Math.abs(o.s - pusat);
+      const jarak = Math.abs(urutan(o) - pusat);
       while (lapis < LAPIS.length && jarak < LAPIS[lapis][0]) {
         this.kabut(LAPIS[lapis][0], LAPIS[lapis][1], gua);
         lapis++;

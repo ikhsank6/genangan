@@ -1,6 +1,7 @@
-import { BUMPS, headingAt, SAFE_POSTS, walkEdge } from "../../shared/map.ts";
+import { BUMPS, depthAt, headingAt, roadEdge, RUTE, SAFE_POSTS, walkEdge } from "../../shared/map.ts";
 import { Benda } from "./benda.ts";
-import { kanvas, type Papan } from "./gambar.ts";
+import { kanvas } from "./gambar.ts";
+import { bisaDiTepi, dekatBarang, gayaDi, rupa } from "./rupa.ts";
 
 type Larangan = "parkir" | "stop" | "putar" | "30" | "40" | "50" | "tinggi";
 type Peringatan = "kiri" | "kanan" | "penyeberangan" | "gundukan" | "licin" | "hati" | "genangan";
@@ -183,7 +184,8 @@ function papanKecil(teks: Keterangan): HTMLCanvasElement {
 }
 
 /** [s, sisi, jenis]. Jaraknya diatur supaya tidak menempel di tiang listrik, lampu, baliho, atau halte. */
-const RAMBU: readonly (readonly [number, -1 | 1, Jenis, Keterangan?])[] = [
+type Pasang = readonly [number, -1 | 1, Jenis, Keterangan?];
+const MAMPANG: readonly Pasang[] = [
   // Jalan Pondok Karya
   [9, -1, "parkir"], [20, -1, "30"], [35, 1, "penyeberangan"], [47, 1, "seberang"], [54, -1, "licin", "Licin saat hujan"],
   [64, 1, "genangan", "Rawan genangan"], [66, -1, "stop"], [75, 1, "putar"], [88, 1, "stop"], [96, -1, "kiri"], [99, 1, "30"],
@@ -202,11 +204,28 @@ const RAMBU: readonly (readonly [number, -1 | 1, Jenis, Keterangan?])[] = [
   [943, -1, "stop"], [946, 1, "50"], [957, -1, "lajur"], [959, 1, "parkir"], [970, -1, "sepeda"], [974, 1, "licin", "Licin saat hujan"], [989, -1, "50"], [988, 1, "stop"]
 ];
 
-/** Papan nama jalan di tiang sendiri, menghadap yang datang. */
-const NAMA_JALAN: readonly (readonly [number, -1 | 1, Papan])[] = [
-  [16, 1, "pondok"], [118, -1, "pondok"], [240, 1, "pondok"], [276, -1, "prapatan"], [314, 1, "prapatan"],
-  [600, 1, "rasuna"], [662, -1, "rasuna"], [730, 1, "rasuna"], [842, -1, "rasuna"], [926, 1, "rasuna"], [975, -1, "rasuna"]
-];
+/** Rambu untuk rute yang tidak punya daftar sendiri, dari tikungan, genangan, dan lebar jalannya. */
+function susunRambu(): Pasang[] {
+  const hasil: Pasang[] = [];
+  const isi = (s: number, sisi: -1 | 1): boolean => hasil.some(([p, q]) => q === sisi && Math.abs(p - s) < 7);
+  const tambah = (s: number, sisi: -1 | 1, jenis: Jenis, teks?: Keterangan): void => { if (!isi(s, sisi)) hasil.push([Math.round(s), sisi, jenis, teks]); };
+  for (const [a, b, sudut] of RUTE.bends) {
+    const kiri = sudut > 0;
+    tambah(a - 14, kiri ? -1 : 1, kiri ? "kiri" : "kanan");
+    // Panah tebal berdiri di sisi luar belokan.
+    for (let s = a + 6; s < b - 4; s += 11) tambah(s, kiri ? 1 : -1, kiri ? "tikungKiri" : "tikungKanan");
+  }
+  for (const p of SAFE_POSTS) if (p.side && p.name.startsWith("Halte")) tambah(p.from - 4, p.side, "halte");
+  for (let s = 40; s < RUTE.finish - 20; s += 78) {
+    const sisi = s % 2 ? 1 : -1;
+    const luar = depthAt(s, sisi * (roadEdge(s, sisi) - 1), 0);
+    if (luar > 0.3) tambah(s, sisi, "genangan", "Rawan genangan");
+    else tambah(s, sisi, "licin", "Licin saat hujan");
+  }
+  const lain: readonly Jenis[] = ["parkir", "stop", gayaDi(200) === "besar" ? "50" : "30", "putar", "seberang", "stop", "parkir", "penyeberangan"];
+  for (const sisi of [-1, 1] as const) for (let s = sisi < 0 ? 12 : 22, i = sisi < 0 ? 0 : 3; s < RUTE.finish - 12; s += 19, i++) tambah(s, sisi, lain[i % lain.length]);
+  return hasil;
+}
 
 export function rambuTepi(): Benda[] {
   const hasil: Benda[] = [];
@@ -216,8 +235,11 @@ export function rambuTepi(): Benda[] {
     if (!c) gambar.set(kunci, c = buat());
     return c;
   };
+  const { sepeda, nama } = rupa();
+  const bersepeda = (s: number): boolean => sepeda !== null && s >= sepeda.from - 4 && s < sepeda.to;
   const pasang = (s: number, sisi: -1 | 1, jenis: Jenis, teks?: Keterangan): void => {
-    const d = sisi * (walkEdge(s, sisi) + (sisi < 0 && s > 550 ? 1.55 : 0.43));
+    if (!bisaDiTepi(s, sisi, 1)) return;
+    const d = sisi * (walkEdge(s, sisi) + (sisi < 0 && bersepeda(s) ? 1.55 : 0.43));
     const w = lebarPelat(jenis);
     const y = teks ? 2.85 : 2.65;
     // Di tikungan pelatnya diputar ke arah yang datang, bukan tegak lurus jalan di titik itu.
@@ -234,11 +256,13 @@ export function rambuTepi(): Benda[] {
     if (teks) cetak(ambil(teks, () => papanKecil(teks)), 1.12, y - w / 2 - 0.41, y - w / 2 - 0.06);
     hasil.push(b);
   };
-  for (const [s, sisi, jenis, teks] of RAMBU) pasang(s, sisi, jenis, teks);
+  if (RUTE.id === "mampang") for (const [s, sisi, jenis, teks] of MAMPANG) pasang(s, sisi, jenis, teks);
+  else for (const [s, sisi, jenis, teks] of susunRambu()) if (!dekatBarang(s, sisi)) pasang(s, sisi, jenis, teks);
   for (const s of BUMPS) pasang(s - 15, -1, "gundukan");
   for (const pos of SAFE_POSTS) if (pos.name.startsWith("Halte")) pasang(pos.from - 10, -1, "penyeberangan");
-  for (const [s, sisi, id] of NAMA_JALAN) {
-    const d = sisi * (walkEdge(s, sisi) + (sisi < 0 && s > 550 ? 1.5 : 0.6));
+  for (const [s, sisi, id] of nama) {
+    if (!bisaDiTepi(s, sisi, 1)) continue;
+    const d = sisi * (walkEdge(s, sisi) + (sisi < 0 && bersepeda(s) ? 1.5 : 0.6));
     hasil.push(new Benda(s).balok(s, d, 0.1, 0.1, 0.34, 3.82, "#4a5058").nama(id, s - 0.1, d, 3.82, 2.8));
   }
   return hasil;

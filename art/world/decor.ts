@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { baseDepth, BUMPS, CANAL, FINISH_S, headingAt, OBSTACLES, roadEdge, SAFE_POSTS, S_MAX, S_MIN, toWorld, TUNNEL, walkEdge } from "../../shared/map.ts";
+import { baseDepth, BUMPS, CANAL, FINISH_S, headingAt, LAWAN, OBSTACLES, roadEdge, SAFE_POSTS, S_MAX, S_MIN, toWorld, TUNNEL, walkEdge } from "../../shared/map.ts";
 import { TRUK } from "../../shared/config.ts";
 import { Builder, mulberry } from "./builder.ts";
 import { electricBus, parkedCar } from "./cars.ts";
@@ -21,7 +21,7 @@ const STEEL = "#6d757c";
 const WARM = "#ffd08a";
 
 /** Mulut jalan samping tempat truk masuk dan keluar, di kanan Jalan Rasuna Said. */
-const SIDE_STREETS = [TRUK.to, TRUK.from] as const;
+const SIDE_STREETS = LAWAN ? [LAWAN.to, LAWAN.from] : [];
 const SIDE_HALF = 5;
 const inSideStreet = (from: number, to: number): number | undefined => SIDE_STREETS.find((s) => to > s - SIDE_HALF && from < s + SIDE_HALF);
 

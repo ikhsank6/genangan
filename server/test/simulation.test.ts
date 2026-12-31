@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ANGKUT, COMBO_MAX, EVACUATION_MS, HELP_RANGE, HOLES, ITEMS, LAST_CALL_MS, OMBAK, SHIELD, TRICKS, TRUK, VEHICLES, WET, type VehicleType } from "../../shared/config.ts";
-import { distanceToBox, FINISH_S, headingAt, OBSTACLE_BOXES, OBSTACLES, roadEdge, toRoute, toWorld } from "../../shared/map.ts";
+import { distanceToBox, FINISH_S, headingAt, LAWAN, OBSTACLE_BOXES, OBSTACLES, roadEdge, tahanDiJalan, toRoute, toWorld } from "../../shared/map.ts";
 import { trucksAt, waveIn } from "../../shared/ombak.ts";
 import { Simulation, type PlayerSim, type SimEvent } from "../src/sim/Simulation.ts";
 
@@ -63,7 +63,7 @@ describe("titipan", () => {
       for (const i of sim.items.values()) {
         kinds[i.kind]++;
         const { s, d } = toRoute(i.x, i.z);
-        expect(Math.abs(d)).toBeLessThan(roadEdge(s, d < 0 ? -1 : 1) - 0.4);
+        expect(Math.abs(tahanDiJalan(s, d, 0.4) - d)).toBeLessThan(0.05);
         // Yang di jalan tidak ada di dalam mobil dan tidak di atas lubang.
         if (i.y > 0.8) continue;
         const lokasi = `seed ${seed} s ${s.toFixed(0)}`;
@@ -363,7 +363,7 @@ describe("truk dan ombak", () => {
   it("truk mendorong ke samping, tidak menembus dan tidak menjebak", () => {
     const { sim, p: [a] } = game(["suv"]);
     sim.holes = [];
-    put(a, 760, TRUK.lane);
+    put(a, 760, LAWAN!.lane);
     let least = Infinity;
     run(sim, 60, () => {
       const r = toRoute(a.x, a.z);

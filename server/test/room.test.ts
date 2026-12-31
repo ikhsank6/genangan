@@ -1,5 +1,5 @@
 import { HOLES, ITEMS, MOTOR_STYLES } from "../../shared/config.ts";
-import { FINISH_S, headingAt, toRoute, toWorld } from "../../shared/map.ts";
+import { FINISH_S, headingAt, pakaiRute, toRoute, toWorld, type RoutePoint } from "../../shared/map.ts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { KICKED } from "../src/ArmadaRoom.ts";
 import { depart, Harness, me, ORIGIN, sleep, until, type ArmadaClientRoom } from "./helpers/net.ts";
@@ -11,7 +11,15 @@ beforeAll(async () => { h = await Harness.start(); });
 afterAll(async () => { await h.server.stop(); });
 
 const simOf = (room: ArmadaClientRoom): Simulation => (matchMaker.getLocalRoomById(room.roomId) as unknown as { sim: Simulation }).sim;
-const put = (p: PlayerSim, s: number, d: number): PlayerSim => Object.assign(p, toWorld(s, d), { yaw: headingAt(s), speed: 0 });
+/** Tes berjalan di proses yang sama dengan server, jadi rutenya dipasang lagi dulu: ruang lain bisa sedang memakai rute lain. */
+const put = (p: PlayerSim, s: number, d: number): PlayerSim => {
+  pakaiRute("mampang");
+  return Object.assign(p, toWorld(s, d), { yaw: headingAt(s), speed: 0 });
+};
+const letak = (x: number, z: number): RoutePoint => {
+  pakaiRute("mampang");
+  return toRoute(x, z);
+};
 /** Kode penutup saat klien langsung membuka soket lagi, seperti sambung ulang otomatis SDK. */
 const closeCode = (room: ArmadaClientRoom, token: string): Promise<number> => new Promise((resolve, reject) => {
   const url = `${h.url.replace("http", "ws")}/x/${room.roomId}?sessionId=${room.sessionId}&reconnectionToken=${token.split(":")[1]}&skipHandshake=1`;
@@ -60,12 +68,28 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     clearInterval(timer);
     a.send("input", { seq: ++seq, throttle: 0, steer: 0 });
     await sleep(100);
+    // Dibandingkan tepat saat patch tiba. Di antara dua patch servernya sudah maju lagi, dan itu bukan selisih jaringan.
+    await new Promise((r) => a.onStateChange.once(r));
     const real = simOf(a).players.get(a.sessionId)!;
     const [va, vb] = [a, b].map((r) => r.state.players.get(a.sessionId)!);
     expect(Math.abs(va.z - from)).toBeGreaterThan(3);
     expect(Math.hypot(va.x - vb.x, va.z - vb.z)).toBeLessThanOrEqual(0.5);
     expect(Math.hypot(va.x - real.x, va.z - real.z)).toBeLessThanOrEqual(0.5);
     expect(va.seq).toBeGreaterThan(20);
+  });
+
+  it("misi: tuan rumah menggantinya di lobi, semua orang pindah, yang lain dan isian salah diabaikan", async () => {
+    const { rooms: [a, b] } = await crew(2);
+    expect(b.state.misi).toBe("mampang");
+    b.send("misi", { id: "kemang" });
+    for (const m of [{ id: "semanggi" }, { id: 2 }, { id: "" }, {}, null, "kemang"]) a.send("misi", m as any);
+    a.send("misi", { id: "daan-mogot" });
+    await until(() => a.state.misi === "daan-mogot" && b.state.misi === "daan-mogot");
+    await depart(a, [b], ["motor", "motor"]);
+    a.send("misi", { id: "kemang" });
+    await sleep(200);
+    expect(b.state.misi).toBe("daan-mogot");
+    expect(simOf(a).misi).toBe("daan-mogot");
   });
 
   it("MP-5: menyambung lagi kembali ke kendaraan, posisi, dan titipan yang sama", async () => {
@@ -84,7 +108,7 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     expect(again.sessionId).toBe(b.sessionId);
     await until(() => a.state.players.get(b.sessionId)?.status === "main");
     expect([me(again).pick, me(again).items >= 4]).toEqual(["gerobak", true]);
-    expect(Math.abs(toRoute(me(again).x, me(again).z).s - 60)).toBeLessThan(3);
+    expect(Math.abs(letak(me(again).x, me(again).z).s - 60)).toBeLessThan(3);
   });
 
   it("MP-6: pemain kelima ditolak", async () => {
@@ -220,7 +244,7 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     const view = a.state.players.get(b.sessionId)!;
     expect(view.name).toBe("Sari");
     expect(Math.hypot(view.x - p.x, view.z - p.z)).toBeLessThan(26);
-    put(sim.players.get(b.sessionId)!, toRoute(p.x, p.z).s, toRoute(p.x, p.z).d + 1.6);
+    put(sim.players.get(b.sessionId)!, letak(p.x, p.z).s, letak(p.x, p.z).d + 1.6);
     const timer = setInterval(() => b.send("bantu", {}), 130);
     await until(() => started.length > 0, 8000, "mesin hidup");
     clearInterval(timer);
@@ -307,8 +331,10 @@ describe.concurrent("ruang armada", { timeout: 60_000 }, () => {
     await depart(a, [b], ["motor", "motor"]);
     const sim = simOf(a);
     await until(() => b.state.items.size === sim.items.size);
-    const box = [...sim.items.values()].find((i) => i.kind === "obat")!;
-    const { s, d } = toRoute(box.x, box.z);
+    const semua = [...sim.items.values()];
+    // Yang sendirian, supaya nasi di dekatnya tidak ikut terambil.
+    const box = semua.find((i) => i.kind === "obat" && semua.every((q) => q === i || Math.hypot(q.x - i.x, q.z - i.z) > 3))!;
+    const { s, d } = letak(box.x, box.z);
     put(sim.players.get(a.sessionId)!, s, d);
     await until(() => b.state.items.get(box.id)!.taken && b.state.players.get(a.sessionId)!.points >= ITEMS.obat.value);
     expect(events).toContainEqual({ id: a.sessionId, itemId: box.id, kind: "obat", points: ITEMS.obat.value });

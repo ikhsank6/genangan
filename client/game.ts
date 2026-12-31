@@ -1,5 +1,5 @@
 import { colorHex, DT, INTERP_MS, ITEMS, PHRASES, SHIELD, TICK_RATE, TRICKS, VEHICLES, type ItemKind } from "../shared/config.ts";
-import { clamp, currentAt, FINISH_S, OBSTACLE_BOXES, OBSTACLES, sectorAt, SECTORS, toRoute } from "../shared/map.ts";
+import { clamp, currentAt, FINISH_S, OBSTACLE_BOXES, OBSTACLES, pakaiRute, ruasAt, RUTE, sectorAt, SECTORS, toRoute } from "../shared/map.ts";
 import { trucksAt } from "../shared/ombak.ts";
 import { board, canTake, type RideWorld } from "../shared/ride.ts";
 import type { ArmadaView, InputMessage, Phase, PlayerView, RideEvent, RideMode } from "../shared/state.ts";
@@ -211,6 +211,7 @@ export class Game {
     const session = this.sitting?.session;
     if (!session) return;
     const s = session.state;
+    if (s.misi !== RUTE.id) this.changeRoute(s.misi);
     const now = performance.now();
     const t = s.tick * TICK_MS;
     const offset = t - now;
@@ -227,6 +228,13 @@ export class Game {
     for (const id of this.riders.keys()) if (!s.players.get(id)) this.riders.delete(id);
     this.reconcile(s);
     this.updateLobby(s, session);
+  }
+
+  /** Tuan rumah memilih misi lain, atau ruang yang dimasuki memakai rute lain. */
+  private changeRoute(misi: ArmadaView["misi"]): void {
+    pakaiRute(misi);
+    this.clearRoad();
+    this.cam.reset();
   }
 
   private changePhase(phase: Phase): void {
@@ -248,7 +256,7 @@ export class Game {
 
   /** Lobi digambar ulang hanya saat isinya berubah, bukan pada tiap patch posisi. Saat bermain UI hanya butuh kode armada dan tuan rumahnya. */
   private updateLobby(s: ArmadaView, session: Session): void {
-    const parts: (string | number | boolean)[] = [s.phase, s.hostId];
+    const parts: (string | number | boolean)[] = [s.phase, s.hostId, s.misi];
     if (s.phase !== "playing") {
       parts.push(s.name, s.code, Math.ceil(s.countdownMs / 1000));
       s.players.forEach((p) => parts.push(p.id, p.name, p.color, p.status, p.loadPct, p.pick, p.style, p.status === "putus" ? p.timer : Math.round(p.ping / 10)));
@@ -377,8 +385,10 @@ export class Game {
   /** Kartu babak saat pemain sendiri masuk bagian rute yang baru. */
   private turnPage(self: Rider, s: ArmadaView): void {
     if (!this.ready || s.phase !== "playing") return;
-    const { id, name } = sectorAt(toRoute(self.at.x, self.at.z).s);
-    if (id <= this.sector) return;
+    const at = toRoute(self.at.x, self.at.z);
+    const { id, name } = sectorAt(at.s);
+    // Dari jalan kecil, kartunya menunggu sampai pemain kembali ke jalan besar yang disebutnya.
+    if (id <= this.sector || ruasAt(at.s, at.d) > 0) return;
     this.sector = id;
     this.audio.play("sektor");
     this.ui.chapter(id, name);
@@ -400,7 +410,8 @@ export class Game {
       const mine = p.id === me.id;
       const { x, z, speed } = r.at;
       const { mode, wet } = mine ? this.predictor.body : p;
-      if (!mine) peers.push({ id: p.id, x, z, roofed: roofedAt(toRoute(x, z).s), swimming: false });
+      const where = toRoute(x, z);
+      if (!mine) peers.push({ id: p.id, x, z, roofed: roofedAt(where.s, where.d), swimming: false });
       if (!riding || p.status === "putus") return;
       const { limit, fast } = VEHICLES[p.pick];
       const throttle = mine ? Math.max(0, this.gas) : clamp(Math.abs(speed) / fast, 0, 1);
@@ -411,7 +422,7 @@ export class Game {
     this.hornIn -= dt;
     if (this.hornIn <= 0 && s.phase === "playing" && !this.ui.blocking) this.honkQueue(self.at);
     const flow = currentAt(here.s, here.d, elapsed);
-    const roofed = riding && roofedAt(here.s);
+    const roofed = riding && roofedAt(here.s, here.d);
     const { yaw } = this.cam;
     this.audio.update({
       x: eye.x, y: eye.y, z: eye.z, yaw, rain: this.layar.hujan, roofed: roofed ? 1 : 0, engines, swirls, steps, current: riding ? Math.hypot(flow.x, flow.z) : 0
@@ -460,8 +471,9 @@ export class Game {
   /** Mencatat kejadian untuk layar hasil. `what` menerima tempatnya, misalnya "di Underpass Mampang". */
   private note(kind: MomentKind, p: PlayerView, what: (place: string) => string): void {
     const at = this.riders.get(p.id)?.at ?? p;
-    const s = clamp(toRoute(at.x, at.z).s, 0, FINISH_S);
-    this.journal.add({ atMs: Math.round(this.elapsed()), s, kind, playerId: p.id, name: p.name, text: what(placeAt(s)) });
+    const here = toRoute(at.x, at.z);
+    const s = clamp(here.s, 0, FINISH_S);
+    this.journal.add({ atMs: Math.round(this.elapsed()), s, kind, playerId: p.id, name: p.name, text: what(placeAt(s, here.d)) });
   }
 
   /** Kejadian di satu kendaraan: dari tebakan untuk diri sendiri, dari server untuk yang lain. */
@@ -591,8 +603,8 @@ export class Game {
       const r = this.sound(e.id, "sampai");
       if (r) r.happyFor = 6;
       if (!p) return;
-      ui.toast(`${p.name} tiba di Flyover Kuningan`, "kabar");
-      this.note("sampai", p, () => `${p.name} tiba di Flyover Kuningan`);
+      ui.toast(`${p.name} tiba di ${RUTE.tujuan}`, "kabar");
+      this.note("sampai", p, () => `${p.name} tiba di ${RUTE.tujuan}`);
     });
     on("lastCall", (e) => ui.toast(`Yang lain ditunggu ${e.seconds} detik lagi`, "kabar"));
     on("matchEnded", (e) => {

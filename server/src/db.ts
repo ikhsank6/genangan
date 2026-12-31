@@ -1,7 +1,6 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
-import { MAP_ID } from "../../shared/config.ts";
-import { sectorAt } from "../../shared/map.ts";
+import { misi } from "../../shared/rute/index.ts";
 import type { MatchResult } from "../../shared/state.ts";
 
 export interface PlayerRow { id: string; name: string; color: string }
@@ -69,11 +68,13 @@ export class Database {
 
   /** `playerIds` memetakan id sesi ke id pemain. Hanya dipanggil oleh ruang. */
   saveRun(result: MatchResult, seed: number, playerIds: ReadonlyMap<string, string>): void {
-    const furthest = sectorAt(Math.max(0, ...result.players.map((p) => p.reached))).id;
+    const { sectors } = misi(result.misi);
+    const reached = Math.max(0, ...result.players.map((p) => p.reached));
+    const furthest = (sectors.find((q) => reached < q.to) ?? sectors[sectors.length - 1]).id;
     this.db.exec("BEGIN");
     try {
       this.db.prepare("INSERT INTO runs VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(result.runId, MAP_ID, seed, result.players.length, result.outcome, result.stars, result.points, result.durationMs, furthest, Date.now());
+        .run(result.runId, result.misi, seed, result.players.length, result.outcome, result.stars, result.points, result.durationMs, furthest, Date.now());
       const add = this.db.prepare("INSERT INTO run_riders VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
       for (const p of result.players) {
         const id = playerIds.get(p.id);

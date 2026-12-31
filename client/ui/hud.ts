@@ -1,4 +1,5 @@
 import { JAM, WET } from "../../shared/config.ts";
+import { RUTE } from "../../shared/map.ts";
 import { clockAt } from "../../shared/score.ts";
 import type { HudModel, HudTeam, SettingsStore } from "../contracts.ts";
 import { attr, clock, cls, h, s, show, style, text } from "./dom.ts";
@@ -61,6 +62,7 @@ export class Hud {
   private readonly word = h("strong", { class: "genang-kata" });
   private readonly goal = h("p", { class: "genang-batas" }, h("span", {}, "Mesin hidup kalau airnya sampai garis ini"));
 
+  private readonly tujuan = h("span", { class: "tujuan" });
   private readonly promptText = h("span", {});
   private readonly prompt = h("p", { class: "ajakan", hidden: true }, h("kbd", {}, "Spasi"), this.promptText);
   private readonly hint = h("p", { class: "petunjuk", hidden: true }, ...KEYS.map(([key, what]) => h("span", {}, h("kbd", {}, key), what)));
@@ -87,7 +89,7 @@ export class Hud {
     settings.subscribe(loud);
     const top = h("header", { class: "atas" },
       h("div", { class: "atas-kiri" }, this.watch, this.tally),
-      h("div", { class: "atas-tengah" }, h("div", { class: "rute-baris" }, this.track, h("span", { class: "tujuan" }, "Flyover Kuningan")), h("p", { class: "tempat" }, this.place, this.ahead), this.left),
+      h("div", { class: "atas-tengah" }, h("div", { class: "rute-baris" }, this.track, this.tujuan), h("p", { class: "tempat" }, this.place, this.ahead), this.left),
       h("div", { class: "atas-kanan" }, this.sound, h("button", { type: "button", class: "bulat", "aria-label": "Jeda dan menu", "aria-keyshortcuts": "Escape", onclick: openMenu }, icon("jeda"))));
     this.water = h("section", { class: "genang", role: "meter", "aria-label": "Air di mesin", "aria-valuemin": "0", "aria-valuemax": "100", hidden: true },
       h("i", { class: "duga" }), this.surface, this.goal, this.word);
@@ -122,8 +124,9 @@ export class Hud {
     text(this.due, m.arrivedMs ? "kamu tiba" : late > 0 ? `telat ${short(late)}` : "ditunggu 19.00");
     cls(this.watch, "telat", late > 0);
     text(this.points, m.points.toLocaleString("id-ID"));
+    text(this.tujuan, RUTE.tujuan);
     text(this.place, m.place);
-    text(this.ahead, m.ahead && !m.arrivedMs ? `${m.ahead.name} ${m.ahead.metres} m` : "");
+    text(this.ahead, m.ahead && !m.arrivedMs ? `${m.ahead.name}${m.ahead.metres ? ` ${m.ahead.metres} m` : ""}` : "");
     text(this.speed, String(m.speed));
     this.lit.forEach((ruas, i) => cls(ruas, "nyala", m.speed > i * KMH_PER_RUAS));
     show(this.combo, m.combo > 1);

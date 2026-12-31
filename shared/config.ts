@@ -1,7 +1,6 @@
 // Semua angka gameplay. Penjelasannya di docs/gameplay.md, diubah di sini saja.
 
-export const PROTOCOL_VERSION = "2";
-export const MAP_ID = "jakarta-01";
+export const PROTOCOL_VERSION = "3";
 
 export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
@@ -138,13 +137,13 @@ export const HELP_RANGE = 7;
 
 export const HOLES = { radius: 0.45, seconds: 1.4, pop: 1.4, clearOfStart: 10, sight: 34 } as const;
 
-/** Truk yang melawan arah di lajur kanan Jalan Rasuna Said. Masuk dan keluar lewat jalan samping. */
+/** Truk yang melawan arah di lajur kanan. Jalurnya ada di data rute, `truk`. */
 export const TRUK = {
   /** Jarak antartruk dan truk pertama, milidetik. */
   every: 30_000, first: 6_000,
-  speed: 9, lane: 7.2, halfW: 1.25, halfL: 3.6,
-  /** Mulut jalan samping tempat masuk dan keluar, dan panjangnya. */
-  from: 1008, to: 556, side: 20,
+  speed: 9, halfW: 1.25, halfL: 3.6,
+  /** Panjang jalan samping tempat masuk dan keluar. */
+  side: 20,
   /** Haluan airnya sudah mendorong sejauh ini di depan bemper, dan sekuat ini, m/s. */
   shove: 3, push: 8
 } as const;
@@ -190,8 +189,6 @@ export const COMBO_MAX = 5;
 export const MEPET = { gap: 0.65, speed: 4 } as const;
 /** Poin untuk tiap detik sebelum 19.00. */
 export const EARLY_POINTS = 20;
-
-export const TRASH_COUNT = 12;
 
 export const PHRASES = [
   "Awas lubang!",

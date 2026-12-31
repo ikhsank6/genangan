@@ -13,7 +13,7 @@ export const ItemState = schema({ id: t.string(), kind: t.string(), x: t.float32
 export const HazardState = schema({ id: t.string(), x: t.float32(), z: t.float32() }, "HazardState");
 
 export const ArmadaState = schema({
-  phase: t.string(), code: t.string(), name: t.string(), isPrivate: t.boolean(), hostId: t.string(), tick: t.uint32(), elapsedMs: t.uint32(),
+  phase: t.string(), misi: t.string(), code: t.string(), name: t.string(), isPrivate: t.boolean(), hostId: t.string(), tick: t.uint32(), elapsedMs: t.uint32(),
   countdownMs: t.uint16(), lastCallMs: t.uint32(), cat: t.boolean(),
   players: t.map(PlayerState), items: t.map(ItemState), debris: t.map(DebrisState),
   // Lubang hanya dikirim ke pemain yang sudah cukup dekat, lewat StateView.

@@ -5,6 +5,7 @@ const GAP_MS = 4500;
 const TIPS: readonly { when: (m: HudModel) => boolean; text: string }[] = [
   { when: (m) => m.soaking, text: "Airnya dalam. Pindah ke yang lebih terang" },
   { when: (m) => m.hole, text: "Pusaran air itu lubang. Hindari" },
+  { when: (m) => m.ahead?.belok === true, text: "Ada jalan lain di samping. Semua jalan sampai ke tujuan" },
   { when: (m) => m.engine, text: "Ikuti nasi bungkus, di situ airnya dangkal" }
 ];
 

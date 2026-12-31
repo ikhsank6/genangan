@@ -239,7 +239,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
         toasts.replaceChildren();
       }
       if (next !== "main") crew = null;
-      if (data?.result) results.show(data.result, data.moments ?? [], myId);
+      if (data?.result) results.show(data.result, data.moments ?? [], myId, state?.hostId === myId);
       if (data?.error) {
         text(errorTitle, data.error.title);
         text(errorText, data.error.text);
@@ -269,7 +269,7 @@ export function createUi(root: HTMLElement, actions: AppActions, settings: Setti
       }
       map.update(m.marks, now);
       if (screen !== "main" || m.countdownMs > 0) return;
-      const tip = moments.busy ? null : tips.next(m, now);
+      const tip = moments.busy || dialogs.top ? null : tips.next(m, now);
       if (tip) toast(tip, "kabar");
       const known = crew;
       if (known && known.size === m.team.length && m.team.every((t) => known.has(t.id))) return;

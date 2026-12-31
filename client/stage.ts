@@ -3,6 +3,7 @@ import { clamp, groundY, headingAt, toWorld } from "../shared/map.ts";
 import type { Choice, Stage } from "./contracts.ts";
 import { PENDAR } from "./jalan/gambar.ts";
 import type { Kamera } from "./jalan/kamera.ts";
+import { rupa } from "./jalan/rupa.ts";
 
 type Area = Parameters<Stage["frame"]>[0];
 /** "naik" = siap berangkat. Selain itu tokohnya berdiri di layar hasil. */
@@ -13,8 +14,6 @@ const FILL = { w: 0.94, h: 0.92 };
 /** Jarak dari bawah area ke rodanya. */
 const FOOT = 0.05;
 const SWITCH_SECONDS = 0.22;
-/** Tempat kamera layar depan: antrean pulang kantor di Jalan Rasuna Said. */
-const HOME = { s: 884, d: 0, up: 2.3, pan: -0.02 } as const;
 
 const berkas = import.meta.glob<string>("./gambar/tokoh/*.webp", { eager: true, query: "?url", import: "default" });
 const gambar = new Map<string, HTMLImageElement>();
@@ -48,15 +47,16 @@ export class StageSet implements Stage {
     this.pick = { type: pick.type, style: styleFor(pick.type, pick.style) };
   }
 
-  /** Kamera diam di tengah jalan yang macet. */
+  /** Kamera diam di tengah jalan yang macet, di rute yang sedang dipilih. */
   aim(k: Kamera): void {
-    const p = toWorld(HOME.s, HOME.d);
+    const { beranda } = rupa();
+    const p = toWorld(beranda.s, beranda.d);
     // Di HP, roda harus menapak di jalan dalam ruang sempit di atas pilihan kendaraan.
     k.cakrawala(this.area.y + this.area.h * 0.49);
     k.x = p.x;
     k.z = p.z;
-    k.y = groundY(HOME.s, HOME.d) + HOME.up;
-    k.arah(headingAt(HOME.s + 12) + HOME.pan);
+    k.y = groundY(beranda.s, beranda.d) + beranda.up;
+    k.arah(headingAt(beranda.s + 12) + beranda.pan);
   }
 
   private names(act: StageAct): string[] {

@@ -1,5 +1,6 @@
 // Batas antarbagian klien. Tiap modul memakai tipe di sini, bukan isi modul lain.
 import type { VehicleType } from "../shared/config.ts";
+import type { MisiId } from "../shared/map.ts";
 import type { ArmadaView, MatchResult, RideMode, ServerEvents } from "../shared/state.ts";
 
 // ---------- Pengaturan: client/settings.ts ----------
@@ -43,7 +44,7 @@ export interface Net {
   identity(): Identity | null;
   /** Membuat sesi tamu baru, atau memperbarui nama dan warna sesi yang ada. */
   signIn(name: string, color: string): Promise<Identity>;
-  create(): Promise<Session>;
+  create(misi: MisiId): Promise<Session>;
   join(code: string): Promise<Session>;
   /** Kembali ke ruang terakhir jika browser ditutup kurang dari 60 detik. */
   resume(): Promise<Session | null>;
@@ -60,10 +61,12 @@ export interface AppActions {
   identity(): Identity | null;
   /** Ketiganya melempar NetError yang pesannya ditampilkan di dekat tombol, dan selesai setelah jalannya siap. */
   signIn(name: string, color: string): Promise<void>;
-  createArmada(pick: Choice): Promise<void>;
+  createArmada(pick: Choice, misi: MisiId): Promise<void>;
   joinArmada(code: string, pick: Choice): Promise<void>;
   leave(): void;
   pickVehicle(pick: Choice): void;
+  /** Di layar depan langsung mengganti pemandangannya. Di dalam ruang hanya tuan rumah yang boleh. */
+  pickMisi(id: MisiId): void;
   /** Siapa pun di ruang boleh memulai dan mengulang. `go` = langsung berangkat, tanpa kembali ke layar depan. */
   start(): void;
   again(go: boolean): void;
@@ -128,8 +131,8 @@ export type HudPrompt = null | { kind: "hidupkan" } | { kind: "bantu"; name: str
 export interface HudModel {
   /** Nama jalan di posisi pemain. */
   place: string;
-  /** Tempat berikutnya dan jaraknya. */
-  ahead: { name: string; metres: number } | null;
+  /** Tempat berikutnya dan jaraknya. `belok` = jalan lain yang mulutnya sudah dekat. */
+  ahead: { name: string; metres: number; belok?: boolean } | null;
   /** km/jam. */
   speed: number;
   /** Sisa detik di atas ojek gerobak, 0 = tidak sedang diangkut. */

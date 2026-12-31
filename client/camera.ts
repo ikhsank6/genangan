@@ -1,5 +1,5 @@
 import type { VehicleType } from "../shared/config.ts";
-import { clamp, groundY, headingAt, lerp, roadEdge, toRoute, toWorld, TUNNEL, waterRise, wrapAngle } from "../shared/map.ts";
+import { arahJalan, clamp, groundY, lerp, ruasAt, tahanDiJalan, toRoute, toWorld, TUNNEL, waterRise, wrapAngle } from "../shared/map.ts";
 import type { Kamera } from "./jalan/kamera.ts";
 
 const VIEW: Record<VehicleType, { distance: number; height: number }> = {
@@ -13,7 +13,8 @@ const HAUL_EXTRA = 1.7;
 /** Kamera paling jauh menoleh sekian radian dari arah jalan, supaya jalan di depan tetap terlihat walau kendaraannya melintang. */
 const LOOK = 0.42;
 
-export const roofedAt = (s: number): boolean => s > TUNNEL.from && s < TUNNEL.to;
+/** Di dalam underpass, bukan di jalan yang lewat di atasnya. */
+export const roofedAt = (s: number, d: number): boolean => s > TUNNEL.from && s < TUNNEL.to && ruasAt(s, d) === 0;
 export const damp = (rate: number, dt: number): number => 1 - Math.exp(-rate * dt);
 
 export interface Subject { x: number; y: number; z: number; yaw: number; speed: number; type: VehicleType; hauled: boolean }
@@ -46,7 +47,8 @@ export class ChaseCam {
     const fresh = this.fresh || Math.hypot(o.x - this.last.x, o.z - this.last.z) > 6;
     this.fresh = false;
     this.last = { x: o.x, z: o.z };
-    const road = headingAt(toRoute(o.x, o.z).s);
+    const at = toRoute(o.x, o.z);
+    const road = arahJalan(at.s, at.d);
     const look = wrapAngle(road + clamp(wrapAngle(o.yaw - road), -LOOK, LOOK));
     this.yaw = fresh ? look : wrapAngle(this.yaw + wrapAngle(look - this.yaw) * damp(5.5, dt));
     const want = view.distance + Math.abs(o.speed) * 0.07 + (o.hauled ? HAUL_EXTRA : 0);
@@ -55,12 +57,12 @@ export class ChaseCam {
     let z = o.z - Math.cos(this.yaw) * this.boom;
     // Tidak menembus dinding dan bangunan di tepi jalan.
     const r = toRoute(x, z);
-    const side = roofedAt(r.s) ? 0.2 : -0.8;
-    const d = clamp(r.d, -roadEdge(r.s, -1) + side, roadEdge(r.s, 1) - side);
+    const ruas = ruasAt(at.s, at.d);
+    const d = tahanDiJalan(r.s, r.d, roofedAt(r.s, r.d) ? 0.2 : -0.8, ruas);
     if (d !== r.d) ({ x, z } = toWorld(r.s, d));
     // Datar mengikuti persis, tinggi diredam supaya polisi tidur tidak menggoyang kamera.
     let y = Math.max(o.y * 0.8, groundY(r.s, d), waterRise(r.s, elapsed)) + view.height;
-    if (r.s > TUNNEL.from - 6 && r.s < TUNNEL.to) y = Math.min(y, TUNNEL.height - 0.9);
+    if (ruas === 0 && r.s > TUNNEL.from - 6 && r.s < TUNNEL.to) y = Math.min(y, TUNNEL.height - 0.9);
     this.eye = fresh ? y : lerp(this.eye, y, damp(7, dt));
     this.shake = calm ? 0 : this.shake * Math.exp(-dt * 6);
     camera.x = x;

@@ -1,4 +1,5 @@
 import { CODE_ALPHABET, CODE_LENGTH, COLORS, colorHex, NAME, VEHICLES, type ColorId } from "../../shared/config.ts";
+import { MISI, misi, RUTE, type MisiId } from "../../shared/map.ts";
 import type { ArmadaView, PlayerView } from "../../shared/state.ts";
 import { NetError, type AppActions, type Choice } from "../contracts.ts";
 import { penungguOf } from "./cerita.ts";
@@ -11,7 +12,15 @@ import { faceImage, setFace } from "./portraits.ts";
 const SEATS = 4;
 
 /** Isi rambu judul di layar depan, muat, dan galat. */
-export const judul = (): HTMLElement[] => [h("h1", {}, "OTW!"), h("p", {}, "Terjang Banjir"), h("p", { class: "rambu-arah" }, icon("lurus"), h("b", {}, "Flyover Kuningan"), h("span", {}, "sebelum 19.00"))];
+export const judul = (): HTMLElement[] => [h("h1", {}, "OTW!"), h("p", {}, "Terjang Banjir")];
+const KEY = "armada.misi";
+function savedMisi(): MisiId {
+  try {
+    return misi(localStorage.getItem(KEY) ?? "").id;
+  } catch {
+    return MISI[0].id;
+  }
+}
 
 /** Menerima kode, atau tautan undangan yang ditempel utuh. */
 function cleanCode(raw: string): string {
@@ -50,12 +59,48 @@ export interface HomeDeps {
   onColor(hex: string): void;
   onPick(c: Choice): void;
 }
+/** Pilihan misi di rambu judul: nama daerahnya, lalu tujuannya di baris panah. */
+class Tujuan {
+  readonly el: HTMLElement[];
+  now: MisiId = savedMisi();
+  private readonly inputs: HTMLInputElement[];
+  private readonly goal = h("b", {});
+
+  constructor(private readonly onPick: (id: MisiId) => void) {
+    this.inputs = MISI.map((m) => h("input", { type: "radio", name: "misi", value: m.id, onchange: () => this.choose(m.id) }));
+    this.el = [h("p", { class: "rambu-arah", "aria-live": "polite" }, icon("lurus"), this.goal, h("span", {}, "sebelum 19.00")),
+      h("fieldset", { class: "misi" }, h("legend", { class: "hanya-pembaca" }, "Misi"), ...MISI.map((m, i) => h("label", {}, this.inputs[i], h("span", {}, m.judul))))];
+    this.show(this.now, true);
+  }
+
+  /** `free` = pemain ini boleh menggantinya. */
+  show(id: MisiId, free: boolean): void {
+    text(this.goal, misi(id).tujuan);
+    this.inputs.forEach((i) => {
+      i.checked = i.value === id;
+      i.disabled = !free;
+    });
+  }
+
+  private choose(id: MisiId): void {
+    this.now = id;
+    this.show(id, true);
+    try {
+      localStorage.setItem(KEY, id);
+    } catch {
+      // Mode privat bisa menolak penyimpanan.
+    }
+    this.onPick(id);
+  }
+}
+
 type Trip = "sendiri" | "ajak" | "ikut";
 
 /** Satu layar depan: siapa kamu, siapa yang menunggu, berangkat. Di dalam ruang, isinya berganti menjadi daftar teman. */
 export class Home {
   readonly screen: Layar;
   readonly garage: Garage;
+  private readonly tujuan: Tujuan;
   private readonly faces = new Map<ColorId, { input: HTMLInputElement; img: HTMLElement }>();
   private readonly who = h("span", {});
   private readonly plea = h("span", {});
@@ -87,6 +132,7 @@ export class Home {
       deps.onPick(c);
       if (this.room) actions.pickVehicle(c);
     });
+    this.tujuan = new Tujuan((id) => actions.pickMisi(id));
     const people = h("fieldset", { class: "warga" }, h("legend", { class: "hanya-pembaca" }, "Warga yang kamu mainkan"), ...COLORS.map((c) => {
       const img = faceImage();
       const input = h("input", { type: "radio", name: "warga", value: c.id, onchange: () => this.pick(c.id) });
@@ -110,7 +156,7 @@ export class Home {
       h("div", { class: "kecil" }, this.invite, this.swap, this.leave),
       h("div", { class: "tautan" }, button("Cara main", deps.openGuide, "teks"), button("Peta banjir", deps.openMap, "teks"), button("Pengaturan", () => (this.room ? deps.openMenu() : deps.openSettings()), "teks")));
     keepKeys(form, (e) => e.key.startsWith("Arrow"));
-    this.screen = new Layar("depan", judul(),
+    this.screen = new Layar("depan", [...judul(), ...this.tujuan.el],
       [form, h("p", { class: "pengingat" }, "Ini hanya permainan. Di dunia nyata, jangan terobos banjir. ", this.progress)], this.garage.el);
 
     this.code.addEventListener("input", () => {
@@ -129,7 +175,11 @@ export class Home {
   /** `room` = sudah berada di ruang. Selama keberangkatan sendiri disiapkan, isinya tidak ikut berganti. */
   shown(room: boolean): void {
     this.room = room && !this.busy;
-    if (!room) this.agreed = false;
+    if (!room) {
+      this.agreed = false;
+      this.tujuan.show(this.tujuan.now, true);
+      if (RUTE.id !== this.tujuan.now) this.deps.actions.pickMisi(this.tujuan.now);
+    }
     this.arrange();
     this.deps.onColor(colorHex(this.picked));
     this.deps.onPick(this.garage.now);
@@ -148,6 +198,7 @@ export class Home {
     [me, ...others].slice(0, SEATS).forEach((p, i) => this.seats[i].set(p, i === 0));
     for (let i = others.length + 1; i < SEATS; i++) this.seats[i].set(undefined, false);
     text(this.roomCode, state.code);
+    this.tujuan.show(state.misi, state.hostId === myId);
     const late = others.filter((p) => p.status !== "lobi").map((p) => p.name);
     text(this.note, others.length === 0 ? "Teman juga bisa menyusul di tengah jalan." : late.length ? `${late.join(" dan ")} menyusul di jalan.` : "Siapa pun boleh menekan Berangkat.");
     if (!me || this.agreed) return;
@@ -211,7 +262,7 @@ export class Home {
     const failed = await busy(trip === "ajak" ? this.invite : this.main, trip === "ajak" ? "Tunggu…" : "Menyiapkan jalan…", this.error, async () => {
       await actions.signIn(name, this.picked);
       if (trip === "ikut") return actions.joinArmada(code, this.garage.now);
-      await actions.createArmada(this.garage.now);
+      await actions.createArmada(this.garage.now, this.tujuan.now);
       if (trip === "sendiri") actions.start();
     });
     this.busy = false;

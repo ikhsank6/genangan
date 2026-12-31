@@ -1,5 +1,5 @@
 import { headingAt, toWorld } from "../../shared/map.ts";
-import { kanvas, PENDAR, papanNama, type Papan } from "./gambar.ts";
+import { kanvas, PENDAR, papanNama, type Papan, type Tulisan } from "./gambar.ts";
 import type { Kamera } from "./kamera.ts";
 
 interface Bidang {
@@ -73,8 +73,12 @@ export class Benda {
   private readonly kabel: Kabel[] = [];
   private readonly gambar: Gambar[] = [];
   private readonly cahaya: Cahaya[] = [];
-  /** `s` menentukan urutan: yang lebih jauh di rute digambar lebih dulu. */
-  constructor(readonly s: number) {}
+  /** `s` menentukan urutan: yang lebih jauh di rute digambar lebih dulu. `ruas` = jalan tempatnya, −1 = deretan di antara dua jalan. */
+  constructor(readonly s: number, readonly ruas = 0) {}
+  /** Bangunan tetap tampak menjulang dari jalan sebelah. */
+  gedung = false;
+  /** Urutan gambarnya pada bingkai ini. */
+  urut = 0;
 
   /** Foto fasad atau baliho. Titik pertama adalah sisi kiri gambar dilihat dari jalan. */
   cetak(gambar: HTMLCanvasElement, s0: number, d0: number, s1: number, d1: number, bawah: number, atas: number): this {
@@ -133,7 +137,7 @@ export class Benda {
     this.kabel.push({ a: [p.x, a[2], p.z], b: [q.x, b[2], q.z], lendut });
     return this;
   }
-  nama(id: Papan, s: number, d: number, y: number, lebar: number): this {
+  nama(id: Papan | Tulisan, s: number, d: number, y: number, lebar: number): this {
     return this.cetak(papanNama(id), s, d - lebar / 2, s, d + lebar / 2, y - lebar / 8, y + lebar / 8);
   }
   papan(gambar: HTMLCanvasElement, s: number, d: number, y: number, lebar: number, balik = false): this {

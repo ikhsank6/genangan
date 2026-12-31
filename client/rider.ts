@@ -1,5 +1,5 @@
 import { SHIELD, styleFor, VEHICLES, type VehicleType } from "../shared/config.ts";
-import { clamp, groundY, localToWorld, toRoute, waterRise, wrapAngle } from "../shared/map.ts";
+import { clamp, groundY, localToWorld, ruasAt, toRoute, waterRise, wrapAngle } from "../shared/map.ts";
 import type { PlayerView, RideMode } from "../shared/state.ts";
 import { damp } from "./camera.ts";
 import type { Expression } from "./contracts.ts";
@@ -30,6 +30,8 @@ export class Rider implements Isi {
   readonly track = new Track();
   readonly at = ride();
   s = 0;
+  ruas = 0;
+  urut = 0;
   /** Tinggi kendaraan yang tergambar, di dunia. */
   y = NaN;
   mood: Expression = "biasa";
@@ -92,6 +94,7 @@ export class Rider implements Isi {
     this.haul = now.haul;
     this.dark = stalled;
     this.s = here.s;
+    this.ruas = ruasAt(here.s, here.d);
     this.gone += at.speed * dt;
 
     const floating = type === "perahu" && water - BOAT_DRAFT > ground;

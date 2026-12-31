@@ -1,5 +1,6 @@
 import { Client, type Room } from "@colyseus/sdk";
 import { PROTOCOL_VERSION, RECONNECT_SECONDS } from "../shared/config.ts";
+import type { MisiId } from "../shared/map.ts";
 import type { ArmadaView, ServerEvents } from "../shared/state.ts";
 import { NetError, type Identity, type LeaveReason, type Net, type Session } from "./contracts.ts";
 
@@ -183,8 +184,8 @@ export function createNet(): Net & { readonly lastCode: string } {
       throw e;
     }
   };
-  const take = async (path: string): Promise<Session> => {
-    const seat = await signed((token) => rest<Seat>("POST", path, {}, token));
+  const take = async (path: string, body: object = {}): Promise<Session> => {
+    const seat = await signed((token) => rest<Seat>("POST", path, body, token));
     try {
       return await open(client.consumeSeatReservation(seat.reservation), seat.inviteUrl);
     } catch (e) {
@@ -207,7 +208,7 @@ export function createNet(): Net & { readonly lastCode: string } {
       const made = await rest<{ token: string; player: Identity }>("POST", "/sessions", { name, color });
       return keep(made.token, made.player);
     },
-    create: () => take("/rooms"),
+    create: (misi: MisiId) => take("/rooms", { misi }),
     join: (code) => take(`/rooms/${encodeURIComponent(code)}/join`),
     async resume() {
       const last = read<LastRoom>(LAST);

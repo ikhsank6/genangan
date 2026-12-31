@@ -6,6 +6,7 @@ import { ArmadaRoom, KICKED, KICKED_TEXT } from "./ArmadaRoom.ts";
 import { Database } from "./db.ts";
 import type { Env } from "./env.ts";
 import { Registry, registry, setRegistry } from "./registry.ts";
+import { siapkanRute } from "./sim/holes.ts";
 
 const MAX_BODY = 4096;
 const MAX_WS_FRAME = 16 * 1024;
@@ -31,6 +32,7 @@ export async function startServer(env: Env): Promise<ArmadaServer> {
   const db = new Database(env.dbPath);
   const reg = new Registry(env, db);
   setRegistry(reg);
+  siapkanRute();
   db.purgeInactive();
   const purge = setInterval(() => db.purgeInactive(), 86_400_000);
   purge.unref();

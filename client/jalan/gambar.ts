@@ -195,12 +195,14 @@ const PAPAN = {
   pulsa: ["Pulsa dan Token", "", "#e2b93b", "#2a2420"]
 } as const;
 export type Papan = keyof typeof PAPAN;
-const papan = new Map<Papan, HTMLCanvasElement>();
+/** Papan yang tulisannya ikut rute: nama jalan, cabang, dan tujuan. */
+export interface Tulisan { teks: string; bawah?: string; /** Panah di kiri papan. */ arah?: "lurus" | "kiri" | "kanan"; halte?: boolean }
+const papan = new Map<string, { c: HTMLCanvasElement; isi: Tulisan & { latar: string; tinta: string } }>();
+const LURUS: ReadonlySet<string> = new Set(["arah", "tujuan", "mampang", "rasuna", "prapatan", "keluar", "dekat", "flyover", "sampai"]);
+const PANAH = "M52 100 V60 H29 L60 24 L91 60 H68 V100 Z";
 
-function tulis(id: Papan, c: HTMLCanvasElement): void {
-  const [teks, bawah, latar, tinta] = PAPAN[id];
+function tulis(c: HTMLCanvasElement, { teks, bawah, arah, latar, tinta }: Tulisan & { latar: string; tinta: string }): void {
   const g = c.getContext("2d")!;
-  const arah = ["arah", "tujuan", "mampang", "rasuna", "prapatan", "keluar", "dekat", "flyover", "sampai"].includes(id);
   g.fillStyle = latar;
   g.fillRect(0, 0, 512, 128);
   g.strokeStyle = tinta;
@@ -210,7 +212,14 @@ function tulis(id: Papan, c: HTMLCanvasElement): void {
   g.globalAlpha = 1;
   g.fillStyle = tinta;
   if (arah) {
-    g.fill(new Path2D("M52 100 V60 H29 L60 24 L91 60 H68 V100 Z"));
+    g.save();
+    if (arah !== "lurus") {
+      g.translate(58, 64);
+      g.rotate(arah === "kiri" ? -Math.PI / 4 : Math.PI / 4);
+      g.translate(-60, -62);
+    }
+    g.fill(new Path2D(PANAH));
+    g.restore();
     g.fillRect(109, 10, 3, 108);
   }
   g.textAlign = "center";
@@ -230,13 +239,18 @@ function tulis(id: Papan, c: HTMLCanvasElement): void {
   g.fillRect(0, 0, 512, 128);
 }
 /** Kanvas 4 banding 1. */
-export function papanNama(id: Papan): HTMLCanvasElement {
-  let c = papan.get(id);
-  if (!c) {
-    [c] = kanvas(512, 128);
-    papan.set(id, c);
-    tulis(id, c);
-  }
+export function papanNama(id: Papan | Tulisan): HTMLCanvasElement {
+  const kunci = typeof id === "string" ? id : JSON.stringify(id);
+  const ada = papan.get(kunci);
+  if (ada) return ada.c;
+  const [c] = kanvas(512, 128);
+  let isi: Tulisan & { latar: string; tinta: string };
+  if (typeof id === "string") {
+    const [teks, bawah, latar, tinta] = PAPAN[id];
+    isi = { teks, bawah, latar, tinta, arah: LURUS.has(id) ? "lurus" : undefined };
+  } else isi = { ...id, latar: id.halte ? "#17357a" : "#1c6b43", tinta: "#ffffff" };
+  papan.set(kunci, { c, isi });
+  tulis(c, isi);
   return c;
 }
-void document.fonts.load('800 60px "Plus Jakarta Sans Variable"').then(() => { for (const [id, c] of papan) tulis(id, c); }, () => undefined);
+void document.fonts.load('800 60px "Plus Jakarta Sans Variable"').then(() => { for (const { c, isi } of papan.values()) tulis(c, isi); }, () => undefined);

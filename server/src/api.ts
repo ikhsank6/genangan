@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { createEndpoint, createRouter, matchMaker } from "@colyseus/core";
 import { z } from "zod";
-import { CODE_ALPHABET, CODE_LENGTH, COLORS, MAP_ID, MAX_PLAYERS, PROTOCOL_VERSION, VEHICLES } from "../../shared/config.ts";
+import { CODE_ALPHABET, CODE_LENGTH, COLORS, MAX_PLAYERS, PROTOCOL_VERSION, VEHICLES } from "../../shared/config.ts";
+import { MISI_IDS } from "../../shared/rute/index.ts";
 import type { SeatAuth } from "./ArmadaRoom.ts";
 import type { PlayerRow } from "./db.ts";
 import { RateLimiter } from "./limits.ts";
@@ -29,7 +30,7 @@ interface Call { ctx: Ctx; ip: string }
 const color = z.enum(COLORS.map((c) => c.id) as [string, ...string[]], "Warna tidak dikenal");
 const NewSession = z.object({ name: z.string().max(100), color });
 const EditMe = z.object({ name: z.string().max(100).optional(), color: color.optional() });
-const NewRoom = z.object({ name: z.string().max(100).optional(), visibility: z.enum(["private", "public"]).default("private"), mapId: z.literal(MAP_ID).default(MAP_ID) });
+const NewRoom = z.object({ name: z.string().max(100).optional(), visibility: z.enum(["private", "public"]).default("private"), misi: z.enum(MISI_IDS, "Misi tidak dikenal").default(MISI_IDS[0]) });
 const CODE = new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`);
 
 function parse<T>(schema: z.ZodType<T>, body: unknown): T {
@@ -103,7 +104,7 @@ export function createApi(reg: Registry) {
       }
       if (reg.countFrom(call.ip) >= reg.env.roomsPerIp) throw new ApiError(429, "RATE_LIMITED", "Terlalu banyak armada dari jaringan ini. Tutup salah satu dulu.");
       const code = reg.newCode();
-      const room = await matchMaker.createRoom("armada", { code, name, isPrivate: b.visibility === "private", ownerIp: call.ip });
+      const room = await matchMaker.createRoom("armada", { code, name, misi: b.misi, isPrivate: b.visibility === "private", ownerIp: call.ip });
       const reservation = await matchMaker.reserveSeatFor(room, {}, seat(me));
       return reply({ code, inviteUrl: `${reg.env.publicBaseUrl}/?armada=${code}`, reservation }, 201);
     })),
@@ -123,7 +124,7 @@ export function createApi(reg: Registry) {
       return reply({ code, inviteUrl: `${reg.env.publicBaseUrl}/?armada=${code}`, reservation });
     })),
     config: createEndpoint(`${BASE}/config`, { method: "GET" }, handle(() =>
-      reply({ protocol: PROTOCOL_VERSION, mapId: MAP_ID, maxPlayers: MAX_PLAYERS, vehicles: VEHICLES }))),
+      reply({ protocol: PROTOCOL_VERSION, misi: MISI_IDS, maxPlayers: MAX_PLAYERS, vehicles: VEHICLES }))),
     run: createEndpoint(`${BASE}/runs/:id`, { method: "GET" }, handle((call) => {
       const run = reg.db.run(call.ctx.params?.id ?? "");
       if (!run) throw new ApiError(404, "RUN_NOT_FOUND", "Hasil permainan tidak ditemukan.");

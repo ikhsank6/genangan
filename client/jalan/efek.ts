@@ -1,4 +1,4 @@
-import { baseDepth, clamp, groundY, roadEdge, toRoute, toWorld, waterRise } from "../../shared/map.ts";
+import { asCabang, baseDepth, CABANG, clamp, groundY, lebarCabang, roadEdge, tahanDiJalan, toRoute, toWorld, waterRise } from "../../shared/map.ts";
 import { PENDAR } from "./gambar.ts";
 import type { Kamera } from "./kamera.ts";
 import { acak } from "./kota.ts";
@@ -88,7 +88,8 @@ export class Efek {
   }
 
   /** Riak panjang di permukaan air: garis terang dan gelap yang bergoyang pelan. Makin dalam makin rapat, dan tidak ada di jalan kering. */
-  lukisRiak(g: CanvasRenderingContext2D, k: Kamera, pusat: number, waktu: number, elapsed: number): void {
+  lukisRiak(g: CanvasRenderingContext2D, k: Kamera, pusat: number, ruas: number, waktu: number, elapsed: number): void {
+    const c = CABANG[ruas - 1];
     const dari = Math.ceil((pusat - 2) / BARIS);
     for (const [ganjil, warna] of [[0, "rgba(226,214,206,0.3)"], [1, "rgba(28,24,30,0.3)"]] as const) {
       g.strokeStyle = warna;
@@ -96,7 +97,8 @@ export class Efek {
       g.beginPath();
       for (let b = dari; b < dari + 46; b++) {
         const s = b * BARIS;
-        const [l, r] = [-roadEdge(s, -1), roadEdge(s, 1)];
+        const gang = c && s > c.from && s < c.to;
+        const [l, r] = gang ? [asCabang(c, s) - lebarCabang(c, s), asCabang(c, s) + lebarCabang(c, s)] : [-roadEdge(s, -1), roadEdge(s, 1)];
         const air = waterRise(s, elapsed);
         for (let i = ganjil; i < 9; i += 2) {
           const n = Math.abs(Math.sin(b * 12.9898 + i * 78.233) * 43758.5453) % 1;
@@ -132,7 +134,7 @@ export class Efek {
       if (maju < 2.5) continue;
       const { s, d } = toRoute(x, z);
       const air = waterRise(s, elapsed);
-      if (d < -roadEdge(s, -1) || d > roadEdge(s, 1) || groundY(s, d) > air) continue;
+      if (tahanDiJalan(s, d, 0) !== d || groundY(s, d) > air) continue;
       const lebar = (k.f * (0.05 + t * 0.2)) / maju;
       g.globalAlpha = (1 - t) * 0.5;
       g.beginPath();

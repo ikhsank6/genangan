@@ -1,4 +1,4 @@
-import { SAFE_POSTS, sectorAt } from "../shared/map.ts";
+import { CABANG, ruasAt, SAFE_POSTS, sectorAt } from "../shared/map.ts";
 import type { Moment, MomentKind } from "./contracts.ts";
 
 const LIMIT = 5;
@@ -7,7 +7,9 @@ const WEIGHT: Record<MomentKind, number> = { sampai: 9, kucing: 7, bantu: 6, mog
 const HALTE_RANGE = 45;
 
 /** Nama tempat untuk satu kalimat cerita, lengkap dengan kata depannya. */
-export function placeAt(s: number): string {
+export function placeAt(s: number, d: number): string {
+  const cabang = CABANG[ruasAt(s, d) - 1];
+  if (cabang) return `di ${cabang.nama}`;
   const halte = SAFE_POSTS.find((p) => p.name.startsWith("Halte") && Math.abs(p.s - s) < HALTE_RANGE);
   return halte ? `dekat ${halte.name}` : `di ${sectorAt(s).name}`;
 }

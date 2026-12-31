@@ -1,5 +1,7 @@
 import { ITEMS, OMBAK, TRUK, type ItemKind } from "../../shared/config.ts";
-import { clamp, groundY, headingAt, localToWorld, OBSTACLES, roadEdge, SAFE_POSTS, toRoute, toWorld, walkEdge, waterRise, wrapAngle, type Obstacle } from "../../shared/map.ts";
+import {
+  asCabang, CABANG, clamp, groundY, headingAt, lebarCabang, localToWorld, mulut, OBSTACLES, roadEdge, ruasAt, S_MAX, SAFE_POSTS, toRoute, toWorld, walkEdge, waterRise, wrapAngle, type Rintangan
+} from "../../shared/map.ts";
 import { crestLine, trucksAt, wavesAt } from "../../shared/ombak.ts";
 import type { DebrisView, HazardView, ItemView, ReadonlyMapLike } from "../../shared/state.ts";
 import type { Efek } from "./efek.ts";
@@ -7,7 +9,7 @@ import { lukis, PENDAR, pantul } from "./gambar.ts";
 import type { Kamera } from "./kamera.ts";
 import { acak, trotoar } from "./kota.ts";
 import { isiOmbak } from "./ombak.ts";
-import { SEPEDA } from "./tanah.ts";
+import { bisaDiTepi, diPetak, gayaDi, geserKeTepi, naikFlyover, rupa } from "./rupa.ts";
 
 /** Yang dibutuhkan semua gambar pada satu bingkai. */
 export interface Suasana {
@@ -20,7 +22,16 @@ export interface Suasana {
   s: number;
 }
 /** Sesuatu di jalan. `s` menentukan urutan gambarnya. */
-export interface Isi { s: number; lukis(g: CanvasRenderingContext2D, k: Kamera, jarak: number, e: Suasana): void }
+export interface Isi {
+  s: number;
+  /** Jalan tempatnya, sama seperti di `Benda`. Kosong = jalan utama. */
+  ruas?: number;
+  gedung?: boolean;
+  urut?: number;
+  lukis(g: CanvasRenderingContext2D, k: Kamera, jarak: number, e: Suasana): void;
+}
+/** Memasukkan satu gambar ke antrean bingkai ini. */
+export type Tambah = (s: number, lukis: Isi["lukis"], ruas?: number) => void;
 
 const DERAJAT = Math.PI / 180;
 /** Sudut tiap petak gambar, derajat. */
@@ -89,10 +100,13 @@ const LAMPU: Record<"truk" | "bus" | "bajaj", Lampu> = {
 
 class Kendaraan implements Isi {
   readonly s: number;
+  readonly ruas: number;
+  urut = 0;
   private readonly at: { x: number; y: number; z: number; yaw: number };
   private readonly rem: number;
-  constructor(private readonly o: Obstacle, i: number) {
+  constructor(private readonly o: Rintangan, i: number) {
     this.s = o.s;
+    this.ruas = o.ruas;
     this.at = { ...toWorld(o.s, o.d), y: groundY(o.s, o.d), yaw: headingAt(o.s) + o.turn };
     this.rem = 0.75 + ((i * 37) % 10) / 40;
   }
@@ -124,8 +138,9 @@ interface Diam { s: number; d: number; nama: string; balik: boolean; y?: number;
 
 class Papan implements Isi {
   readonly s: number;
+  urut = 0;
   private readonly at: { x: number; y: number; z: number };
-  constructor(private readonly o: Diam) {
+  constructor(private readonly o: Diam, readonly ruas = 0) {
     this.s = o.s;
     this.at = { ...toWorld(o.s, o.d), y: o.y ?? trotoar(o.s) };
   }
@@ -139,6 +154,7 @@ class Papan implements Isi {
 
 /** Dua warga mendorong mobil yang mogok. */
 class Pendorong implements Isi {
+  urut = 0;
   constructor(readonly s: number, private readonly d: number, private readonly v: number) {}
   lukis(g: CanvasRenderingContext2D, k: Kamera, jarak: number, e: Suasana): void {
     if (jarak > 90) return;
@@ -151,6 +167,7 @@ interface Pejalan { dari: number; ke: number; laju: number; mulai: number; sisi:
 /** Semua yang berjalan, menuntun motor, atau bersepeda di tepi jalan. Letaknya fungsi waktu, jadi tidak perlu disimpan. */
 class Lalu implements Isi {
   s = 0;
+  urut = 0;
   constructor(private readonly o: Pejalan) {}
   maju(waktu: number): void {
     const { dari, ke, laju, mulai } = this.o;
@@ -162,7 +179,10 @@ class Lalu implements Isi {
     const { o, s } = this;
     const d = o.sisi * (walkEdge(s, o.sisi) + o.geser);
     const p = toWorld(s, d);
-    const y = trotoar(s);
+    // Di mulut cabang trotoarnya putus, jadi mereka turun menyeberang lewat air.
+    const turun = mulut(s, o.sisi);
+    const y = turun ? groundY(s, d) : trotoar(s);
+    const air = turun ? waterRise(s, e.elapsed) : undefined;
     const pekat = clamp(Math.min(s - o.dari, o.ke - s) / 5, 0, 1);
     if (pekat <= 0.02) return;
     const f = Math.floor(e.waktu * o.bingkai + o.mulai * 40);
@@ -170,39 +190,52 @@ class Lalu implements Isi {
     const depan = o.laju < 0 === Math.cos(k.yaw - headingAt(s)) > 0;
     const nama = o.jenis === "orang" ? `orang:${o.rupa}:${depan ? 1 : 0}:${f % 4}` : o.jenis === "tuntun" ? `tuntun:${o.rupa}:${f % 2}` : `sepeda:${o.rupa}:${jarak < 11 ? 1 : 0}:${f % 4}`;
     if (jarak < 40) bayangan(g, k, p.x, y, p.z, 0.7, 0.6, 0.55 * pekat);
-    lukis(g, k, nama, p.x, y, p.z, { balik: o.sisi > 0, pekat, pudar: 4.5 });
+    lukis(g, k, nama, p.x, y, p.z, { balik: o.sisi > 0, pekat, air, pudar: 4.5 });
   }
 }
 
-const HALTE = SAFE_POSTS.filter((p) => p.name.startsWith("Halte"));
-
-/** Kendaraan dan orang di sepanjang rute. Susunannya selalu sama. */
+/** Kendaraan dan orang di sepanjang rute yang sedang dipasang. Susunannya selalu sama. */
 export function susunIsi(): { diam: Isi[]; lalu: Lalu[] } {
+  const { toko, jpo, jualan, becak, dorong, sepeda } = rupa();
   const diam: Isi[] = [];
   OBSTACLES.forEach((o, i) => { if (o.kind !== "beton" && o.kind !== "bak") diam.push(new Kendaraan(o, i)); });
   const r = acak(31);
-  const orang = (s: number, sisi: -1 | 1, geser: number, rupa: number): void => { diam.push(new Papan({ s, d: sisi * (walkEdge(s, sisi) + geser), nama: `diam:${rupa}`, balik: sisi < 0 })); };
-  // Berteduh dan menunggu: halte, jembatan penyeberangan, minimarket, pos ronda.
-  for (const h of HALTE) for (let i = 0; i < 9; i++) orang(h.s - 6 + i * 1.45, -1, 1.5 + r() * 0.7, [0, 2, 1, 6, 3, 2, 0, 5, 7][i]);
-  for (let i = 0; i < 6; i++) for (const sisi of [-1, 1] as const) orang(790.6 + i * 0.7, sisi, 1.5 + (i % 3) * 0.45, (i * 3 + (sisi > 0 ? 1 : 0)) % 8);
-  for (const [s, sisi] of [[196, 1], [612, -1], [842, 1]] as const) for (let i = 0; i < 6; i++) orang(s - 5 + i * 1.8 + r(), sisi, 2 + r() * 0.8, (i * 5 + 1) % 8);
-  for (let i = 0; i < 4; i++) orang(171 + i * 2.6, -1, 1.3 + r() * 0.8, [5, 1, 4, 6][i]);
+  const orang = (s: number, sisi: -1 | 1, geser: number, rupa: number): void => {
+    if (!mulut(s, sisi)) diam.push(new Papan({ s, d: sisi * (walkEdge(s, sisi) + geser), nama: `diam:${rupa}`, balik: sisi < 0 }));
+  };
+  // Berteduh dan menunggu: halte, teras, jembatan penyeberangan, minimarket.
+  for (const p of SAFE_POSTS) {
+    const { side } = p;
+    if (side === 0) continue;
+    if (p.name.startsWith("Halte")) for (let i = 0; i < 9; i++) orang(p.s - 6 + i * 1.45, side, 1.5 + r() * 0.7, [0, 2, 1, 6, 3, 2, 0, 5, 7][i]);
+    else for (let i = 0; i < 4; i++) orang(p.s - 4 + i * 2.6, side, 1.3 + r() * 0.8, [5, 1, 4, 6][i]);
+  }
+  for (const s of jpo) for (let i = 0; i < 6; i++) for (const sisi of [-1, 1] as const) orang(s - 1.4 + i * 0.7, sisi, 1.5 + (i % 3) * 0.45, (i * 3 + (sisi > 0 ? 1 : 0)) % 8);
+  for (const [s, sisi] of toko) for (let i = 0; i < 6; i++) orang(s - 5 + i * 1.8 + r(), sisi, 2 + r() * 0.8, (i * 5 + 1) % 8);
   // Di bawah tenda ruko.
-  for (const sisi of [-1, 1] as const) for (let s = 20 + r() * 8; s < 336; s += 13 + r() * 12) if (!SAFE_POSTS.some((p) => p.side === sisi && s > p.from - 3 && s < p.to + 3)) orang(s, sisi, 1.7 + r() * 0.6, Math.floor(r() * 8));
+  for (const sisi of [-1, 1] as const) for (let s = 20 + r() * 8; s < S_MAX; s += 13 + r() * 12) if (gayaDi(s) !== "besar" && bisaDiTepi(s, sisi) && !diPetak(s, sisi, 3)) orang(s, sisi, 1.7 + r() * 0.6, Math.floor(r() * 8));
 
   // Pedagang, masing-masing dengan pembelinya.
-  const jualan: readonly (readonly [string, number, -1 | 1])[] = [
-    ["bakso", 38, -1], ["kopi", 57, 1], ["tahu", 104, 1], ["siomay", 141, -1], ["jas", 162, 1], ["tahu", 226, -1], ["bakso", 287, 1], ["kopi", 312, -1],
-    ["jas", 584, 1], ["siomay", 634, 1], ["bakso", 716, 1], ["tahu", 758, 1], ["jas", 808, 1], ["siomay", 868, 1], ["kopi", 902, 1], ["bakso", 956, 1], ["tahu", 990, 1]
-  ];
-  jualan.forEach(([apa, s, sisi], i) => {
+  jualan.forEach(([apa, asal, sisi], i) => {
+    if (diPetak(asal, sisi, 2)) return;
+    const s = geserKeTepi(asal, sisi, 3);
     diam.push(new Papan({ s, d: sisi * (walkEdge(s, sisi) + 1.25), nama: `dagang:${apa}:${sisi < 0 ? 0 : 1}`, balik: false }));
     orang(s - 1.5, sisi, 0.75, [3, 2, 7, 1][i % 4]);
     if (i % 2) orang(s - 1.1, sisi, 1.7, [6, 0, 4][i % 3]);
   });
-  for (const [s, sisi] of [[46, 1], [131, 1], [250, -1]] as const) diam.push(new Papan({ s, d: sisi * (walkEdge(s, sisi) + 1.2), nama: "becak", balik: sisi > 0 }));
+  for (const [asal, sisi] of becak) {
+    const s = geserKeTepi(asal, sisi, 3);
+    diam.push(new Papan({ s, d: sisi * (walkEdge(s, sisi) + 1.2), nama: "becak", balik: sisi > 0 }));
+  }
   // Angkot dan mobil yang mogok didorong ramai-ramai.
-  for (const [s, d] of [[945.2, 3.05], [945.2, 3.85], [257.2, 2.9], [106.0, 2.9]] as const) diam.push(new Pendorong(s, d, d > 3.5 ? 1 : 0));
+  dorong.forEach(([s, d], i) => diam.push(new Pendorong(s, d, i % 2)));
+  // Warga gang menonton air dari depan rumahnya.
+  CABANG.forEach((c, i) => {
+    for (let s = c.from + c.landai; s < c.to - c.landai; s += 9 + r() * 9) {
+      const sisi = r() < 0.5 ? -1 : 1;
+      diam.push(new Papan({ s, d: asCabang(c, s) + sisi * (lebarCabang(c, s) + 0.45), nama: `diam:${Math.floor(r() * 8)}`, balik: sisi < 0 }, i + 1));
+    }
+  });
 
   const lalu: Lalu[] = [];
   const jalan = (dari: number, ke: number, n: number, sisi: -1 | 1, geser: readonly [number, number]): void => {
@@ -214,11 +247,16 @@ export function susunIsi(): { diam: Isi[]; lalu: Lalu[] } {
       }));
     }
   };
-  jalan(6, 344, 26, -1, [0.4, 1.2]);
-  jalan(6, 344, 24, 1, [0.4, 1.2]);
-  jalan(548, 1006, 40, -1, [1.7, 2.3]);
-  jalan(548, 1006, 44, 1, [0.4, 1.1]);
-  for (let i = 0; i < 15; i++) lalu.push(new Lalu({ dari: SEPEDA.from, ke: SEPEDA.to, laju: 3.4 + r() * 0.8, mulai: (i + r() * 0.6) / 15, sisi: -1, geser: 0.75, jenis: "sepeda", rupa: i % 3, bingkai: 5 }));
+  // Trotoarnya putus di underpass dan sebelum flyover, jadi pejalan kakinya dibagi per potongan.
+  const { bagian } = rupa();
+  const potongan = naikFlyover() ? bagian.map(({ from, to }) => [Math.max(6, from), to]) : [[6, bagian[bagian.length - 1].to]];
+  for (const [dari, ke] of potongan) {
+    for (const sisi of [-1, 1] as const) {
+      const tepi = sisi < 0 && sepeda !== null && dari > sepeda.from - 20;
+      jalan(dari, ke, Math.round((ke - dari) / 11.5), sisi, tepi ? [1.7, 2.3] : [0.4, 1.2]);
+    }
+  }
+  if (sepeda) for (let i = 0; i < 15; i++) lalu.push(new Lalu({ dari: sepeda.from, ke: sepeda.to, laju: 3.4 + r() * 0.8, mulai: (i + r() * 0.6) / 15, sisi: -1, geser: 0.75, jenis: "sepeda", rupa: i % 3, bingkai: 5 }));
   return { diam, lalu };
 }
 
@@ -228,7 +266,7 @@ const TITIK = 26;
 const garis = Array.from({ length: TITIK }, () => ({ s: 0, d: 0, power: 0 }));
 
 /** Truk yang melawan arah dan ombaknya, dibagi per ruas supaya urutannya benar. */
-export function isiTruk(e: Suasana, tambah: (s: number, lukis: Isi["lukis"]) => void): void {
+export function isiTruk(e: Suasana, tambah: Tambah): void {
   for (const t of trucksAt(e.elapsed)) tambah(t.s, (g, k) => {
     const air = waterRise(t.s, e.elapsed);
     const y = groundY(t.s, Math.min(t.d, roadEdge(t.s, 1) - 0.3));
@@ -267,7 +305,7 @@ const MELETUP = 0.24;
 /** Jeda sebelum tebakan sendiri dikalahkan kabar dari server. */
 const PERCAYA = 1;
 const BESAR: Record<ItemKind, number> = { nasi: 1.15, obat: 1.35, kucing: 1.5, kresek: 1.45, angkut: 1 };
-interface Tampil { s: number; tanah: number; diambil: boolean; umur: number }
+interface Tampil { s: number; ruas: number; tanah: number; diambil: boolean; umur: number }
 
 export class Titipan {
   private readonly tahu = new Map<string, Tampil>();
@@ -284,12 +322,12 @@ export class Titipan {
     this.tahu.clear();
   }
 
-  isi(items: ReadonlyMapLike<ItemView>, k: Kamera, e: Suasana, dt: number, tambah: (s: number, lukis: Isi["lukis"]) => void): void {
+  isi(items: ReadonlyMapLike<ItemView>, k: Kamera, e: Suasana, dt: number, tambah: Tambah): void {
     items.forEach((i) => {
       let t = this.tahu.get(i.id);
       if (!t) {
         const r = toRoute(i.x, i.z);
-        this.tahu.set(i.id, (t = { s: r.s, tanah: groundY(r.s, r.d), diambil: i.taken, umur: 9 }));
+        this.tahu.set(i.id, (t = { s: r.s, ruas: ruasAt(r.s, r.d), tanah: groundY(r.s, r.d), diambil: i.taken, umur: 9 }));
       }
       if (t.diambil !== i.taken && (i.taken || t.umur > PERCAYA)) {
         t.diambil = i.taken;
@@ -317,7 +355,7 @@ export class Titipan {
         g.globalAlpha = 1;
         g.globalCompositeOperation = "source-over";
         lukis(g, q, i.kind, i.x, y, i.z, { besar, pekat: diambil ? 1 - u : 1 });
-      });
+      }, t.ruas);
     });
   }
 }
@@ -350,7 +388,7 @@ export class Sampah {
   bersih(): void {
     this.at.clear();
   }
-  isi(debris: ReadonlyMapLike<DebrisView>, k: Kamera, e: Suasana, dt: number, tambah: (s: number, lukis: Isi["lukis"]) => void): void {
+  isi(debris: ReadonlyMapLike<DebrisView>, k: Kamera, e: Suasana, dt: number, tambah: Tambah): void {
     const halus = 1 - Math.exp(-dt * 8);
     debris.forEach((d) => {
       let p = this.at.get(d.id);

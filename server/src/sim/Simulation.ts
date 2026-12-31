@@ -1,8 +1,8 @@
 import {
-  EVACUATION_MS, HELP_RANGE, HOLES, ITEMS, JOIN, LAST_CALL_MS, SHIELD, START_LANES, STYLES, TICK_RATE, TRASH_COUNT, VEHICLE_TYPES, VEHICLES, WET, type VehicleType
+  EVACUATION_MS, HELP_RANGE, HOLES, ITEMS, JOIN, LAST_CALL_MS, SHIELD, START_LANES, STYLES, TICK_RATE, VEHICLE_TYPES, VEHICLES, WET, type VehicleType
 } from "../../../shared/config.ts";
 import {
-  clamp, currentAt, distanceToBox, FINISH_S, headingAt, OBSTACLE_BOXES, roadEdge, S_MIN, toRoute, toWorld, type RoutePoint
+  clamp, currentAt, distanceToBox, FINISH_S, headingAt, OBSTACLE_BOXES, pakaiRute, roadEdge, RUTE, S_MIN, toRoute, toWorld, type MisiId, type RoutePoint
 } from "../../../shared/map.ts";
 import { board, canTake, crank, newRide, stepRide, type Point, type RideBody, type RideInput, type RideWorld } from "../../../shared/ride.ts";
 import { earlyPoints, starsFor } from "../../../shared/score.ts";
@@ -55,11 +55,29 @@ export class Simulation {
   seed = 0;
   running = false;
   outcome: Outcome = "";
+  misi: MisiId;
   private rng: Rng = mulberry32(1);
+
+  constructor(misi: MisiId = "mampang") {
+    this.misi = misi;
+  }
+
+  /** Beberapa ruang berjalan di satu proses, jadi rute ruang ini dipasang dulu sebelum petanya dipakai. */
+  private pasang(): void {
+    pakaiRute(this.misi);
+  }
+  /** Ganti misi di lobi. Semua orang pindah ke titik berangkat yang baru. */
+  pilihMisi(misi: MisiId): void {
+    if (this.running) return;
+    this.misi = misi;
+    this.pasang();
+    for (const p of this.players.values()) this.lineUp(p);
+  }
 
   // ---------- Pemain ----------
 
   addPlayer(id: string, name: string, color: string): PlayerSim {
+    this.pasang();
     const used = new Set([...this.players.values()].map((p) => p.slot));
     let slot = 0;
     while (used.has(slot)) slot++;
@@ -119,6 +137,7 @@ export class Simulation {
   // ---------- Mulai dan selesai ----------
 
   begin(seed: number, scatter = seed): void {
+    this.pasang();
     this.seed = seed;
     this.rng = mulberry32(scatter ^ 0x5bd1e995);
     this.elapsedMs = this.lastCallMs = 0;
@@ -130,13 +149,19 @@ export class Simulation {
     this.items.clear();
     for (const i of scatterItems(mulberry32(scatter), this.holes)) this.items.set(i.id, i);
     this.debris.clear();
-    for (let i = 0; i < TRASH_COUNT; i++) this.debris.set(`d${i}`, { id: `d${i}`, ...this.trashSpot(i < 5 ? 40 : i < 7 ? 370 : 580, i < 5 ? 320 : i < 7 ? 510 : 990), yaw: this.rng() * 6.28 });
+    for (const [from, to, count] of RUTE.sampah) {
+      for (let i = 0; i < count; i++) {
+        const id = `d${this.debris.size}`;
+        this.debris.set(id, { id, ...this.trashSpot(from, to), yaw: this.rng() * 6.28 });
+      }
+    }
     for (const p of this.players.values()) {
       Object.assign(p, { input: IDLE, aksi: new Aksi(), items: 0, arrivedMs: 0, reached: 0, helped: 0, stalls: 0, late: false, helper: "" });
       this.lineUp(p);
     }
   }
   backToLobby(): void {
+    this.pasang();
     this.running = false;
     this.outcome = "";
     this.elapsedMs = this.lastCallMs = 0;
@@ -154,13 +179,14 @@ export class Simulation {
   }
 
   result(runId: string): MatchResult {
+    this.pasang();
     const list = [...this.players.values()];
     // Waktu regu = waktu orang pertama yang sampai.
     const first = Math.min(...list.filter((p) => p.arrivedMs).map((p) => p.arrivedMs), this.elapsedMs);
     const durationMs = Math.round(first);
     const early = earlyPoints(this.outcome, durationMs);
     return {
-      runId, outcome: this.outcome, stars: starsFor(this.outcome, durationMs, this.cat), cat: this.cat, durationMs, early,
+      runId, misi: this.misi, outcome: this.outcome, stars: starsFor(this.outcome, durationMs, this.cat), cat: this.cat, durationMs, early,
       points: list.reduce((n, p) => n + p.aksi.points, early),
       players: list.map(({ id, name, color, pick, style, arrivedMs, reached, items, aksi, helped, stalls }) => ({
         id, name, color, pick, style, arrivedMs, reached: Math.round(clamp(reached, 0, FINISH_S)), items, points: aksi.points, combo: aksi.best, tricks: aksi.count, helped, stalls
@@ -222,6 +248,7 @@ export class Simulation {
   step(): void {
     this.tick++;
     if (!this.running || this.outcome) return;
+    this.pasang();
     this.elapsedMs += TICK_MS;
     const trash = [...this.debris.values()];
     const list = [...this.players.values()];
@@ -289,6 +316,8 @@ export class Simulation {
     return at;
   }
   private floatTrash(): void {
+    // Yang hanyut sampai ke saluran muncul lagi di zona sampah terakhir.
+    const [from, to] = RUTE.sampah[RUTE.sampah.length - 1];
     for (const d of this.debris.values()) {
       const r = toRoute(d.x, d.z);
       const flow = currentAt(r.s, r.d, this.elapsedMs);
@@ -296,7 +325,7 @@ export class Simulation {
       d.x += (flow.x * 0.4) / TICK_RATE;
       d.z += (flow.z * 0.4) / TICK_RATE;
       d.yaw += 0.15 / TICK_RATE;
-      if (r.d > roadEdge(r.s, 1) - 0.5 || r.s > FINISH_S - 25) Object.assign(d, this.trashSpot(580, 960));
+      if (r.d > roadEdge(r.s, 1) - 0.5 || r.s > FINISH_S - 25) Object.assign(d, this.trashSpot(from, to));
     }
   }
 

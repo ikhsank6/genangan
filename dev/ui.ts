@@ -2,14 +2,17 @@
 // ?layar=beranda|undangan|lobi|main|hasil|kalah|galat|versi|dikeluarkan|terputus|muat
 // &panel=menu|pengaturan|panduan|ajak|keluar|peta|roda|obrolan|kejadian &orang=1..4 &tamu=1 &naik=motor|suv|gerobak|perahu &rupa=1
 // &basah=30 &rendam=1 &mode=mogok|nyangkut &ajakan=hidupkan|bantu &akhir=42 &tiba=1 &kebal=7 &ombak=1 &lubang=1 &aksi=1 &detik=95 &telat=1
-// &sentuh=1 &hitung=1 &babak=1 &sambung=1 &pesan=1 &kenal=1 &gagal=ROOM_FULL
+// &misi=mampang|kemang|daan-mogot &sentuh=1 &hitung=1 &babak=1 &sambung=1 &pesan=1 &kenal=1 &gagal=ROOM_FULL
 import "@fontsource-variable/plus-jakarta-sans";
 import { NetError, type AppActions, type HudModel, type HudPrompt, type Moment, type Settings, type SettingsStore } from "../client/contracts.ts";
 import { createUi } from "../client/ui/index.ts";
 import { VEHICLES, type VehicleType } from "../shared/config.ts";
+import { misi as misiOf, pakaiRute } from "../shared/map.ts";
 import type { ArmadaView, MatchResult, PlayerView, RideMode } from "../shared/state.ts";
 
 const q = new URLSearchParams(location.search);
+const misi = misiOf(q.get("misi") ?? "").id;
+pakaiRute(misi);
 const layar = q.get("layar") ?? "beranda";
 const orang = Number(q.get("orang") ?? 4);
 const naik = (q.get("naik") ?? "motor") as VehicleType;
@@ -42,7 +45,7 @@ const players = new Map([
 ].slice(0, orang).map((p) => [p.id, p]));
 const empty = new Map<string, never>();
 const state: ArmadaView = {
-  phase: q.has("hitung") ? "countdown" : "lobby", code: "K7RM2X", name: "Armada Sari", isPrivate: true, hostId: q.has("tamu") ? "b" : "a", tick: 0, elapsedMs: 0, countdownMs: 2400, lastCallMs: 0,
+  misi, phase: q.has("hitung") ? "countdown" : "lobby", code: "K7RM2X", name: "Armada Sari", isPrivate: true, hostId: q.has("tamu") ? "b" : "a", tick: 0, elapsedMs: 0, countdownMs: 2400, lastCallMs: 0,
   cat: false, players, debris: empty, items: empty
 };
 const refresh = (): void => ui.lobby(state, "a", `${location.origin}/?armada=K7RM2X`);
@@ -51,10 +54,11 @@ const actions: AppActions = {
   invitedCode: layar === "undangan" ? "K7RM2X" : "",
   identity: () => (q.has("kenal") ? { id: "a", name: "Rina", color: "biru" } : null),
   signIn: async (...a) => { log("signIn")(...a); await fail(); },
-  createArmada: async (pick) => { log("createArmada")(pick); await wait(300); ui.show("lobi"); refresh(); },
+  createArmada: async (pick, id) => { log("createArmada")(pick, id); state.misi = id; await wait(300); ui.show("lobi"); refresh(); },
   joinArmada: async (c, pick) => { log("joinArmada")(c, pick); await wait(300); ui.show("lobi"); refresh(); },
   leave: () => { log("leave")(); ui.show("beranda"); },
   pickVehicle: ({ type, style }) => { log("pickVehicle")(type, style); Object.assign(players.get("a")!, { pick: type, style }); refresh(); },
+  pickMisi: (id) => { log("pickMisi")(id); pakaiRute(id); state.misi = id; refresh(); },
   start: () => { log("start")(); ui.show("main"); },
   again: log("again"),
   kick: (id) => { log("kick")(id); players.delete(id); refresh(); },
@@ -93,7 +97,7 @@ const hud = (): HudModel => ({
 });
 const lost = layar === "kalah";
 const result: MatchResult = {
-  runId: "contoh", outcome: lost ? "evakuasi" : "menang", stars: lost ? 0 : 2, cat: q.has("telat"), early: 0, points: lost ? 280 : 1840, durationMs: lost ? 720_000 : q.has("telat") ? 204_000 : 158_000,
+  runId: "contoh", misi, outcome: lost ? "evakuasi" : "menang", stars: lost ? 0 : 2, cat: q.has("telat"), early: 0, points: lost ? 280 : 1840, durationMs: lost ? 720_000 : q.has("telat") ? 204_000 : 158_000,
   players: ([["a", "Sari", "merah"], ["b", "Budi", "hijau"], ["c", "Tono", "ungu"], ["d", "Wahyu Setiabudi", "kuning"]] as const).slice(0, orang).map(([id, name, color], i) => ({
     id, name, color, pick: "motor", style: 0, arrivedMs: lost || i === 2 ? 0 : 151_000 + i * 7_000, reached: 1030 - i * 90, items: [9, 6, 0, 8][i], points: [820, 610, 0, 410][i], combo: [5, 3, 1, 2][i], tricks: [14, 6, 0, 3][i], helped: [0, 3, 1, 0][i], stalls: [2, 1, 0, 3][i]
   }))

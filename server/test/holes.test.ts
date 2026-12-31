@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VEHICLES } from "../../shared/config.ts";
-import { distanceToBox, FINISH_S, OBSTACLE_BOXES, OBSTACLES, roadEdge, SAFE_POSTS, safeBlend, shallowLane, toWorld } from "../../shared/map.ts";
+import { distanceToBox, FINISH_S, OBSTACLE_BOXES, OBSTACLES as SEMUA, roadEdge, SAFE_POSTS, safeBlend, shallowLane, toWorld } from "../../shared/map.ts";
 import { blockedAt, generateHoles, safePath } from "../src/sim/holes.ts";
 import { Simulation } from "../src/sim/Simulation.ts";
 
@@ -33,6 +33,8 @@ describe("lubang gorong-gorong (docs/gameplay.md 5.4)", () => {
 });
 
 describe("macet", () => {
+  // Cabangnya diperiksa di rute.test.ts.
+  const OBSTACLES = SEMUA.filter((o) => o.ruas === 0);
   const queue = OBSTACLES.filter((o) => o.macet);
   const rows = (s: number) => OBSTACLES.filter((o) => Math.abs(o.s - s) < o.halfL + 0.3);
 

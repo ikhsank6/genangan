@@ -1,5 +1,6 @@
 import "@fontsource-variable/plus-jakarta-sans";
 import { CODE_ALPHABET, CODE_LENGTH } from "../shared/config.ts";
+import { pakaiRute } from "../shared/map.ts";
 import { createAudio } from "./audio.ts";
 import { NetError, type AppActions, type Choice, type Session, type Stage, type TouchSink } from "./contracts.ts";
 import { Game } from "./game.ts";
@@ -76,10 +77,12 @@ const actions: AppActions = {
   get invitedCode() { return invited; },
   identity: () => net.identity(),
   signIn: async (name, color) => { await net.signIn(name, color); },
-  createArmada: async (pick) => sit(await net.create(), pick),
+  createArmada: async (pick, misi) => sit(await net.create(misi), pick),
   joinArmada: async (code, pick) => sit(await net.join(code), pick),
   leave: () => { void session?.leave(); },
   pickVehicle: (pick) => send("pick", { ...pick }),
+  // Di dalam ruang, rutenya baru berganti setelah server menyetujui.
+  pickMisi: (id) => (session ? send("misi", { id }) : pakaiRute(id)),
   start: () => send("start"),
   again: (go) => {
     send("again");

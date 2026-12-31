@@ -5,6 +5,8 @@ import { z } from "zod";
 import {
   CHAT, COUNTDOWN_MS, MAX_PLAYERS, PATCH_MS, PHRASES, RECONNECT_SECONDS, styleFor, STYLES, TICK_RATE, VEHICLE_TYPES, type VehicleType
 } from "../../shared/config.ts";
+import { MISI_IDS } from "../../shared/rute/index.ts";
+import type { MisiId } from "../../shared/rute/jenis.ts";
 import type { MatchResult, Phase } from "../../shared/state.ts";
 import { RateLimiter } from "./limits.ts";
 import { registry, type RoomEntry } from "./registry.ts";
@@ -13,7 +15,7 @@ import { ArmadaState, DebrisState, HazardState, ItemState, PlayerState } from ".
 import { cleanChat } from "./text.ts";
 
 export interface SeatAuth { playerId: string; name: string; color: string }
-export interface CreateOptions { code: string; name: string; isPrivate: boolean; ownerIp: string }
+export interface CreateOptions { code: string; name: string; misi: MisiId; isPrivate: boolean; ownerIp: string }
 export const KICKED = 4100;
 export const KICKED_TEXT = "Dikeluarkan tuan rumah";
 
@@ -24,6 +26,7 @@ const Messages = {
   input: z.object({ seq: z.int().min(1).max(0xffffffff), throttle: unit, steer: unit }),
   loaded: z.object({ pct: z.int().min(0).max(100) }),
   pick: z.object({ type: z.enum(VEHICLE_TYPES as [VehicleType, ...VehicleType[]]), style: z.int().min(0).max(MAX_STYLE).default(0) }),
+  misi: z.object({ id: z.enum(MISI_IDS) }),
   start: z.object({}),
   again: z.object({}),
   kick: z.object({ id: shortId }),
@@ -62,6 +65,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     s.phase = "lobby";
     s.code = o.code;
     s.name = o.name;
+    this.sim.pilihMisi(o.misi);
     s.isPrivate = o.isPrivate;
     s.hostId = "";
     this.entry = { code: o.code, roomId: this.roomId, ownerIp: o.ownerIp, phase: "lobby", players: 0, isBanned: (id) => this.banned.has(id) };
@@ -87,6 +91,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     const p = this.sim.players.get(client.sessionId);
     if (!p) return;
     p.status = "putus";
+    p.timer = RECONNECT_SECONDS;
     this.lost.set(p.id, RECONNECT_SECONDS * 1000);
     this.sim.setConnected(p.id, false);
     if (this.state.hostId === p.id) this.moveHost();
@@ -169,6 +174,8 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
     });
     // Yang menyusul di tengah jalan memilih sebelum masuk. Yang sudah pernah mengemudi tidak bisa bertukar kendaraan dengan menyambung ulang.
     this.on("pick", (_c, p, m) => { if (inLobby() || (p.status === "memuat" && p.seq === 0)) this.sim.choose(p, m.type, styleFor(m.type, m.style)); });
+    // Misinya satu untuk seruang, jadi hanya tuan rumah yang menggantinya, dan hanya sebelum berangkat.
+    this.on("misi", (_c, p, m) => { if (inLobby() && p.id === this.state.hostId) this.sim.pilihMisi(m.id); });
     // Siapa pun boleh memulai dan mengulang. Teman yang belum siap menyusul di jalan.
     this.on("start", () => {
       if (!inLobby()) return;
@@ -295,6 +302,7 @@ export class ArmadaRoom extends Room<{ state: ArmadaState }> {
   private sync(): void {
     const s = this.state;
     const sim = this.sim;
+    s.misi = sim.misi;
     s.tick = sim.tick;
     s.elapsedMs = Math.round(sim.elapsedMs);
     s.lastCallMs = Math.round(sim.lastCallMs);

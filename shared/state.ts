@@ -1,4 +1,5 @@
 import type { ItemKind, TrickKind, VehicleType } from "./config.ts";
+import type { MisiId } from "./rute/jenis.ts";
 
 export type Phase = "lobby" | "countdown" | "playing" | "results";
 export type PlayerStatus = "memuat" | "lobi" | "main" | "putus";
@@ -38,7 +39,7 @@ export interface PlayerView {
   points: number;
   /** Pengali poin, 1 sampai COMBO_MAX. */
   combo: number;
-  /** Waktu tiba di flyover, 0 = belum. */
+  /** Waktu tiba di tujuan, 0 = belum. */
   arrivedMs: number;
   /** Input terakhir yang sudah dihitung server. */
   seq: number;
@@ -53,6 +54,8 @@ export interface HazardView { id: string; x: number; z: number }
 
 export interface ArmadaView {
   phase: Phase;
+  /** Rute yang dimainkan ruang ini. */
+  misi: MisiId;
   code: string;
   name: string;
   isPrivate: boolean;
@@ -97,6 +100,7 @@ export interface ResultPlayer {
 }
 export interface MatchResult {
   runId: string;
+  misi: MisiId;
   outcome: Outcome;
   stars: number;
   /** Poin seregu, sudah termasuk `early` untuk yang tiba sebelum 19.00. */

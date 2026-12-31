@@ -1,20 +1,20 @@
 import type { VehicleType } from "../../../shared/config.ts";
-import { clamp, FINISH_S, shallowLane, toRoute, toWorld, wrapAngle } from "../../../shared/map.ts";
+import { clamp, FINISH_S, toRoute, toWorld, wrapAngle, type MisiId } from "../../../shared/map.ts";
 import { safePath } from "../../src/sim/holes.ts";
 import { Simulation, type PlayerSim } from "../../src/sim/Simulation.ts";
 
 export interface BotGame { sim: Simulation; ms: number }
 
-/** Semua pemain disetir bot mengikuti jalur yang selalu dijamin ada, sampai permainan selesai. */
-export function playAll(picks: readonly VehicleType[], seed: number, maxSeconds = 720, lazy: readonly number[] = [], sloppy = 0): BotGame {
-  const sim = new Simulation();
+/** Semua pemain disetir bot mengikuti jalur yang selalu dijamin ada, sampai permainan selesai. `lewat` = cabang yang dimasuki, dinomori dari 1. */
+export function playAll(picks: readonly VehicleType[], seed: number, maxSeconds = 720, lazy: readonly number[] = [], sloppy = 0, misi: MisiId = "mampang", lewat: readonly number[] = []): BotGame {
+  const sim = new Simulation(misi);
   picks.forEach((pick, i) => {
     const p = sim.addPlayer(`p${i}`, `Bot ${i}`, "merah");
     p.pick = pick;
     p.status = "main";
   });
   sim.begin(seed);
-  const path = safePath(sim.holes, shallowLane)!;
+  const path = safePath(sim.holes, undefined, lewat)!;
   let seq = 0;
   for (let t = 0; t < maxSeconds * 30 && !sim.outcome; t++) {
     seq++;

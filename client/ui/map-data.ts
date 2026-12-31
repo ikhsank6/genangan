@@ -1,3 +1,5 @@
+import type { MisiId } from "../../shared/map.ts";
+
 export type Geo = readonly (readonly [number, number])[];
 
 // Skema Jakarta. Titik ditulis sebagai seperseribu derajat: [808, 119] = 106,808 BT dan 6,119 LS.
@@ -17,7 +19,7 @@ export interface Place { name: string; at: readonly [number, number]; path: Geo 
 /** Lima kota administrasi. Batas yang sama dipakai dua wilayah supaya tidak ada celah. */
 export const CITIES: readonly Place[] = [
   { name: "Jakarta Utara", at: [922, 137], path: [...COAST, ...NORTH_EAST, ...NORTH_MID, ...NORTH_WEST] },
-  { name: "Jakarta Barat", at: [728, 158], path: [...NORTH_WEST, [686, 160], [700, 172], [714, 188], [716, 212], ...WEST_SOUTH, ...WEST_CENTER] },
+  { name: "Jakarta Barat", at: [752, 190], path: [...NORTH_WEST, [686, 160], [700, 172], [714, 188], [716, 212], ...WEST_SOUTH, ...WEST_CENTER] },
   { name: "Jakarta Pusat", at: [841, 160], path: [...back(WEST_CENTER), ...CENTER_SOUTH.slice(1), ...back(CENTER_EAST), ...NORTH_MID] },
   { name: "Jakarta Selatan", at: [806, 300], path: [...WEST_SOUTH, ...CENTER_SOUTH, ...SOUTH_EAST, [812, 360], [798, 350], [794, 325], [780, 318], [766, 312], [752, 290], [742, 268], [738, 246]] },
   { name: "Jakarta Timur", at: [921, 196], path: [...back(SOUTH_EAST), ...back(CENTER_EAST), ...back(NORTH_EAST), [972, 196], [950, 206], [944, 225], [946, 250], [930, 256], [912, 266], [920, 290], [914, 312], [922, 335], [918, 362], [900, 366], [880, 350], [860, 352]] }
@@ -33,5 +35,9 @@ export const RIVERS: readonly River[] = [
 /** Tol lingkar dalam. */
 export const RING_ROAD: Geo = [[872, 243], [850, 240], [830, 236], [815, 221], [799, 205], [797, 185], [793, 168], [788, 150], [793, 128], [812, 128], [835, 129], [860, 124], [880, 118], [884, 140], [877, 165], [875, 185], [874, 205], [873, 225]];
 export const MONAS = [827, 176] as const;
-/** Rute kita: Pondok Karya, Underpass Mampang, Jalan Rasuna Said, Flyover Kuningan. */
-export const OUR_ROUTE: Geo = [[819, 247], [826, 243], [829, 238], [831, 224], [829, 208]];
+/** Rute tiap misi, dan ujung kanan tulisannya. */
+export const OUR_ROUTE: Readonly<Record<MisiId, { path: Geo; label: readonly [number, number] }>> = {
+  mampang: { path: [[819, 247], [826, 243], [829, 238], [831, 224], [829, 208]], label: [813, 250] },
+  kemang: { path: [[815, 277], [813, 267], [816, 259], [817, 253], [811, 248]], label: [804, 268] },
+  "daan-mogot": { path: [[728, 154], [744, 155], [758, 157], [775, 161]], label: [764, 144] }
+};
