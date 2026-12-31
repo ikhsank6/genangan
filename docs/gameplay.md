@@ -225,6 +225,8 @@ Uji ini belum pernah dilakukan dengan orang sungguhan.
 
 Keputusan pemilik proyek. Jangan diubah tanpa diminta.
 
+- **Misinya lebih dari satu.** Tiap misi lewat jalan Jakarta lain yang memang pernah banjir.
+- **Satu misi, satu tujuan, jalannya bebas.** Jalannya bercabang dan banyak jalan kecil, seperti di Jakarta. Pemain boleh lewat mana pun, dan semua cabang harus bisa dilewati semua kendaraan sampai ke tujuan yang sama.
 - **Simpel.** Tidak menambah alat, uang, meter kedua, atau tombol baru.
 - **Sesuai kenyataan.** Tidak ada lompatan atau aksi yang tidak mungkin di jalan.
 - **Ringan.** Gambar 2D, tanpa 3D di browser.
