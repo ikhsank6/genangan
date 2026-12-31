@@ -9,7 +9,7 @@ export class Chat {
   readonly el: HTMLElement;
   private readonly log = h("ol", { class: "obrolan-daftar", role: "log", "aria-live": "polite", "aria-label": "Pesan armada" });
   private readonly empty = h("p", { class: "obrolan-kosong" }, "Belum ada pesan.");
-  private readonly input = h("input", { type: "text", class: "isian", maxlength: CHAT.maxLength, autocomplete: "off", enterkeyhint: "send", "aria-label": "Pesan untuk armada", placeholder: "Tulis pesan" });
+  private readonly input = h("input", { type: "text", id: "pesan", name: "pesan", class: "isian", maxlength: CHAT.maxLength, autocomplete: "off", enterkeyhint: "send", "aria-label": "Pesan untuk armada", placeholder: "Tulis pesan" });
   private readonly left = h("span", { class: "obrolan-sisa", "aria-live": "polite" });
   private readonly form: HTMLFormElement;
   private typed = false;

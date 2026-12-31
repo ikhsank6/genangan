@@ -59,8 +59,8 @@ export class Home {
   private readonly faces = new Map<ColorId, { input: HTMLInputElement; img: HTMLElement }>();
   private readonly who = h("span", {});
   private readonly plea = h("span", {});
-  private readonly name = h("input", { type: "text", class: "isian plat", autocomplete: "nickname", spellcheck: "false", maxlength: NAME.max, "aria-describedby": "depan-galat" });
-  private readonly code = h("input", { type: "text", class: "isian", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "depan-galat" });
+  private readonly name = h("input", { type: "text", id: "nama", name: "nama", class: "isian plat", autocomplete: "off", spellcheck: "false", maxlength: NAME.max, "aria-describedby": "depan-galat" });
+  private readonly code = h("input", { type: "text", id: "kode", name: "kode", class: "isian", autocomplete: "off", autocapitalize: "characters", spellcheck: "false", "aria-describedby": "depan-galat" });
   private readonly codeField = h("label", { class: "isi" }, "Kode dari teman", this.code);
   private readonly me: HTMLElement;
   private readonly crew: HTMLElement;
